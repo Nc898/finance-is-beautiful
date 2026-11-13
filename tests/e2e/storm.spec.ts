@@ -1,0 +1,405 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { frames } from './helpers';
+import { DATA_MONTHS, monthIndex, monthRow } from '../../src/storm/engine';
+import { formatCurrency } from '../../src/storm/engine/format';
+
+/** Shape of `window.__storm.getState()` (see src/storm/main.ts). */
+interface StormState {
+  n: number;
+  draw: number;
+  month: number;
+  playing: boolean;
+  speed: number;
+  reducedMotion: boolean;
+}
+
+const LAST = DATA_MONTHS - 1;
+const state = async (page: Page) => (await page.evaluate(() => window.__storm.getState())) as StormState;
+
+async function gotoStorm(page: Page, opts: { intro?: boolean; width?: number; height?: number } = {}): Promise<string[]> {
+  const { intro = false } = opts;
+  // the introduction shows the first time a demonstration is opened in a session: most tests start past it
+  if (!intro) await page.addInitScript(() => sessionStorage.setItem('fib-intro-seen:weather-the-storm', '1'));
+  if (opts.width) await page.setViewportSize({ width: opts.width, height: opts.height ?? 900 });
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.routeWebSocket(/.*/, () => {});
+  await page.goto('/weather-the-storm.html');
+  await page.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 60_000 });
+  await frames(page, 2);
+  if (!intro) await openPanel(page);
+  return errors;
+}
+
+/** Phones start with the controls folded away: open them, as a visitor would. */
+async function openPanel(page: Page): Promise<void> {
+  const toggle = page.locator('#panel-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click();
+    await expect(page.locator('#dock')).toBeVisible();
+    await frames(page, 2);
+  }
+}
+
+/** On a phone the open panel covers the stage: fold it to reach the stage's own buttons, then open it again. */
+async function onStage(page: Page, act: () => Promise<void>): Promise<void> {
+  const toggle = page.locator('#panel-toggle');
+  const covers = (page.viewportSize()?.width ?? 1440) < 700 && (await toggle.getAttribute('aria-expanded')) === 'true';
+  if (covers) {
+    await toggle.click();
+    await expect(page.locator('#dock')).toBeHidden();
+  }
+  await act();
+  if (covers) {
+    await toggle.click();
+    await expect(page.locator('#dock')).toBeVisible();
+  }
+}
+
+const scrub = async (page: Page, month: number) => {
+  await page.evaluate((m) => window.__storm.actions.scrubTo(m), month);
+  await frames(page, 3);
+};
+const setBoats = async (page: Page, n: number) => {
+  await page.evaluate((v) => window.__storm.actions.setBoats(v), n);
+  await frames(page, 3);
+};
+
+/** month index of a calendar month (July 1969 = 0) */
+const at = (year: number, month: number) => monthIndex(year, month - 1);
+
+const clean = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+const cap = (page: Page) => page.locator('#caption .cap.on:not(.cap-ghost)');
+const labels = async (page: Page) => ({
+  count: clean(await page.locator('#fleet-count').textContent()),
+  fleet: clean(await page.locator('#fleet-value').textContent()),
+  best: clean(await page.locator('#fleet-best').textContent()),
+  worst: clean(await page.locator('#fleet-worst').textContent()),
+  head: clean(await page.locator('#spread-head').textContent()),
+  range: clean(await page.locator('.range-text').textContent()),
+  behind: clean(await page.locator('#spread-behind').textContent()),
+  whole: clean(await page.locator('#whole-value').textContent()),
+});
+
+test.describe('Weather the Storm', () => {
+  test('loads with the title, a described canvas, the three labels and no console errors', async ({ page }) => {
+    const errors = await gotoStorm(page);
+    await expect(page).toHaveTitle('Weather the Storm');
+    await expect(page.locator('#scene')).toHaveAttribute('aria-label', /harbor/);
+    const row = monthRow(10, 0, 0);
+    const l = await labels(page);
+    expect(l.count).toBe('(10 boats)');
+    expect(l.fleet).toBe(formatCurrency(row.fleetValue));
+    expect(l.whole).toBe(formatCurrency(row.wholeValue));
+    expect(l.head).toBe('Fleets of 10 boats');
+    expect(l.range).toBe(`from ${formatCurrency(row.spread.worst)} to ${formatCurrency(row.spread.best)}, typically ${formatCurrency(row.spread.median)}`);
+    expect(l.best).toMatch(/^Best: \S/);
+    expect(l.worst).toMatch(/^Worst: \S/);
+    await expect(page.locator('#age-readout')).toHaveText('Jul 1969');
+    await page.waitForTimeout(800);
+    expect(errors).toEqual([]);
+  });
+
+  test('opens with the introduction; it closes to July 1969, paused, and stays closed', async ({ page }) => {
+    const errors = await gotoStorm(page, { intro: true });
+    const intro = page.locator('#intro');
+    await expect(intro).toBeVisible();
+    await expect(intro.getByRole('heading', { name: 'Weather the Storm' })).toBeVisible();
+    await expect(intro).toContainText('Real industries, real storms, since 1969.');
+    await expect(intro).toContainText('An industry is already many companies');
+    await expect(intro).toContainText('Kenneth R. French Data Library');
+    await expect(intro).toContainText('history, not a forecast');
+    await expect(page.locator('[data-intro-close]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(intro).toBeHidden();
+    let s = await state(page);
+    expect(s.month).toBe(0);
+    expect(s.playing).toBe(false);
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fib-intro-seen:weather-the-storm'))).toBe('1');
+    await page.reload();
+    await page.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 60_000 });
+    await frames(page, 3);
+    await expect(intro).toBeHidden();
+    await onStage(page, () => page.locator('#btn-about').click());
+    await expect(intro).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(intro).toBeHidden();
+    s = await state(page);
+    expect(s.month).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('the labels show the real figures: one boat and the whole fleet at the end', async ({ page }) => {
+    await gotoStorm(page);
+    await setBoats(page, 1);
+    await scrub(page, LAST);
+    const l = await labels(page);
+    expect(l.count).toBe('(1 boat)');
+    expect(l.head).toBe('Single boats');
+    expect(l.range).toBe('from $10,545 to $4,778,869, typically $260,303');
+    expect(l.behind).toBe('36 of 49 are behind the whole fleet');
+    expect(l.whole).toBe('$417,119');
+    expect(l.worst).toBe('');
+    await expect(page.locator('#age-readout')).toHaveText('Sep 2026');
+    await setBoats(page, 49);
+    const w = await labels(page);
+    expect(w.fleet).toBe('$417,119');
+    expect(w.range).toBe('all end at $417,119');
+    expect(w.behind).toBe('This is the whole fleet');
+  });
+
+  test('the scene frame carries the fleet, the weather and a one-frame scrub flag', async ({ page }) => {
+    await gotoStorm(page);
+    await scrub(page, at(1974, 9));
+    const f = await page.evaluate(() => window.__storm.frame());
+    const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    expect(f).toMatchObject({ statementMonth: at(1974, 9), n: 10, draw: 0, scrubbed: false, reducedMotion: reduced });
+    expect(f!.boats).toHaveLength(10);
+    expect(f!.weather.drawdown).toBeGreaterThan(0.5);
+    // a jump is flagged on exactly one frame
+    const flags = await page.evaluate(
+      () =>
+        new Promise<boolean[]>((resolve) => {
+          const seen = new Map<number, boolean>();
+          window.__storm.actions.scrubTo(100);
+          let n = 0;
+          const step = () => {
+            const fr = window.__storm.frame();
+            if (fr) seen.set(fr.timeMs, fr.scrubbed);
+            if (++n < 12) requestAnimationFrame(step);
+            else resolve([...seen.values()]);
+          };
+          requestAnimationFrame(step);
+        }),
+    );
+    expect(flags.filter(Boolean)).toHaveLength(1);
+    // a storm and a calm month: the weather follows the whole fleet
+    await scrub(page, 0);
+    expect((await page.evaluate(() => window.__storm.frame()))!.weather.drawdown).toBe(0);
+    await scrub(page, at(1987, 10));
+    expect((await page.evaluate(() => window.__storm.frame()))!.weather.squall).toBe(1);
+  });
+
+  test('the boats slider changes the fleet: boats keep their places, and a label follows', async ({ page }) => {
+    await gotoStorm(page);
+    const before = (await page.evaluate(() => window.__storm.frame()))!.boats.map((b) => b.industry);
+    await page.locator('#boats').fill('20');
+    await frames(page, 3);
+    expect((await state(page)).n).toBe(20);
+    await expect(page.locator('#boats-readout')).toHaveText('20');
+    await expect(page.locator('#boats')).toHaveAttribute('aria-valuetext', '20 boats');
+    expect((await labels(page)).head).toBe('Fleets of 20 boats');
+    const after = (await page.evaluate(() => window.__storm.frame()))!;
+    expect(after.n).toBe(20);
+    expect(after.boats).toHaveLength(20);
+    // the first ten are the same boats in the same order: sailing in, not reshuffling
+    expect(after.boats.slice(0, 10).map((b) => b.industry)).toEqual(before);
+    await page.locator('#boats').focus();
+    await page.keyboard.press('ArrowLeft');
+    await frames(page, 2);
+    expect((await state(page)).n).toBe(19);
+    await page.keyboard.press('End');
+    await frames(page, 2);
+    expect((await state(page)).n).toBe(49);
+    await expect(page.locator('#boat-ticks .tick-label')).toHaveText(['1', '5', '10', '20', '49']);
+  });
+
+  test('"Another fleet" draws a different fleet of the same size', async ({ page }) => {
+    await gotoStorm(page);
+    const first = (await page.evaluate(() => window.__storm.frame()))!;
+    await page.getByRole('button', { name: 'Another fleet' }).click();
+    await frames(page, 3);
+    const s = await state(page);
+    expect(s.draw).toBe(1);
+    expect(s.n).toBe(10);
+    const second = (await page.evaluate(() => window.__storm.frame()))!;
+    expect(second.draw).toBe(1);
+    expect(second.boats.map((b) => b.industry)).not.toEqual(first.boats.map((b) => b.industry));
+    // the spread is about all fleets of that size, so it is the same for both
+    expect((await labels(page)).head).toBe('Fleets of 10 boats');
+    // the clock did not move
+    expect(s.month).toBe(0);
+  });
+
+  test('the notes follow the month, played or dragged', async ({ page }) => {
+    await gotoStorm(page);
+    await expect(cap(page).locator('.cap-1')).toHaveText('July 1969: $10,000 goes to sea.');
+    await scrub(page, at(1974, 6));
+    await expect(cap(page).locator('.cap-1')).toHaveText('1973 to 1974: the oil shock and a long bear market.');
+    await expect(cap(page).locator('.cap-2')).toHaveText('The whole fleet fell 55%, May 1972 to Sep 1974.');
+    await scrub(page, at(1987, 10));
+    await expect(cap(page).locator('.cap-1')).toHaveText('October 1987: Black Monday.');
+    await scrub(page, at(2008, 10));
+    await expect(cap(page).locator('.cap-1')).toHaveText('2008: the financial crisis.');
+    await scrub(page, at(2020, 3));
+    await expect(cap(page).locator('.cap-1')).toHaveText('March 2020: the pandemic crash.');
+    await setBoats(page, 1);
+    await scrub(page, LAST);
+    await expect(cap(page).locator('.cap-1')).toHaveText('One boat: from $10,545 to $4,778,869, typically $260,303.');
+    await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 are behind the whole fleet.');
+  });
+
+  test('play, pause and speed work; Play at the end starts again from July 1969', async ({ page }) => {
+    await gotoStorm(page);
+    await page.locator('#btn-play').click();
+    await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeGreaterThan(5);
+    await page.locator('#btn-play').click();
+    const m = (await state(page)).month;
+    await page.waitForTimeout(300);
+    expect((await state(page)).month).toBe(m);
+    await page.evaluate(() => window.__storm.actions.setSpeed(5));
+    await expect(page.locator('#speed-readout')).toHaveText('5×');
+    await page.evaluate(() => window.__storm.actions.setSpeed(1));
+    await scrub(page, LAST);
+    await page.locator('#btn-play').click();
+    await frames(page, 2);
+    expect((await state(page)).month).toBeLessThan(20);
+  });
+
+  test('the timeline works from the keyboard, in months', async ({ page }) => {
+    await gotoStorm(page);
+    const tl = page.locator('#timeline');
+    await tl.focus();
+    await page.keyboard.press('PageUp');
+    await frames(page, 2);
+    expect((await state(page)).month).toBe(12);
+    await expect(page.locator('#age-readout')).toHaveText('Jul 1970');
+    await page.keyboard.press('End');
+    await frames(page, 2);
+    expect((await state(page)).month).toBe(LAST);
+    await expect(tl).toHaveAttribute('aria-valuetext', 'September 2026');
+  });
+
+  test('"How this is calculated" shows the formula with this month\'s numbers, the boats, the storms and the sources', async ({ page }) => {
+    await gotoStorm(page);
+    await scrub(page, LAST);
+    await page.locator('#how summary').click();
+    const row = monthRow(10, 0, LAST);
+    await expect(page.locator('#how-month')).toHaveText('Sep 2026');
+    await expect(page.locator('[data-cell="fleetFormula"]')).toContainText(`= ${formatCurrency(row.fleetValue)}`);
+    await expect(page.locator('[data-cell="fleetFormula"]')).toContainText('7 more');
+    await expect(page.locator('[data-cell="pricesLine"]')).toContainText('in June 1969 buys what $');
+    await expect(page.locator('#boats-table tbody tr')).toHaveCount(10);
+    await expect(page.locator('#storms-table tbody tr')).toHaveCount(8);
+    await expect(page.locator('#storms-table')).toContainText('May 1972 to Sep 1974');
+    await expect(page.locator('#storms-table')).toContainText('−55%');
+    await expect(page.locator('#sources')).toContainText('Kenneth R. French Data Library');
+    await expect(page.locator('#sources')).toContainText('CPIAUCNS');
+    await expect(page.locator('#sources')).toContainText('November 13, 2026');
+    await expect(page.locator('#filled-note')).toContainText('October 2025');
+    await expect(page.locator('.how-body')).toContainText('can sink outright');
+    await setBoats(page, 3);
+    await expect(page.locator('#boats-table tbody tr')).toHaveCount(3);
+    await scrub(page, at(1974, 9));
+    await expect(page.locator('#how-month')).toHaveText('Sep 1974');
+  });
+
+  test('reduced motion: nothing plays by itself, and the numbers are the same', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoStorm(page);
+    const s = await state(page);
+    expect(s.reducedMotion).toBe(true);
+    expect(s.playing).toBe(false);
+    await scrub(page, LAST);
+    await setBoats(page, 1);
+    expect((await labels(page)).range).toBe('from $10,545 to $4,778,869, typically $260,303');
+  });
+});
+
+test.describe('Weather the Storm: the labels never overlap', () => {
+  const overlap = (p: DOMRect, q: DOMRect) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+  const boxes = (page: Page) =>
+    page.evaluate(() => {
+      const box = (id: string) => {
+        const r = document.getElementById(id)!.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
+      return { a: box('label-fleet'), b: box('label-spread'), c: box('label-whole'), stage: box('stage'), w: window.innerWidth };
+    });
+
+  for (const width of [390, 900, 1132, 1440, 1920]) {
+    test(`at ${width} px wide, panel open and closed, whatever the fleet and the month`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'the widths are set here; one project is enough');
+      const height = width < 700 ? 844 : 900;
+      await gotoStorm(page, { width, height });
+      for (const open of [true, false]) {
+        const toggle = page.locator('#panel-toggle');
+        if ((await toggle.getAttribute('aria-expanded')) !== String(open)) {
+          await toggle.click();
+          await page.waitForTimeout(450);
+        }
+        for (const [n, m] of [
+          [1, LAST],
+          [10, 0],
+          [10, at(1974, 9)],
+          [49, LAST],
+          [20, at(2000, 3)],
+        ] as const) {
+          await setBoats(page, n);
+          await scrub(page, m);
+          const r = await boxes(page);
+          const where = `${width}px, panel ${open ? 'open' : 'closed'}, ${n} boats, month ${m}`;
+          const make = (b: { left: number; right: number; top: number; bottom: number }) => b as unknown as DOMRect;
+          expect(overlap(make(r.a), make(r.b)), `fleet and spread, ${where}`).toBe(false);
+          expect(overlap(make(r.a), make(r.c)), `fleet and whole, ${where}`).toBe(false);
+          expect(overlap(make(r.b), make(r.c)), `spread and whole, ${where}`).toBe(false);
+          // inside the stage (the panel hides the right-hand part of it on wide screens when open)
+          for (const p of [r.a, r.b, r.c]) {
+            expect(p.left, where).toBeGreaterThanOrEqual(-1);
+            expect(p.right, where).toBeLessThanOrEqual(r.w + 1);
+            expect(p.bottom, where).toBeLessThanOrEqual(r.stage.bottom + 1);
+          }
+          if (open && width >= 900) {
+            const dock = await page.evaluate(() => document.getElementById('dock')!.getBoundingClientRect().left);
+            for (const p of [r.a, r.b, r.c]) expect(p.right, `clear of the open panel, ${where}`).toBeLessThanOrEqual(dock + 1);
+          }
+        }
+      }
+    });
+  }
+});
+
+test.describe('Weather the Storm: accessibility', () => {
+  test('axe: no violations with the introduction open, at July 1969, in a storm, with the panel explained, and at the end', async ({ page }) => {
+    await gotoStorm(page, { intro: true });
+    const run = async (label: string) => {
+      const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      expect(res.violations.map((v) => `${label}: ${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    };
+    await expect(page.locator('#intro')).toBeVisible();
+    await run('intro');
+    await page.keyboard.press('Escape');
+    await openPanel(page);
+    await run('month 0');
+    await scrub(page, at(1974, 9));
+    await run('a storm');
+    await page.locator('#how summary').click();
+    await setBoats(page, 1);
+    await scrub(page, at(2025, 10));
+    await run('one boat, panel explained');
+    await setBoats(page, 49);
+    await scrub(page, LAST);
+    await run('end, 49 boats');
+  });
+
+  test('controls have accessible names and the title link goes back to the collection', async ({ page }) => {
+    await gotoStorm(page);
+    for (const id of ['btn-play', 'btn-another', 'timeline', 'boats', 'reduce-motion', 'speed']) {
+      await expect(page.locator(`#${id}`), id).toHaveAccessibleName(/\S/);
+    }
+    await expect(page.locator('.title-link')).toHaveAttribute('href', './index.html');
+  });
+
+  test('a change of fleet is said, politely', async ({ page }) => {
+    await gotoStorm(page);
+    await setBoats(page, 5);
+    await expect(page.locator('#announcer')).toContainText('5 boats.');
+    await page.getByRole('button', { name: 'Another fleet' }).click();
+    await expect(page.locator('#announcer')).toContainText('Another fleet of 5 boats.');
+  });
+});

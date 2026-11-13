@@ -44,8 +44,8 @@ boat here (and can sink outright, which no industry did). The figures are real h
 - **The reader's fleet:** one particular fleet of n boats (a fixed seed per n; "Another fleet" draws the next one),
   shown in the harbor with each boat's name, so the abstract spread has a concrete example.
 - **Weather** (what the sea does at month m): from the whole fleet's value, its drawdown from its running peak (0 is
-  calm; the 1973-74 low, -55%, is the roughest) and squalls from single months (the whole fleet's worst months:
-  October 1987 -26%, October 2008 -21%, March 2020 -17.5%). Each boat's own condition: its drawdown from its own peak
+  calm; the 1973-74 low, -55%, is the roughest) and squalls from single months of the whole fleet as defined (buy and
+  hold, today's dollars): October 1987 -25.3% (squall 1), October 2008 -17.0%, August 1998 -15.3%, March 2020 -13.0%. Each boat's own condition: its drawdown from its own peak
   (how battered it looks) and its value against the stake (how laden it rides).
 
 **Verified figures** for $10,000 in today's money put to sea in June 1969, counted in September 2026 (the engine's

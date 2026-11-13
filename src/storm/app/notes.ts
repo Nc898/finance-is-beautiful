@@ -1,0 +1,173 @@
+/**
+ * The milestone notes: short captions tied to the MONTH, not to a scripted story. Whether the timeline is played or
+ * dragged, the note shown is the one for the month on the clock. Pure functions of (month, fleet size); every number
+ * comes from the engine.
+ *
+ *   Jul 1969 to 1972   start     $10,000 goes to sea
+ *   1973 to 1975       oil       the oil shock and a long bear market (the storm's depth, fixed)
+ *   1976 to Jul 1987   climb     the fleet climbs (this month's value or drawdown, live)
+ *   Aug 1987 to 1988   black     October 1987, Black Monday (the month's fall, fixed)
+ *   1989 to 2000       nineties  the long calm and the boom (live)
+ *   2001 to 2003       dotcom    the dot-com bust (the storm's depth, fixed)
+ *   2004 to 2006       middle    the sea settles (live)
+ *   2007 to 2009       crisis    the 2008 financial crisis (the storm's depth, fixed)
+ *   2010 to Nov 2019   tens      the long climb (live)
+ *   Dec 2019 to 2020   covid     the 2020 pandemic crash (the storm's depth, fixed)
+ *   2021               rebound   a fast rebound (live)
+ *   2022               inflation 2022, inflation and higher rates (the storm's depth, fixed)
+ *   2023 to 12 months before the end   recent   (live)
+ *   the last twelve months  latest   your fleet against the whole fleet
+ *   the last month          end      by fleet size: the spread today, and the honest line about single boats
+ */
+import {
+  DATA_MONTHS,
+  FLEET_MAX,
+  formatCurrency,
+  formatFall,
+  monthFall,
+  monthIndex,
+  monthRow,
+  monthShortLabel,
+  statementMonth,
+  storms,
+  weather,
+  wholeValue,
+  yearOf,
+} from '../engine';
+import type { Storm } from '../engine';
+import { behindSentence, boatsPhrase, rangeSentence } from './text';
+
+export type NoteKind = 'start' | 'oil' | 'climb' | 'black' | 'nineties' | 'dotcom' | 'middle' | 'crisis' | 'tens' | 'covid' | 'rebound' | 'inflation' | 'recent' | 'latest' | 'end';
+
+/** Every note, in timeline order (for measuring the tallest caption). */
+export const NOTE_KINDS: readonly NoteKind[] = [
+  'start',
+  'oil',
+  'climb',
+  'black',
+  'nineties',
+  'dotcom',
+  'middle',
+  'crisis',
+  'tens',
+  'covid',
+  'rebound',
+  'inflation',
+  'recent',
+  'latest',
+  'end',
+];
+
+export interface Note {
+  kind: NoteKind;
+  primary: string;
+  secondary?: string;
+  /** True when the secondary line follows the clock (it is rewritten in place, without a crossfade). */
+  live?: boolean;
+}
+
+/** The first month of each era (month indexes). */
+export const ERA_START = {
+  oil: monthIndex(1973, 0),
+  climb: monthIndex(1976, 0),
+  black: monthIndex(1987, 7),
+  nineties: monthIndex(1989, 0),
+  dotcom: monthIndex(2001, 0),
+  middle: monthIndex(2004, 0),
+  crisis: monthIndex(2007, 0),
+  tens: monthIndex(2010, 0),
+  covid: monthIndex(2019, 11),
+  rebound: monthIndex(2021, 0),
+  inflation: monthIndex(2022, 0),
+  recent: monthIndex(2023, 0),
+  latest: DATA_MONTHS - 12,
+  end: DATA_MONTHS - 1,
+} as const;
+
+/** the first month of each note's stretch (what a note shows when asked for without a month) */
+const KIND_START: Record<NoteKind, number> = { start: 0, ...ERA_START };
+
+/** Which note the month calls for (the month on the clock, whole). */
+export function noteKindAt(month: number): NoteKind {
+  const m = statementMonth(month);
+  for (let i = NOTE_KINDS.length - 1; i > 0; i--) {
+    if (m >= KIND_START[NOTE_KINDS[i]]) return NOTE_KINDS[i];
+  }
+  return 'start';
+}
+
+/** the storm (a fall of more than 20%) that has its low inside a stretch of months */
+function stormIn(from: number, to: number): Storm | undefined {
+  return storms(0.2).find((s) => s.low >= from && s.low <= to);
+}
+
+/** "The whole fleet fell 55%, May 1972 to Sep 1974." */
+function stormLine(s: Storm | undefined, fallback: string): string {
+  if (!s) return fallback;
+  return `The whole fleet fell ${formatFall(s.depth).slice(1)}, ${monthShortLabel(s.peak)} to ${monthShortLabel(s.low)}.`;
+}
+
+/** The line that follows the clock: how far the whole fleet is below its best, or what it is worth when it is at its best. */
+function liveLine(m: number): string {
+  const w = weather(m);
+  if (w.drawdown >= 0.02) return `The whole fleet is ${formatFall(w.drawdown).slice(1)} below its best.`;
+  return `The whole fleet: ${formatCurrency(wholeValue(m))}.`;
+}
+
+/** Caption text for a note, using live values from the engine (never hard-coded figures). */
+export function noteFor(kind: NoteKind, n: number, draw: number, month?: number): Note {
+  const m = statementMonth(month ?? KIND_START[kind]);
+  switch (kind) {
+    case 'start':
+      return { kind, primary: 'July 1969: $10,000 goes to sea.', secondary: 'Each boat is a real US industry.' };
+    case 'oil':
+      return { kind, primary: '1973 to 1974: the oil shock and a long bear market.', secondary: stormLine(stormIn(ERA_START.oil, ERA_START.climb - 1), liveLine(m)) };
+    case 'climb':
+      return { kind, primary: 'The fleet climbs back, with a rough patch from 1980 to 1982.', secondary: liveLine(m), live: true };
+    case 'black': {
+      const fall = monthFall(monthIndex(1987, 9));
+      return { kind, primary: 'October 1987: Black Monday.', secondary: `The whole fleet lost ${formatFall(fall).slice(1)} in a single month.` };
+    }
+    case 'nineties':
+      return { kind, primary: 'The 1990s: a long calm, then a boom.', secondary: liveLine(m), live: true };
+    case 'dotcom':
+      return { kind, primary: '2000 to 2002: the dot-com bust.', secondary: stormLine(stormIn(ERA_START.dotcom, ERA_START.middle - 1), liveLine(m)) };
+    case 'middle':
+      return { kind, primary: 'The sea settles for a few years.', secondary: liveLine(m), live: true };
+    case 'crisis':
+      return { kind, primary: '2008: the financial crisis.', secondary: stormLine(stormIn(ERA_START.crisis, ERA_START.tens - 1), liveLine(m)) };
+    case 'tens':
+      return { kind, primary: 'The 2010s: a long climb.', secondary: liveLine(m), live: true };
+    case 'covid':
+      return { kind, primary: 'March 2020: the pandemic crash.', secondary: stormLine(stormIn(ERA_START.covid, ERA_START.rebound - 1), liveLine(m)) };
+    case 'rebound':
+      return { kind, primary: '2021: a fast rebound.', secondary: liveLine(m), live: true };
+    case 'inflation':
+      return { kind, primary: '2022: inflation, and the sea turns rough again.', secondary: stormLine(stormIn(ERA_START.inflation, ERA_START.recent - 1), liveLine(m)) };
+    case 'recent':
+      return { kind, primary: `${yearOf(m)}: the climb goes on.`, secondary: liveLine(m), live: true };
+    case 'latest': {
+      const row = monthRow(n, draw, m);
+      return {
+        kind,
+        primary: `${monthShortLabel(m)}: your ${boatsPhrase(n)} ${n === 1 ? 'is' : 'are'} worth ${formatCurrency(row.fleetValue)}.`,
+        secondary: `The whole fleet: ${formatCurrency(row.wholeValue)}.`,
+        live: true,
+      };
+    }
+    case 'end': {
+      const row = monthRow(n, draw, m);
+      const sp = row.spread;
+      if (n === FLEET_MAX) {
+        return { kind, primary: `All ${FLEET_MAX} boats: ${formatCurrency(row.wholeValue)}.`, secondary: 'Every fleet of this size ends in the same place.' };
+      }
+      const lead = n === 1 ? 'One boat' : `${n} boats`;
+      return { kind, primary: `${lead}: ${rangeSentence(sp)}.`, secondary: `${behindSentence(sp)}.` };
+    }
+  }
+}
+
+/** The note for the month on the clock (its live line, if any, filled in for that month). */
+export function noteAt(month: number, n: number, draw: number): Note {
+  return noteFor(noteKindAt(month), n, draw, month);
+}

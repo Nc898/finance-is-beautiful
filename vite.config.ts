@@ -36,6 +36,7 @@ export default defineConfig(({ mode }) => ({
         brickByBrick: 'brick-by-brick.html',
         lowHangingFruit: 'low-hanging-fruit.html',
         breadAndButter: 'bread-and-butter.html',
+        weatherTheStorm: 'weather-the-storm.html',
         // The development harnesses are served by the dev server as they are; a production build leaves them out
         // of the public site unless built with `vite build --mode harness`.
         ...(mode === 'harness'

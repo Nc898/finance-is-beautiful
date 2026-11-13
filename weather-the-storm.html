@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#FBF6EA" />
+<meta name="description" content="Put money to sea in a fleet of real US industries and watch it through every storm since 1969. Spread across many boats, the catch comes home steadier." />
+<title>Weather the Storm</title>
+</head>
+<body>
+<!-- loader: Weather the Storm -->
+<div class="app" id="app">
+  <main class="main">
+    <div class="stage" id="stage">
+      <canvas id="scene" role="img" aria-label="A harbor on a windswept coast, loading"></canvas>
+
+      <div class="overlay" id="overlay">
+        <div class="label slip fleet" id="label-fleet">
+          <div class="slip-paper">
+            <p class="slip-head">Your fleet <span class="slip-count" id="fleet-count"></span></p>
+            <p class="slip-value" id="fleet-value"></p>
+            <p class="slip-line" id="fleet-best"></p>
+            <p class="slip-line" id="fleet-worst"></p>
+          </div>
+        </div>
+        <div class="label range" id="label-spread">
+          <div class="range-paper">
+            <p class="range-head" id="spread-head"></p>
+            <svg class="range-chart" id="spread-chart" viewBox="0 0 264 34" preserveAspectRatio="none" aria-hidden="true" focusable="false"></svg>
+            <p class="range-text"><span class="range-line" id="spread-range-a"></span><span class="range-line" id="spread-range-b"></span></p>
+            <p class="range-sub" id="spread-behind"></p>
+          </div>
+        </div>
+        <div class="label slip whole" id="label-whole">
+          <div class="slip-paper">
+            <p class="slip-head">The whole fleet</p>
+            <p class="slip-value" id="whole-value"></p>
+            <p class="slip-line" id="whole-sub"></p>
+          </div>
+        </div>
+        <p class="boat-tag" id="boat-tag" hidden></p>
+      </div>
+
+      <p class="year-readout" id="year-readout" aria-hidden="true">Jul 1969</p>
+
+      <div class="caption" id="caption">
+        <div class="cap" data-layer="0"><p class="cap-1"></p><p class="cap-2"></p></div>
+        <div class="cap" data-layer="1" aria-hidden="true"><p class="cap-1"></p><p class="cap-2"></p></div>
+        <div class="cap cap-ghost" id="cap-ghost" aria-hidden="true"><p class="cap-1"></p><p class="cap-2"></p></div>
+      </div>
+
+      <header class="masthead">
+        <h1 class="title"><a class="title-link" href="./index.html" aria-label="Weather the Storm, back to all demonstrations"><span class="title-arrow" aria-hidden="true">←</span>Weather the Storm</a></h1>
+        <div class="story-actions">
+          <button type="button" class="btn quiet" id="btn-about" aria-haspopup="dialog">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 11.2v5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="7.9" r="1.15" fill="currentColor"/></svg>
+            <span>About<span class="long"> this demo</span></span>
+          </button>
+        </div>
+      </header>
+    </div>
+
+    <button type="button" class="panel-toggle" id="panel-toggle" aria-controls="dock" aria-expanded="true">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="sr-only" id="panel-toggle-label">Hide controls</span>
+    </button>
+
+    <aside class="dock" id="dock" aria-label="Controls">
+      <div class="dock-inner">
+        <div class="transport" role="group" aria-label="Playback and timeline">
+          <button type="button" class="btn play" id="btn-play">
+            <svg class="ico ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4L19 12z" fill="currentColor"/></svg>
+            <svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" fill="currentColor"/></svg>
+            <span id="play-label">Play</span>
+          </button>
+
+          <div class="speeds" id="speeds">
+            <label class="speed-label" for="speed">Speed</label>
+            <input type="range" id="speed" min="0" max="1000" step="10" value="589" aria-label="Playback speed" aria-valuetext="1 times speed" />
+            <output class="speed-readout" id="speed-readout" for="speed">1×</output>
+          </div>
+
+          <output class="age-readout" id="age-readout" for="timeline">Jul 1969</output>
+
+          <div class="scale" id="scale">
+            <input type="range" id="timeline" min="0" max="686" step="1" value="0" aria-label="Timeline in months" />
+            <div class="scale-ticks" id="scale-ticks" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <fieldset class="set fleet-set" id="fleet-set">
+          <legend>Your fleet</legend>
+          <div class="boats-head">
+            <label class="boats-label" for="boats">Boats</label>
+            <output class="boats-readout" id="boats-readout" for="boats">10</output>
+            <button type="button" class="btn another" id="btn-another">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h10.6M12.4 5.3l3.4 3.2-3.4 3.2M19 15.5H8.4M11.6 12.3 8.2 15.5l3.4 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Another fleet</span>
+            </button>
+          </div>
+          <div class="scale boats-scale">
+            <input type="range" id="boats" min="1" max="49" step="1" value="10" aria-label="Boats in your fleet" aria-valuetext="10 boats" />
+            <div class="scale-ticks" id="boat-ticks" aria-hidden="true"></div>
+          </div>
+        </fieldset>
+
+        <div class="foot">
+          <p class="assumptions">Real industry returns since July 1969, in today's dollars. An industry is many companies, and one company can swing far more, or sink. This is history, not a forecast.</p>
+          <label class="reduce"><input type="checkbox" id="reduce-motion" /><span>Reduce motion</span></label>
+        <details class="how" id="how">
+          <summary>How this is calculated</summary>
+          <div class="how-body">
+            <h2 class="how-h">At <span id="how-month">Jul 1969</span></h2>
+            <p class="formula-lead">Each boat is an industry. It starts with its share of $10,000 and earns that industry's real return each month. Prices are taken out month by month, so everything is in today's dollars.</p>
+            <p class="formula"><span class="formula-k">Boat</span><span>$10,000 × the industry's growth since June 1969 × (prices then ÷ prices now)</span></p>
+            <p class="formula"><span class="formula-k">Prices</span><span data-cell="pricesLine"></span></p>
+            <p class="formula"><span class="formula-k">Fleet</span><span data-cell="fleetFormula"></span></p>
+            <p class="formula-lead">A fleet's value is the average of its boats, each counted as if the whole $10,000 were in it. Boats are bought once and never swapped.</p>
+
+            <h2 class="how-h">Your boats this month</h2>
+            <div class="table-wrap">
+              <table class="compare" id="boats-table">
+                <caption class="sr-only">Each boat in your fleet: its share's value this month, how many times its start, and how far below its best</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Boat</th>
+                    <th scope="col">Worth</th>
+                    <th scope="col">Times start</th>
+                    <th scope="col">Below best</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+
+            <h2 class="how-h">The whole fleet's storms</h2>
+            <div class="table-wrap">
+              <table class="compare storms" id="storms-table">
+                <caption class="sr-only">Each fall of more than a fifth for the whole fleet, from its peak to its low</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Peak to low</th>
+                    <th scope="col">Fall</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p class="table-note">The sea gets rough as the whole fleet falls below its best. A sharp month, like October 1987, brings a squall.</p>
+
+            <h2 class="how-h">The range</h2>
+            <ul class="conventions range-notes">
+              <li>It counts fleets of your size: 2,000 drawn at random, or every possible fleet for 1, 48 and 49 boats.</li>
+              <li>The line runs from the worst fleet to the best, the thick part is the middle 80%, the dark tick is the median, the dot is your fleet and the red line is the whole fleet.</li>
+              <li>It is drawn on a log scale, so each step along it is a multiple, not a dollar amount.</li>
+              <li>The boats in the picture are illustrative. How low a boat rides is a rough guide; the labels carry the exact figures.</li>
+            </ul>
+
+            <h2 class="how-h">Data</h2>
+            <ul class="conventions sources" id="sources"></ul>
+            <p class="formula-lead" id="filled-note"></p>
+
+            <ul class="conventions">
+              <li>An industry is already a basket of companies. A single company swings far more than any boat here, and can sink outright, which no industry did.</li>
+              <li>Real history, not a forecast. Not advice.</li>
+            </ul>
+          </div>
+        </details>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <dialog class="intro" id="intro" aria-labelledby="intro-title" aria-describedby="intro-lede">
+    <form class="intro-card" method="dialog">
+      <p class="intro-kicker">Spreading risk</p>
+      <h2 class="intro-title" id="intro-title">Weather the Storm</h2>
+      <p class="intro-lede" id="intro-lede">Real industries, real storms, since 1969.</p>
+      <h3 class="intro-h">How to read it</h3>
+      <ul class="intro-list">
+        <li>Each <strong>boat</strong> is a real US industry. Its catch is what that industry earned, in today's dollars.</li>
+        <li>Your <strong>fleet</strong> splits $10,000 between the boats you choose.</li>
+        <li>The little <strong>range</strong> shows the best and worst fleets of your size. The red line is the whole fleet.</li>
+      </ul>
+      <h3 class="intro-h">Worth knowing</h3>
+      <ul class="intro-list">
+        <li>An industry is already many companies. A single company can swing far more, or sink.</li>
+        <li>Returns: Kenneth R. French Data Library. Prices: U.S. Bureau of Labor Statistics. It is history, not a forecast.</li>
+      </ul>
+      <div class="intro-foot">
+        <p class="intro-hint">Slide the boats, press Play, or drag the timeline to move through the years.</p>
+        <button class="intro-go" type="submit" value="done" data-intro-close>Start exploring</button>
+      </div>
+    </form>
+  </dialog>
+  <p class="sr-only" id="summary"></p>
+  <div class="sr-only" id="announcer" role="status" aria-live="polite" aria-atomic="true"></div>
+</div>
+<script type="module" src="/src/storm/main.ts"></script>
+</body>
+</html>
