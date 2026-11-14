@@ -149,8 +149,8 @@ test.describe('Weather the Storm', () => {
     await setBoats(page, 49);
     const w = await labels(page);
     expect(w.fleet).toBe('$417,119');
-    expect(w.range).toBe('all end at $417,119');
-    expect(w.behind).toBe('This is the whole fleet');
+    expect(w.range).toBe('Only one: every boat.');
+    expect(w.behind).toBe('No spread left');
   });
 
   test('the scene frame carries the fleet, the weather and a one-frame scrub flag', async ({ page }) => {

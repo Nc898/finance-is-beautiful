@@ -87,9 +87,9 @@ describe('the labels\' words', () => {
       expect(b.multiple).toBeGreaterThanOrEqual(worst.multiple);
     }
     const sp = spread(49, LAST);
-    expect(rangeParts(sp)).toEqual(['all end at $417,119', '']);
-    expect(rangeSentence(sp)).toBe('all end at $417,119');
-    expect(behindSentence(sp)).toBe('This is the whole fleet');
+    expect(rangeParts(sp)).toEqual(['Only one: every boat.', '']);
+    expect(rangeSentence(sp)).toBe('only one fleet of 49, at $417,119');
+    expect(behindSentence(sp)).toBe('No spread left');
   });
 
   it('the formula shows the fleet\'s own numbers', () => {

@@ -39,7 +39,7 @@ export function bestAndWorst(boats: readonly BoatState[]): { best: BoatState; wo
 export function rangeSentence(sp: Spread): string {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
-  if (lo === hi) return `all end at ${lo}`;
+  if (lo === hi) return `only one fleet of ${sp.n}, at ${lo}`;
   return `from ${lo} to ${hi}, typically ${formatCurrency(sp.median)}`;
 }
 
@@ -47,13 +47,14 @@ export function rangeSentence(sp: Spread): string {
 export function rangeParts(sp: Spread): [string, string] {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
-  if (lo === hi) return [`all end at ${lo}`, ''];
+  // at 49 boats there is only one possible fleet (every boat), so there is no spread left to show
+  if (lo === hi) return ['Only one: every boat.', ''];
   return [`from ${lo} to ${hi}, `, `typically ${formatCurrency(sp.median)}`];
 }
 
 /** "36 of 49 are behind the whole fleet", "69% are behind the whole fleet" */
 export function behindSentence(sp: Spread): string {
-  if (sp.n === FLEET_MAX) return 'This is the whole fleet';
+  if (sp.n === FLEET_MAX) return 'No spread left';
   const share = sp.behindWhole;
   if (sp.exact) {
     const k = Math.round(share * 49);
@@ -93,7 +94,7 @@ export function labelText(n: number, row: MonthRow): LabelText {
     fleetValue: formatCurrency(row.fleetValue),
     fleetBest: single ? boatName(best.industry) : `Best: ${boatName(best.industry)}`,
     fleetWorst: single ? '' : `Worst: ${boatName(worst.industry)}`,
-    spreadHead: single ? 'Single boats' : n === FLEET_MAX ? 'The whole fleet' : `Fleets of ${n} boats`,
+    spreadHead: single ? 'Single boats' : `Fleets of ${n} boats`,
     spreadRange: rangeParts(sp),
     spreadBehind: behindSentence(sp),
     wholeValue: formatCurrency(row.wholeValue),
