@@ -2,7 +2,7 @@
  * The sky: a graded wash that goes from calm silver to slate with the weather, painted cloud masses (a pale set and a
  * heavy set, cross-faded), low banks of veil that thicken as it clouds over, slanted rain shafts near the horizon, and
  * the silver glow of a low sun behind the cloud at the upper left. Each cloud is painted once as a volume (see
- * paintCloud); per frame the clouds only drift with the wind and fade between the sets.
+ * paintCloud for the calm sky's rafts of stratocumulus, paintMass for the storm's deck); per frame the clouds only drift with the wind and fade between the sets.
  */
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { makeCanvas, rgba } from '../../scene/watercolor';
@@ -14,7 +14,7 @@ import { mixRgb, type Env } from './env';
 type Tone = 'light' | 'heavy';
 
 const TONES: Record<Tone, { body: string; shade: string; hi: string }> = {
-  light: { body: '#D6DDDF', shade: '#8798A6', hi: '#FBF8EE' },
+  light: { body: '#DDE1DF', shade: '#97A4AE', hi: '#FCFAF2' },
   heavy: { body: '#6F7C88', shade: '#27323F', hi: '#B4BEC6' },
 };
 
@@ -36,6 +36,8 @@ interface CloudInst {
   x0: number;
   y: number;
   k: number;
+  /** vertical scale (flattened toward the horizon) */
+  ky: number;
   flip: boolean;
   a: number;
   sp: number;
@@ -53,12 +55,122 @@ const fbm = (n: (x: number, y: number) => number, x: number, y: number): number 
 const rgbOf = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
 
 /**
- * One cloud, painted as a volume: many soft puffs build a density field (flat-bottomed, billowing above), and each
+ * One cloud, painted as a wash lifted out of the sky. Its form is a field, not a heap of puffs: a flat feathered base
+ * and a broad, uneven top (a few wide swells, roughened by noise), broken into cells and gaps by a second noise (the
+ * stratocumulus' rolls in calm, torn rags under the heavy deck). Each pixel is lit by how much less dense the field is
+ * toward the light (upper left), so the swells have lit shoulders and the base a cool shade; no outline, no repeated
+ * scallops. Granulation and a few dragged wisps finish it.
+ */
+function paintCloud(seed: number, W: number, H: number, q: number, tone: Tone): HTMLCanvasElement {
+  const rnd = new Rand(seed);
+  const T = TONES[tone];
+  const heavy = tone === 'heavy';
+  const res = Math.min(q, 0.7);
+  const pw = Math.max(8, Math.round(W * res));
+  const ph = Math.max(8, Math.round(H * res));
+  const noise = makeNoise2D(seed + 17);
+  const base = H * (heavy ? 0.8 : 0.78);
+  // a broad soft envelope (flatter underneath), broken by two scales of noise into rolls and cells with sky between
+  const cx = W * rnd.range(0.42, 0.58);
+  const cy = H * 0.56;
+  const field = new Float32Array(pw * ph);
+  for (let y = 0; y < ph; y++) {
+    const wy = y / res;
+    let v = (wy - cy) / (H * 0.44);
+    if (v > 0) v *= 1.7;
+    for (let x = 0; x < pw; x++) {
+      const wx = x / res;
+      const u = (wx - cx) / (W * 0.5);
+      const env = 1 - (u * u + v * v);
+      const n1 = fbm(noise, wx * 0.011, wy * 0.028);
+      const n2 = fbm(noise, wx * 0.034 + 9, wy * 0.07 + 3);
+      const f = env * 0.95 + (n1 - 0.5) * 1.35 + (n2 - 0.5) * 0.5;
+      // never cut by the sprite's edge: the noise is faded out before it reaches it
+      const edge = smooth(Math.min(x, pw - 1 - x) / (pw * 0.1)) * smooth(Math.min(y, ph - 1 - y) / (ph * 0.14));
+      field[y * pw + x] = smooth((f - 0.22) / 0.3) * edge;
+    }
+  }
+  const D = (x: number, y: number): number => field[(Math.max(0, Math.min(ph - 1, y)) * pw + Math.max(0, Math.min(pw - 1, x)))]!;
+  const out = makeCanvas(pw, ph);
+  const oc = out.getContext('2d')!;
+  const img = oc.createImageData(pw, ph);
+  const o = img.data;
+  const lx = Math.max(2, Math.round(H * 0.07 * res));
+  const ly = Math.max(2, Math.round(H * 0.09 * res));
+  const [hr, hg, hb] = rgbOf(T.hi);
+  const [br, bg, bb] = rgbOf(T.body);
+  const [sr, sg, sb] = rgbOf(T.shade);
+  const baseY = base * res;
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const d = D(x, y);
+      if (d <= 0.02) continue;
+      const nz = fbm(noise, (x / res) * 0.05, (y / res) * 0.08);
+      // lit where the field thins toward the light; the underside cools toward the base
+      const lit = d - (D(x - lx, y - ly) + D(x - 2 * lx, y - 2 * ly)) * 0.5;
+      let s = 0.5 + lit * 0.9 + (nz - 0.5) * 0.18;
+      s -= clamp((y - baseY * 0.45) / (baseY * 0.55 + 1), 0, 1) * (heavy ? 0.42 : 0.3);
+      s = clamp(s, 0, 1);
+      let r: number;
+      let g: number;
+      let b: number;
+      if (s > 0.55) {
+        const k = (s - 0.55) / 0.45;
+        r = br + (hr - br) * k;
+        g = bg + (hg - bg) * k;
+        b = bb + (hb - bb) * k;
+      } else {
+        const k = s / 0.55;
+        r = sr + (br - sr) * k;
+        g = sg + (bg - sg) * k;
+        b = sb + (bb - sb) * k;
+      }
+      const i = (y * pw + x) * 4;
+      o[i] = r;
+      o[i + 1] = g;
+      o[i + 2] = b;
+      // a wash, not a sticker: the thin edges stay translucent and the body is never quite opaque
+      o[i + 3] = clamp(Math.pow(d, 0.7) * 255 * (heavy ? 0.95 : 0.88), 0, 255);
+    }
+  }
+  oc.putImageData(img, 0, 0);
+  const { cv, ctx } = spriteCtx(W, H, q, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(out, 0, 0, W, H);
+  // wisps dragged off the base by the wind, and (under the heavy deck) the soft fall of distant rain
+  ctx.fillStyle = rgba(heavy ? T.shade : T.body, heavy ? 0.16 : 0.22);
+  for (let i = 0; i < 5; i++) {
+    const x = rnd.range(W * 0.1, W * 0.75);
+    const y = base + rnd.range(-H * 0.04, H * 0.03);
+    const pts: number[] = [];
+    const len = rnd.range(W * 0.1, W * 0.24);
+    for (let k = 0; k <= 8; k++) pts.push(x + (len * k) / 8, y + Math.sin(k * 0.8 + i) * 1.2 + k * 0.15);
+    ribbon(ctx, pts, rnd.range(1.6, 3.6), 0.9);
+  }
+  if (heavy) {
+    ctx.strokeStyle = rgba(T.shade, 0.1);
+    ctx.lineWidth = Math.max(1, H * 0.012);
+    for (let i = 0; i < 22; i++) {
+      const x = rnd.range(W * 0.15, W * 0.85);
+      const l = rnd.range(H * 0.08, H * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(x, base - 2);
+      ctx.lineTo(x - l * 0.3, base + l);
+      ctx.stroke();
+    }
+  }
+  granulate(cv, seed + 3, q, 0.8);
+  return cv;
+}
+
+/**
+ * One heavy cloud (the storm's deck), painted as a volume: many soft puffs build a density field (flat-bottomed, billowing above), and each
  * pixel is lit by how much less dense the field is toward the light (upper left) than at the pixel itself, so every
  * billow has a lit shoulder and a shaded underside and the folds fall where puffs overlap. A flat feathered base,
  * ragged wisps, granulation and a faint broken pen line on the tops finish it.
  */
-function paintCloud(seed: number, W: number, H: number, q: number, tone: Tone): HTMLCanvasElement {
+function paintMass(seed: number, W: number, H: number, q: number, tone: Tone): HTMLCanvasElement {
   const rnd = new Rand(seed);
   const T = TONES[tone];
   const res = Math.min(q, 0.7);
@@ -182,19 +294,33 @@ export class Sky {
   async prepare(q: number, tick: () => Promise<void>, alive: () => boolean): Promise<void> {
     const cq = Math.min(q, 1.3);
     const rnd = new Rand(881);
-    const sizes: [number, number][] = [
-      [760, 210],
-      [980, 250],
-      [620, 180],
-      [1120, 280],
-      [840, 230],
-      [700, 200],
-    ];
+    // the heavy deck's masses, and the calm sky's long flat rafts of stratocumulus (wider, more of them, all different)
+    const sizes: Record<Tone, [number, number][]> = {
+      light: [
+        [900, 190],
+        [1120, 220],
+        [720, 160],
+        [1300, 240],
+        [980, 200],
+        [820, 170],
+        [1200, 210],
+        [640, 150],
+      ],
+      heavy: [
+        [760, 210],
+        [980, 250],
+        [620, 180],
+        [1120, 280],
+        [840, 230],
+        [700, 200],
+      ],
+    };
     for (const tone of ['light', 'heavy'] as Tone[]) {
-      for (let i = 0; i < sizes.length; i++) {
-        const [w, h] = sizes[i]!;
+      const list = sizes[tone];
+      for (let i = 0; i < list.length; i++) {
+        const [w, h] = list[i]!;
         const k = tone === 'heavy' ? 1.1 : 1;
-        this.sets[tone].push({ cv: paintCloud(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone), w: w * k, h: h * k, tone });
+        this.sets[tone].push({ cv: (tone === 'heavy' ? paintMass : paintCloud)(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone), w: w * k, h: h * k, tone });
         await tick();
         if (!alive()) return;
       }
@@ -206,11 +332,15 @@ export class Sky {
         const depth = clamp((HORIZON - y) / Math.min(HORIZON - PAINT.y0, 700), 0, 1);
         const k = 0.34 + 1.18 * Math.pow(depth, 0.9);
         const spr = rnd.pick(this.sets[tone]);
+        const kk = k * rnd.range(0.82, 1.2);
+        // toward the horizon the calm rafts flatten (seen edge-on), so the sky recedes
+        const ky = kk * (tone === 'light' ? 0.45 + 0.55 * depth : 1);
         this.insts.push({
           spr,
           x0: rnd.range(PAINT.x0 - 400, PAINT.x1 + 400),
-          y: y - spr.h * k * 0.62,
-          k: k * rnd.range(0.82, 1.2),
+          y: y - spr.h * ky * 0.62,
+          k: kk,
+          ky,
           flip: rnd.chance(0.5),
           a: rnd.range(0.55, 1),
           sp: 0.2 + 0.8 * k * 0.7,
@@ -219,7 +349,7 @@ export class Sky {
       }
     };
     const extra = Math.min(2.2, (HORIZON - PAINT.y0) / 720);
-    make('light', Math.round(26 * extra));
+    make('light', Math.round(30 * extra));
     make('heavy', Math.round(34 * extra));
     // the veil: low banks of cloud, a noise field stretched along the wind and thickening toward the horizon,
     // painted soft (low resolution) and scaled up
@@ -316,7 +446,7 @@ export class Sky {
       ctx.imageSmoothingQuality = 'medium';
       this.veil.draw(ctx, overcast * (0.5 + 0.35 * storm));
     }
-    const lightA = (1 - storm) * (0.42 + 0.5 * overcast);
+    const lightA = (1 - storm) * (0.66 + 0.3 * overcast);
     const heavyA = clamp(storm * 1.05 + overcast * 0.12, 0, 1);
     this.drawSet(ctx, 'light', lightA, phase, 0, view);
     this.drawSet(ctx, 'heavy', heavyA, phase, storm, view);
@@ -333,7 +463,7 @@ export class Sky {
       const appear = tone === 'heavy' ? clamp((level * 1.25 + 0.1 - c.thr * 0.9) / 0.25, 0, 1) : 1;
       if (appear <= 0) continue;
       const w = c.spr.w * c.k;
-      const h = c.spr.h * c.k;
+      const h = c.spr.h * c.ky;
       const x = PAINT.x0 - 400 + (((c.x0 - (PAINT.x0 - 400) + phase * c.sp) % span) + span) % span;
       if (x + w < view.x0 || x > view.x1 || c.y + h < view.y0 || c.y > HORIZON + 4) continue;
       ctx.globalAlpha = clamp(alpha * c.a * appear, 0, 1);

@@ -2,12 +2,13 @@
  * "Weather the Storm" scene (Canvas 2D). Implements StormSceneAPI from ../types.
  *
  * A harbor on a windswept coast, the collection's first sea. Painted once per size, with yields between the steps
- * (screen-space layers drawn under the camera's transform): the paper; the sea's wash and the far headland (back); the
- * hill with its cottages and sheds, the mole and the lighthouse (land); the quay in the foreground (quay); the clouds,
+ * (screen-space layers drawn under the camera's transform): the paper; the sea's wash and the far island (back); the
+ * far headland, the hill and its fields, the town, the headland spur and its cliff, the mole and the lighthouse (land);
+ * the lamps behind the town's windows (cropped to the town); the quay in the foreground (quay); the clouds,
  * the sea's brush marks, the boats' sprites and the weather's sprites. Per frame, back to front: paper, sky (the wash,
  * the sun's glow, the clouds), the sea's wash and its marks, the rain shafts over the far water, the land, the foam
  * lapping at the mole, the boats (back to front, riding the swell), the quay, the spray, the grade of the light and
- * the rain. The boats' places and sailing are fleet.ts; the weather's pieces are weather.ts.
+ * the lamps, the rain. The boats' places and sailing are fleet.ts; the weather's pieces are weather.ts.
  */
 import type { StormFrame, StormLabel, StormSceneAPI, StormScreenPoint } from '../types';
 import { ensurePaperTile } from '../../scene/sprites';
@@ -21,10 +22,10 @@ import { envFrom, type Env } from './env';
 import { Sky } from './sky';
 import { SeaMarks, paintSeaWash } from './sea';
 import { granulate } from './boatInk';
-import { PATH, paintHill } from './terrain';
-import { paintTown, type Chimney } from './buildings';
+import { headlandPoly, paintHeadland, paintHill } from './terrain';
+import { eraseGlow, paintTown, paneGlow, type Chimney, type Glow } from './buildings';
 import { paintLighthouse, paintMole } from './mole';
-import { paintQuay } from './quay';
+import { QUAY_LANTERN, paintQuay } from './quay';
 import { Fleet } from './fleet';
 import { Weather } from './weather';
 
@@ -40,6 +41,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
   let land: HTMLCanvasElement | null = null;
   let chimneys: Chimney[] = [];
   let quay: HTMLCanvasElement | null = null;
+  let lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; x: number; y: number } | null = null;
   const fleet = new Fleet();
   if (import.meta.env.DEV) (window as unknown as { __stormFleet: Fleet }).__stormFleet = fleet;
   const weather = new Weather();
@@ -96,25 +98,69 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       granulate(bk.cv, 11, S, 0.32);
       lap('sea');
       await tick();
+      // what this size shows of the world: the town, the fields and the quay are only painted where they can be seen
+      const wv = { x0: -c.ox / c.s, x1: (c.cssW - c.ox) / c.s, y0: -c.oy / c.s, y1: (c.cssH - c.oy) / c.s };
       const ld = layer();
-      await paintHill(ld.g, new Rand(2203), tick);
-      const chim = await paintTown(ld.g, new Rand(3119), tick, PATH);
-      lap('hill+town');
+      await paintHill(ld.g, 2203, tick, wv);
       if (!alive()) return;
+      lap('hill');
+      // the lamps behind the windows are painted with the town, and taken out wherever something nearer stands
+      const ge = layer();
+      const gl = layer();
+      const glow: Glow = { early: ge.g, late: gl.g };
+      const town = await paintTown(ld.g, 3119, tick, wv, glow);
+      lap('town');
+      if (!alive()) return;
+      await paintHeadland(ld.g, 2207, tick);
+      eraseGlow(glow, headlandPoly());
       await paintMole(ld.g, new Rand(4421), tick);
       const lamp = paintLighthouse(ld.g, new Rand(4423));
       granulate(ld.cv, 23, S, 0.7);
-      lap('mole+lighthouse');
+      lap('headland+mole');
       await tick();
       const qy = layer();
-      await paintQuay(qy.g, new Rand(5531), tick);
+      await paintQuay(qy.g, 5531, tick, wv, town.front);
       if (!alive()) return;
       granulate(qy.cv, 29, S, 0.7);
       lap('quay');
+      // crop the lamps to the panes' extent, with the quay's things standing in front of them
+      let lampsNext: typeof lamps = null;
+      if (town.panes.length) {
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+        for (const p of town.panes) {
+          x0 = Math.min(x0, p.x - p.w * 2.2);
+          y0 = Math.min(y0, p.y - p.h * 2.2);
+          x1 = Math.max(x1, p.x + p.w * 3.2);
+          y1 = Math.max(y1, p.y + p.h * 3.2);
+        }
+        const dx0 = Math.max(0, Math.floor((c.ox + x0 * c.s) * c.dpr));
+        const dy0 = Math.max(0, Math.floor((c.oy + y0 * c.s) * c.dpr));
+        const dx1 = Math.min(Wd, Math.ceil((c.ox + x1 * c.s) * c.dpr));
+        const dy1 = Math.min(Hd, Math.ceil((c.oy + y1 * c.s) * c.dpr));
+        if (dx1 > dx0 && dy1 > dy0) {
+          const crop = (src: HTMLCanvasElement): HTMLCanvasElement => {
+            const cv = makeCanvas(dx1 - dx0, dy1 - dy0);
+            const g = cv.getContext('2d')!;
+            g.drawImage(src, -dx0, -dy0);
+            g.globalCompositeOperation = 'destination-out';
+            g.drawImage(qy.cv, -dx0, -dy0);
+            return cv;
+          };
+          const early = crop(ge.cv);
+          // the lamp post's lantern on the quay is lit with the first windows
+          const eg = early.getContext('2d')!;
+          eg.setTransform(S, 0, 0, S, c.ox * c.dpr - dx0, c.oy * c.dpr - dy0);
+          paneGlow(eg, QUAY_LANTERN);
+          lampsNext = { early, late: crop(gl.cv), x: dx0, y: dy0 };
+        }
+      }
+      const chim = town.chimneys;
       await tick();
       const sk = new Sky();
       await sk.prepare(q, tick, alive);
-      lap('sky');
       if (!alive()) return;
       await fleet.prepare(q, tick, alive, last ? last.boats.map((b) => b.industry) : []);
       lap('sky');
@@ -138,6 +184,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       land = ld.cv;
       chimneys = chim;
       quay = qy.cv;
+      lamps = lampsNext;
       lampAt = lamp;
       sky = sk;
       marks = mk;
@@ -202,6 +249,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       if (quay) ctx.drawImage(quay, 0, 0);
       ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
       weather.drawGrade(ctx, env, canvas.width, canvas.height);
+      weather.drawLamps(ctx, lamps, env);
       weather.drawLamp(ctx, lampAt, env, tSec);
       weather.drawRain(ctx, env, rainT, c.cssW, c.cssH, c.dpr);
       ctx.setTransform(1, 0, 0, 1, 0, 0);

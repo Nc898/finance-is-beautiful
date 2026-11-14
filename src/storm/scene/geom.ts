@@ -69,6 +69,22 @@ export function quayFace(y: number): number {
 }
 /** where fishermen can stand and work on the quay (world rect) and on the harbor wall's walkway */
 export const QUAY_FIGURE_ZONE = { x0: 1110, x1: 1480, y0: 650, y1: 770 } as const;
+/** the harbor-front road along the back of the quay: the town's lowest row of buildings stands on it (y of their fronts) */
+export const HARBOR_FRONT_Y = 607;
+/**
+ * The places kept clear for the fishermen a later builder adds (world; x, y = where the feet stand; r = the clear
+ * radius around them). The quay painter leaves each one bare paving, with the work it belongs to beside it:
+ *  - mend: beside the net spread to dry on the quay (a man kneeling or sitting on a box to mend it);
+ *  - haul: at the head of the quay steps, where crates come up from a boat alongside;
+ *  - stack: by the crates and pots at the back of the quay;
+ *  - skipper: on the mole's walkway (MOLE_WALK), looking out to sea.
+ */
+export const FIGURE_SPOTS = {
+  mend: { x: 1236, y: 712, r: 24 },
+  haul: { x: 1072, y: 676, r: 22 },
+  stack: { x: 1400, y: 662, r: 20 },
+  skipper: { x: 860, y: 491, r: 14 },
+} as const;
 
 /* ------------------------------------------------------------------ the fleet's water */
 

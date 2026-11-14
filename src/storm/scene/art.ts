@@ -95,7 +95,7 @@ export function dab(ctx: CanvasRenderingContext2D, x: number, y: number, rx: num
   ctx.fillStyle = rgba(color, alpha / Math.max(1, n * 0.7));
   for (let i = 0; i < n; i++) {
     ctx.beginPath();
-    ctx.ellipse(x + rnd.range(-0.15, 0.15) * rx, y + rnd.range(-0.15, 0.15) * ry, rx * rnd.range(0.7, 1.05), ry * rnd.range(0.7, 1.05), rot + rnd.range(-0.2, 0.2), 0, Math.PI * 2);
+    ctx.ellipse(x + rnd.range(-0.15, 0.15) * rx, y + rnd.range(-0.15, 0.15) * ry, Math.abs(rx) * rnd.range(0.7, 1.05) + 0.01, Math.abs(ry) * rnd.range(0.7, 1.05) + 0.01, rot + rnd.range(-0.2, 0.2), 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -103,6 +103,84 @@ export function dab(ctx: CanvasRenderingContext2D, x: number, y: number, rx: num
 /** pale paper-white lift (a stroke of lifted colour) along a line */
 export function lift(ctx: CanvasRenderingContext2D, pts: Pt[], w: number, alpha: number): void {
   brush(ctx, pts, w, '#FFF8E8', alpha, 0.9);
+}
+
+/** a backrun: a pale-cored bloom with a ragged rim of denser pigment, where a wash dried unevenly */
+export function backrun(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, col: string, a: number, rnd: Rand): void {
+  const base: number[] = [];
+  const n = 16;
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2;
+    const j = 1 + rnd.range(-0.32, 0.32);
+    base.push(cx + Math.cos(t) * rx * j, cy + Math.sin(t) * ry * j);
+  }
+  const p = deform(base, rnd, 3, 0.09);
+  ctx.fillStyle = rgba(col, a * 0.45);
+  tracePoly(ctx, p);
+  ctx.fill();
+  ctx.strokeStyle = rgba(mix(col, '#3A3040', 0.35), a * 0.3);
+  ctx.lineWidth = Math.max(0.3, Math.min(rx, ry) * 0.06);
+  tracePoly(ctx, deform(p.map((v, i) => (i % 2 === 0 ? cx + (v - cx) * 0.97 : cy + (v - cy) * 0.97)), rnd, 2, 0.04));
+  ctx.stroke();
+}
+
+/** points of a polyline (flat or Pt[]) resampled by Catmull-Rom into Pt[] */
+export function smoothPts(pts: readonly Pt[], seg = 6): Pt[] {
+  const n = pts.length;
+  const out: Pt[] = [];
+  const at = (i: number): Pt => pts[Math.max(0, Math.min(n - 1, i))]!;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+    for (let k = 0; k < seg; k++) {
+      const t = k / seg;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push([
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+      ]);
+    }
+  }
+  out.push(pts[n - 1]!);
+  return out;
+}
+
+/** y on a polyline (sorted by x) at x, flat beyond its ends */
+export function yOn(line: readonly Pt[], x: number): number {
+  if (x <= line[0]![0]) return line[0]![1];
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i]!;
+    const b = line[i + 1]!;
+    if (x <= b[0]) return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1);
+  }
+  return line[line.length - 1]![1];
+}
+
+/** x on a polyline (monotonic in y) at y */
+export function xOn(line: readonly Pt[], y: number): number {
+  const up = line[0]![1] < line[line.length - 1]![1];
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i]!;
+    const b = line[i + 1]!;
+    const lo = Math.min(a[1], b[1]);
+    const hi = Math.max(a[1], b[1]);
+    if (y >= lo && y <= hi) return a[0] + ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1] || 1);
+  }
+  const first = line[0]!;
+  const last = line[line.length - 1]!;
+  return (up ? y < first[1] : y > first[1]) ? first[0] : last[0];
+}
+
+/** a soft, graded fill of a polygon: a linear gradient between two points, clipped to it */
+export function gradeFill(ctx: CanvasRenderingContext2D, poly: number[], x0: number, y0: number, x1: number, y1: number, stops: [number, string, number][]): void {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  for (const [t, c, a] of stops) g.addColorStop(t, rgba(c, a));
+  ctx.fillStyle = g;
+  tracePoly(ctx, poly);
+  ctx.fill();
 }
 
 export { clamp };

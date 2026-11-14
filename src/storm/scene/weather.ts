@@ -37,6 +37,7 @@ export class Weather {
   private foam: Spr[] = [];
   private drops: Drop[] = [];
   private smoky: boolean[] = [];
+  private puff: HTMLCanvasElement | null = null;
 
   async prepare(q: number, tick: () => Promise<void>): Promise<void> {
     const wq = Math.min(q, 1.6);
@@ -89,8 +90,25 @@ export class Weather {
       const far = rnd.chance(0.65);
       this.drops.push({ x: rnd.next(), y: rnd.next(), len: far ? rnd.range(6, 10) : rnd.range(11, 19), v: far ? rnd.range(520, 700) : rnd.range(900, 1250), thr: rnd.next(), far });
     }
-    for (let i = 0; i < 80; i++) this.smoky.push(rnd.chance(0.6));
-    void makeCanvas;
+    for (let i = 0; i < 400; i++) this.smoky.push(rnd.chance(0.42));
+    // a puff of chimney smoke: a soft, uneven bloom (several offset soft discs), paler at its lit upper left
+    {
+      const n = 48;
+      const pc = makeCanvas(n, n);
+      const g = pc.getContext('2d')!;
+      for (let k = 0; k < 7; k++) {
+        const cx = n / 2 + rnd.gauss() * n * 0.09;
+        const cy = n / 2 + rnd.gauss() * n * 0.07;
+        const r = n * rnd.range(0.22, 0.36);
+        const rg = g.createRadialGradient(cx - r * 0.25, cy - r * 0.25, 0, cx, cy, r);
+        rg.addColorStop(0, 'rgba(236,236,230,0.42)');
+        rg.addColorStop(0.55, 'rgba(206,208,206,0.22)');
+        rg.addColorStop(1, 'rgba(190,194,196,0)');
+        g.fillStyle = rg;
+        g.fillRect(0, 0, n, n);
+      }
+      this.puff = pc;
+    }
   }
 
   /** lapping foam along the mole's foot and the quay's wall */
@@ -122,26 +140,66 @@ export class Weather {
     ctx.globalAlpha = 1;
   }
 
-  /** chimney smoke: puffs rising and leaning with the wind; `phase` is the wind's integral */
+  /**
+   * chimney smoke: a stream of soft puffs from each smoking chimney, rising and bent downwind (flatter and faster as
+   * the wind gets up); in reduced motion the plume is drawn settled, without movement
+   */
   drawSmoke(ctx: CanvasRenderingContext2D, chimneys: Chimney[], env: Env, t: number, view: View, reduced: boolean): void {
-    const lean = 10 + 38 * env.wind;
+    if (!this.puff) return;
+    const lean = 14 + 60 * env.wind;
+    const rise = 34 * (1 - 0.55 * env.wind);
+    const n = 5;
+    ctx.imageSmoothingEnabled = true;
     let i = 0;
     for (const c of chimneys) {
       i++;
-      if (!this.smoky[i % this.smoky.length] || c.x < view.x0 - 40 || c.x > view.x1 + 40) continue;
-      for (let k = 0; k < 5; k++) {
-        const age = reduced ? (k + 0.5) / 5 : (t * 0.17 + k / 5 + (i % 7) / 7) % 1;
-        const x = c.x + age * age * lean * c.s;
-        const y = c.y - age * 30 * c.s - (1 - age) * 0;
-        const r = (1.3 + age * 6.2) * c.s;
-        ctx.globalAlpha = (1 - age) * 0.34 * (0.8 + 0.2 * env.overcast);
-        ctx.fillStyle = age < 0.4 ? '#C9C8C2' : '#D6D8D6';
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
+      if (!this.smoky[i % this.smoky.length] || c.x < view.x0 - 60 || c.x > view.x1 + 20 || c.y < view.y0 - 40 || c.y > view.y1) continue;
+      const ph = (i % 11) / 11;
+      for (let k = 0; k < n; k++) {
+        const age = reduced ? (k + 0.5) / n : (t * (0.16 + 0.12 * env.wind) + k / n + ph) % 1;
+        const x = c.x + (age * 0.35 + age * age * 0.65) * lean * c.s;
+        const y = c.y - (1 - Math.pow(1 - age, 1.6)) * rise * c.s;
+        const r = (1.6 + age * 7.5) * c.s;
+        ctx.globalAlpha = Math.pow(1 - age, 1.3) * Math.min(1, age * 8) * (0.62 + 0.25 * env.overcast);
+        ctx.drawImage(this.puff, x - r, y - r * 0.85, r * 2, r * 1.7);
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** the two lamp layers mixed at the weather's current levels, kept until the levels move (one blit a frame) */
+  private lampMix: { cv: HTMLCanvasElement; a: number; b: number; src: HTMLCanvasElement } | null = null;
+
+  /** the lamps lit behind the town's windows, warming as the weather darkens: two layers, each fading in at its own level */
+  drawLamps(ctx: CanvasRenderingContext2D, lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; x: number; y: number } | null, env: Env): void {
+    if (!lamps) return;
+    const dark = clamp(env.storm * 0.95 + env.overcast * 0.38, 0, 1);
+    const sm = (v: number) => {
+      const q = clamp(v, 0, 1);
+      return q * q * (3 - 2 * q);
+    };
+    // quantized so the mix is rebuilt only when a level really moves
+    const a = Math.round(sm((dark - 0.18) / 0.4) * 40) / 40;
+    const b = Math.round(sm((dark - 0.5) / 0.35) * 40) / 40;
+    if (a < 0.01) return;
+    let m = this.lampMix;
+    if (!m || m.src !== lamps.early || m.a !== a || m.b !== b) {
+      const cv = m && m.src === lamps.early ? m.cv : makeCanvas(lamps.early.width, lamps.early.height);
+      const g = cv.getContext('2d')!;
+      g.clearRect(0, 0, cv.width, cv.height);
+      g.globalAlpha = a;
+      g.drawImage(lamps.early, 0, 0);
+      if (b > 0.01) {
+        g.globalAlpha = b;
+        g.drawImage(lamps.late, 0, 0);
+      }
+      m = this.lampMix = { cv, a, b, src: lamps.early };
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(m.cv, lamps.x, lamps.y);
+    ctx.restore();
   }
 
   /** spray bursting over the harbor wall and round the lighthouse's foot, bigger in a squall */
