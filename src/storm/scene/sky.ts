@@ -1,0 +1,368 @@
+/**
+ * The sky: a graded wash that goes from calm silver to slate with the weather, painted cloud masses (a pale set and a
+ * heavy set, cross-faded), low banks of veil that thicken as it clouds over, slanted rain shafts near the horizon, and
+ * the silver glow of a low sun behind the cloud at the upper left. Each cloud is painted once as a volume (see
+ * paintCloud); per frame the clouds only drift with the wind and fade between the sets.
+ */
+import { Rand, clamp, makeNoise2D } from '../../scene/prng';
+import { makeCanvas, rgba } from '../../scene/watercolor';
+import { HORIZON, PAINT } from './geom';
+import { SEPIA, granulate, inkDashes, ribbon, spriteCtx } from './boatInk';
+import { SoftLayer } from './paintkit';
+import { mixRgb, type Env } from './env';
+
+type Tone = 'light' | 'heavy';
+
+const TONES: Record<Tone, { body: string; shade: string; hi: string }> = {
+  light: { body: '#D6DDDF', shade: '#8798A6', hi: '#FBF8EE' },
+  heavy: { body: '#6F7C88', shade: '#27323F', hi: '#B4BEC6' },
+};
+
+const SKY_STOPS = {
+  calm: { top: [168, 188, 201], mid: [206, 216, 218], low: [238, 235, 223] },
+  over: { top: [140, 156, 166], mid: [177, 187, 191], low: [213, 213, 204] },
+  storm: { top: [52, 64, 75], mid: [88, 102, 111], low: [144, 153, 154] },
+} as const;
+
+interface CloudSpr {
+  cv: HTMLCanvasElement;
+  w: number;
+  h: number;
+  tone: Tone;
+}
+
+interface CloudInst {
+  spr: CloudSpr;
+  x0: number;
+  y: number;
+  k: number;
+  flip: boolean;
+  a: number;
+  sp: number;
+  thr: number;
+}
+
+const smooth = (t: number): number => {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+};
+
+/** value-noise fbm (0..1) at a point */
+const fbm = (n: (x: number, y: number) => number, x: number, y: number): number => n(x, y) * 0.55 + n(x * 2.1 + 9, y * 2.1 + 4) * 0.3 + n(x * 4.3 + 3, y * 4.3 + 8) * 0.15;
+
+const rgbOf = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
+/**
+ * One cloud, painted as a volume: many soft puffs build a density field (flat-bottomed, billowing above), and each
+ * pixel is lit by how much less dense the field is toward the light (upper left) than at the pixel itself, so every
+ * billow has a lit shoulder and a shaded underside and the folds fall where puffs overlap. A flat feathered base,
+ * ragged wisps, granulation and a faint broken pen line on the tops finish it.
+ */
+function paintCloud(seed: number, W: number, H: number, q: number, tone: Tone): HTMLCanvasElement {
+  const rnd = new Rand(seed);
+  const T = TONES[tone];
+  const res = Math.min(q, 0.7);
+  const pw = Math.max(8, Math.round(W * res));
+  const ph = Math.max(8, Math.round(H * res));
+  const dens = makeCanvas(pw, ph);
+  const dc = dens.getContext('2d', { willReadFrequently: true })!;
+  dc.scale(res, res);
+  dc.globalCompositeOperation = 'lighter';
+  const base = H * (tone === 'heavy' ? 0.8 : 0.74);
+  const n = Math.round(W / (tone === 'heavy' ? 6 : 8));
+  for (let i = 0; i < n; i++) {
+    const t = rnd.next();
+    const bell = Math.pow(Math.sin(Math.PI * (0.05 + 0.9 * t)), 0.8);
+    const r = H * rnd.range(0.04, 0.17) * (0.5 + 0.9 * bell);
+    const cx = W * (0.06 + 0.88 * t);
+    const cy = base - r * rnd.range(0.2, 0.7) - bell * H * rnd.range(0, 0.34) * (tone === 'heavy' ? 1.1 : 0.8);
+    const g = dc.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.5)');
+    g.addColorStop(0.6, 'rgba(255,255,255,0.3)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    dc.fillStyle = g;
+    dc.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+  const src = dc.getImageData(0, 0, pw, ph).data;
+  const noise = makeNoise2D(seed + 17);
+  const out = makeCanvas(pw, ph);
+  const oc = out.getContext('2d')!;
+  const img = oc.createImageData(pw, ph);
+  const o = img.data;
+  const D = (x: number, y: number): number => src[(Math.max(0, Math.min(ph - 1, y)) * pw + Math.max(0, Math.min(pw - 1, x))) * 4 + 3]! / 255;
+  const lx = Math.max(2, Math.round(H * 0.045 * res));
+  const ly = Math.max(2, Math.round(H * 0.06 * res));
+  const [hr, hg, hb] = rgbOf(T.hi);
+  const [br, bg, bb] = rgbOf(T.body);
+  const [sr, sg, sb] = rgbOf(T.shade);
+  const baseY = base * res;
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const nz = fbm(noise, (x / res) * 0.06, (y / res) * 0.09);
+      const nf = fbm(noise, (x / res) * 0.16 + 40, (y / res) * 0.2 + 12);
+      const d = D(x, y) * (0.5 + 0.75 * nz + 0.4 * nf);
+      let a = smooth((d - 0.14) / 0.42);
+      const below = (y - baseY) / (H * res * 0.07);
+      a *= 1 - smooth(below + 0.15);
+      if (a <= 0.02) continue;
+      const lit = D(x, y) - D(x - lx, y - ly) * (0.8 + 0.4 * nz);
+      const inner = smooth((d - 0.2) / 0.4);
+      let s = 0.52 + lit * 1.05 * inner - (1 - inner) * 0.12;
+      s -= clamp((y - baseY * 0.5) / (baseY * 0.5 + 1), 0, 1) * 0.3;
+      s = clamp(s, 0, 1);
+      let r: number;
+      let g: number;
+      let b: number;
+      if (s > 0.55) {
+        const k = (s - 0.55) / 0.45;
+        r = br + (hr - br) * k;
+        g = bg + (hg - bg) * k;
+        b = bb + (hb - bb) * k;
+      } else {
+        const k = s / 0.55;
+        r = sr + (br - sr) * k;
+        g = sg + (bg - sg) * k;
+        b = sb + (bb - sb) * k;
+      }
+      const i = (y * pw + x) * 4;
+      o[i] = r;
+      o[i + 1] = g;
+      o[i + 2] = b;
+      o[i + 3] = clamp(a * 255 * (tone === 'heavy' ? 0.97 : 0.9), 0, 255);
+    }
+  }
+  oc.putImageData(img, 0, 0);
+  const { cv, ctx } = spriteCtx(W, H, q, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(out, 0, 0, W, H);
+  // a faint, broken pen line along the top edge (found from the field), and wisps trailing off
+  const top: number[] = [];
+  for (let x = 0; x < pw; x += 4) {
+    for (let y = 0; y < ph; y++) {
+      if (D(x, y) > 0.34) {
+        top.push(x / res, y / res);
+        break;
+      }
+    }
+  }
+  if (top.length > 8) inkDashes(ctx, top, rnd, { color: tone === 'heavy' ? '#1E2733' : SEPIA, alpha: tone === 'heavy' ? 0.14 : 0.17, w: 0.55, closed: false, dash: [8, 30], gap: [5, 16], center: [W / 2, H * 1.3] });
+  ctx.fillStyle = rgba(T.hi, tone === 'heavy' ? 0.16 : 0.34);
+  for (let i = 0; i < 6; i++) {
+    const x = rnd.range(W * 0.05, W * 0.8);
+    const y = base - rnd.range(H * 0.02, H * 0.18);
+    const pts: number[] = [];
+    const len = rnd.range(W * 0.08, W * 0.2);
+    for (let k = 0; k <= 8; k++) pts.push(x + (len * k) / 8, y + Math.sin(k * 0.8 + i) * 1.4 - k * 0.2);
+    ribbon(ctx, pts, rnd.range(1.4, 3.2), 0.9);
+  }
+  if (tone === 'heavy') {
+    ctx.strokeStyle = rgba(T.shade, 0.11);
+    ctx.lineWidth = Math.max(1, H * 0.01);
+    for (let i = 0; i < 22; i++) {
+      const x = rnd.range(W * 0.15, W * 0.85);
+      const l = rnd.range(H * 0.08, H * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(x, base - 2);
+      ctx.lineTo(x - l * 0.3, base + l);
+      ctx.stroke();
+    }
+  }
+  granulate(cv, seed + 3, q, 0.8);
+  return cv;
+}
+
+export class Sky {
+  private sets: Record<Tone, CloudSpr[]> = { light: [], heavy: [] };
+  private insts: CloudInst[] = [];
+  private veil: SoftLayer | null = null;
+  private shaft: HTMLCanvasElement | null = null;
+
+  /** paint the clouds, veil and rain shafts (once per size) */
+  async prepare(q: number, tick: () => Promise<void>, alive: () => boolean): Promise<void> {
+    const cq = Math.min(q, 1.3);
+    const rnd = new Rand(881);
+    const sizes: [number, number][] = [
+      [760, 210],
+      [980, 250],
+      [620, 180],
+      [1120, 280],
+      [840, 230],
+      [700, 200],
+    ];
+    for (const tone of ['light', 'heavy'] as Tone[]) {
+      for (let i = 0; i < sizes.length; i++) {
+        const [w, h] = sizes[i]!;
+        const k = tone === 'heavy' ? 1.1 : 1;
+        this.sets[tone].push({ cv: paintCloud(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone), w: w * k, h: h * k, tone });
+        await tick();
+        if (!alive()) return;
+      }
+    }
+    const make = (tone: Tone, n: number): void => {
+      for (let i = 0; i < n; i++) {
+        const u = Math.pow(rnd.next(), 1.5);
+        const y = HORIZON - 40 - (HORIZON - 40 - PAINT.y0) * u;
+        const depth = clamp((HORIZON - y) / Math.min(HORIZON - PAINT.y0, 700), 0, 1);
+        const k = 0.34 + 1.18 * Math.pow(depth, 0.9);
+        const spr = rnd.pick(this.sets[tone]);
+        this.insts.push({
+          spr,
+          x0: rnd.range(PAINT.x0 - 400, PAINT.x1 + 400),
+          y: y - spr.h * k * 0.62,
+          k: k * rnd.range(0.82, 1.2),
+          flip: rnd.chance(0.5),
+          a: rnd.range(0.55, 1),
+          sp: 0.2 + 0.8 * k * 0.7,
+          thr: rnd.next(),
+        });
+      }
+    };
+    const extra = Math.min(2.2, (HORIZON - PAINT.y0) / 720);
+    make('light', Math.round(26 * extra));
+    make('heavy', Math.round(34 * extra));
+    // the veil: low banks of cloud, a noise field stretched along the wind and thickening toward the horizon,
+    // painted soft (low resolution) and scaled up
+    const vw = PAINT.x1 - PAINT.x0;
+    const vh = HORIZON - PAINT.y0 + 30;
+    const vres = 0.25;
+    const veil = new SoftLayer(PAINT.x0, PAINT.y0, vw, vh, vres);
+    const vn = makeNoise2D(5151);
+    const vimg = veil.ctx.createImageData(veil.cv.width, veil.cv.height);
+    for (let y = 0; y < veil.cv.height; y++) {
+      const wy = PAINT.y0 + y / vres;
+      const depth = clamp((HORIZON - wy) / (HORIZON - PAINT.y0), 0, 1);
+      const env = 0.3 + 0.7 * Math.pow(1 - depth, 0.7);
+      for (let x = 0; x < veil.cv.width; x++) {
+        const f = fbm(vn, x * 0.022, y * (0.09 + 0.1 * depth)) * env * 1.6;
+        const a = smooth((f - 0.34) / 0.4);
+        const tone = 0.55 + 0.45 * fbm(vn, x * 0.05 + 31, y * 0.2 + 7);
+        const i = (y * veil.cv.width + x) * 4;
+        vimg.data[i] = 150 + 50 * tone;
+        vimg.data[i + 1] = 162 + 46 * tone;
+        vimg.data[i + 2] = 170 + 40 * tone;
+        vimg.data[i + 3] = a * 190;
+      }
+    }
+    veil.ctx.save();
+    veil.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    veil.ctx.putImageData(vimg, 0, 0);
+    veil.ctx.restore();
+    this.veil = veil;
+    // one rain shaft (a soft slanted band, drawn at several widths)
+    const sw = 170;
+    const sh = 220;
+    const sc = makeCanvas(sw * 0.5, sh * 0.5);
+    const sx = sc.getContext('2d')!;
+    sx.scale(0.5, 0.5);
+    for (let i = 0; i < 46; i++) {
+      const x = rnd.range(30, sw - 30);
+      sx.strokeStyle = rgba('#7C8A94', rnd.range(0.05, 0.14));
+      sx.lineWidth = rnd.range(1.5, 4);
+      sx.beginPath();
+      sx.moveTo(x, rnd.range(0, 30));
+      sx.lineTo(x - 28, sh - rnd.range(0, 40));
+      sx.stroke();
+    }
+    sx.globalCompositeOperation = 'destination-in';
+    const mg = sx.createLinearGradient(0, 0, 0, sh);
+    mg.addColorStop(0, 'rgba(0,0,0,0.9)');
+    mg.addColorStop(0.7, 'rgba(0,0,0,0.6)');
+    mg.addColorStop(1, 'rgba(0,0,0,0)');
+    sx.fillStyle = mg;
+    sx.fillRect(0, 0, sw, sh);
+    const eg = sx.createLinearGradient(0, 0, sw, 0);
+    eg.addColorStop(0, 'rgba(0,0,0,0)');
+    eg.addColorStop(0.3, 'rgba(0,0,0,1)');
+    eg.addColorStop(0.7, 'rgba(0,0,0,1)');
+    eg.addColorStop(1, 'rgba(0,0,0,0)');
+    sx.fillStyle = eg;
+    sx.fillRect(0, 0, sw, sh);
+    this.shaft = sc;
+  }
+
+  /** the sky wash, the sun's glow, the clouds and the veil; `phase` is the wind's integral (never jumps) */
+  draw(ctx: CanvasRenderingContext2D, env: Env, phase: number, view: { x0: number; x1: number; y0: number; y1: number }): void {
+    const { storm, overcast } = env;
+    const mix3 = (k: 'top' | 'mid' | 'low') => {
+      const a = SKY_STOPS.calm[k];
+      const b = SKY_STOPS.over[k];
+      const c = SKY_STOPS.storm[k];
+      const ab = [a[0] + (b[0] - a[0]) * overcast, a[1] + (b[1] - a[1]) * overcast, a[2] + (b[2] - a[2]) * overcast];
+      return mixRgb(ab, c, storm);
+    };
+    const y0 = Math.min(view.y0, PAINT.y0);
+    const g = ctx.createLinearGradient(0, y0, 0, HORIZON + 6);
+    g.addColorStop(0, mix3('top'));
+    g.addColorStop(0.55, mix3('mid'));
+    g.addColorStop(1, mix3('low'));
+    ctx.globalAlpha = 0.93;
+    ctx.fillStyle = g;
+    ctx.fillRect(view.x0, y0, view.x1 - view.x0, HORIZON + 6 - y0);
+    ctx.globalAlpha = 1;
+    const glow = (1 - overcast * 0.7) * (1 - storm);
+    if (glow > 0.01) {
+      const gx = 190;
+      const gy = HORIZON - 70;
+      const rg = ctx.createRadialGradient(gx, gy, 0, gx, gy, 520);
+      rg.addColorStop(0, `rgba(255,248,226,${0.62 * glow})`);
+      rg.addColorStop(0.35, `rgba(250,240,214,${0.26 * glow})`);
+      rg.addColorStop(1, 'rgba(250,240,214,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(gx - 520, gy - 520, 1040, 640);
+    }
+    if (this.veil && overcast > 0.02) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'medium';
+      this.veil.draw(ctx, overcast * (0.5 + 0.35 * storm));
+    }
+    const lightA = (1 - storm) * (0.42 + 0.5 * overcast);
+    const heavyA = clamp(storm * 1.05 + overcast * 0.12, 0, 1);
+    this.drawSet(ctx, 'light', lightA, phase, 0, view);
+    this.drawSet(ctx, 'heavy', heavyA, phase, storm, view);
+  }
+
+  private drawSet(ctx: CanvasRenderingContext2D, tone: Tone, alpha: number, phase: number, level: number, view: { x0: number; x1: number; y0: number; y1: number }): void {
+    if (alpha < 0.01) return;
+    const span = PAINT.x1 - PAINT.x0 + 800;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'medium';
+    for (const c of this.insts) {
+      if (c.spr.tone !== tone) continue;
+      // the heavy clouds come in one by one with the storm; the light ones are all there
+      const appear = tone === 'heavy' ? clamp((level * 1.25 + 0.1 - c.thr * 0.9) / 0.25, 0, 1) : 1;
+      if (appear <= 0) continue;
+      const w = c.spr.w * c.k;
+      const h = c.spr.h * c.k;
+      const x = PAINT.x0 - 400 + (((c.x0 - (PAINT.x0 - 400) + phase * c.sp) % span) + span) % span;
+      if (x + w < view.x0 || x > view.x1 || c.y + h < view.y0 || c.y > HORIZON + 4) continue;
+      ctx.globalAlpha = clamp(alpha * c.a * appear, 0, 1);
+      if (c.flip) {
+        ctx.save();
+        ctx.translate(x + w, c.y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(c.spr.cv, 0, 0, w, h);
+        ctx.restore();
+      } else ctx.drawImage(c.spr.cv, x, c.y, w, h);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** slanted rain shafts hanging from the cloud over the far sea (drawn after the sea, before the land) */
+  drawShafts(ctx: CanvasRenderingContext2D, env: Env, phase: number): void {
+    const a = clamp(env.storm * 1.2 - 0.05, 0, 1) * 0.8;
+    if (!this.shaft || a < 0.02) return;
+    ctx.imageSmoothingEnabled = true;
+    const span = 2600;
+    for (let i = 0; i < 9; i++) {
+      const sc = 0.8 + ((i * 37) % 10) / 10;
+      const w = 170 * sc * 1.8;
+      const h = 220 * sc * 0.9;
+      const x = -420 + ((((i * 311 + phase * (0.5 + 0.04 * i)) % span) + span) % span);
+      const y = HORIZON - h * 0.86 + (i % 3) * 8;
+      ctx.globalAlpha = a * (0.55 + 0.45 * (((i * 17) % 7) / 7));
+      ctx.drawImage(this.shaft, x, y, w, h);
+    }
+    ctx.globalAlpha = 1;
+  }
+}

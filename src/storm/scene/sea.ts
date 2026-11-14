@@ -1,0 +1,311 @@
+/**
+ * The sea. Two parts:
+ *  - paintSeaWash: the sea as a watercolor, painted once into the back layer: a pewter wash graded from the pale
+ *    horizon to deep slate under the bay, long dragged bands of darker and lifted-out colour spaced by perspective,
+ *    cat's-paw patches where the wind darkens the water, the silver of the sky lying on it under the low sun;
+ *  - SeaMarks: the water's life, per frame: a pool of small painted brush-mark sprites (long swell streaks, lifted
+ *    pale strokes, chop, whitecaps and breaking crests) that drift with the wind and heave with the swell. Drift is an
+ *    integral of the wind (so a change of weather only ever changes the rate), the heave is a sum of travelling
+ *    waves that the boats ride too (swellAt), and whitecaps fade in with the storm.
+ */
+import { Rand, clamp } from '../../scene/prng';
+import { deform, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { HORIZON, PAINT, depthScale } from './geom';
+import { granulate, ribbon, spriteCtx } from './boatInk';
+import { archLine, brushBand, brushProfile, bloom } from './paintkit';
+import type { Env } from './env';
+
+/* ------------------------------------------------------------------ the swell */
+
+/**
+ * the surface's height (world px, up is negative) at a point and time: a few travelling waves, longer and lower far
+ * away. The boats and the marks both read this, so a boat rises on the swell the brush marks are riding.
+ */
+export function swellAt(x: number, y: number, t: number, env: Env): number {
+  const sc = depthScale(y);
+  const a = (1.1 + 4.2 * (env.swell - 1)) * sc;
+  const w1 = Math.sin(x * 0.011 - t * 0.9 + y * 0.004);
+  const w2 = Math.sin(x * 0.019 - t * 1.37 - y * 0.011 + 1.7);
+  const w3 = Math.sin(x * 0.006 - t * 0.55 + y * 0.002 + 4.1);
+  return -a * (0.55 * w1 + 0.3 * w2 + 0.6 * w3);
+}
+/** the slope of the surface along x (radians-ish): boats pitch with it */
+export function swellSlope(x: number, y: number, t: number, env: Env): number {
+  return (swellAt(x + 6, y, t, env) - swellAt(x - 6, y, t, env)) / 12;
+}
+
+/* ------------------------------------------------------------------ the painted wash */
+
+const SEA_STOPS: [number, string, number][] = [
+  [HORIZON, '#D9DDD6', 0.72],
+  [HORIZON + 50, '#B4C1C3', 0.8],
+  [HORIZON + 200, '#8FA6AC', 0.86],
+  [HORIZON + 380, '#6A8791', 0.9],
+  [PAINT.y1, '#456571', 0.96],
+];
+
+export async function paintSeaWash(ctx: CanvasRenderingContext2D, rnd: Rand, tick: () => Promise<void>): Promise<void> {
+  const { x0, x1, y1 } = PAINT;
+  ctx.save();
+  // 1. the graded wash
+  const g = ctx.createLinearGradient(0, HORIZON, 0, y1);
+  for (const [y, c, a] of SEA_STOPS) g.addColorStop((y - HORIZON) / (y1 - HORIZON), rgba(c, a));
+  ctx.fillStyle = g;
+  ctx.fillRect(x0, HORIZON, x1 - x0, y1 - HORIZON);
+  // 2. dragged bands: dark and lifted, rows spaced by perspective, longer and heavier toward the viewer
+  let y = HORIZON + 2;
+  let row = 0;
+  while (y < y1) {
+    const t = (y - HORIZON) / (y1 - HORIZON);
+    const sc = depthScale(y);
+    const nBands = Math.round(5 + 5 * (1 - t));
+    for (let i = 0; i < nBands; i++) {
+      const len = (70 + 420 * sc) * rnd.range(0.6, 1.5);
+      const bx = rnd.range(x0 - len * 0.5, x1 - len * 0.5);
+      const by = y + rnd.range(-0.5, 0.5) * (4 + 26 * sc);
+      const th = (1.2 + 9 * sc) * rnd.range(0.6, 1.3);
+      const dark = rnd.chance(0.55);
+      const col = dark ? rnd.pick(['#3F5863', '#4C6872', '#557783']) : rnd.pick(['#D4DFE0', '#E3E9E4', '#C3D3D6']);
+      const al = (dark ? 0.2 : 0.3) * rnd.range(0.55, 1) * (dark ? 0.6 + 0.6 * t : 1);
+      brushBand(ctx, archLine(bx, by, len, rnd.range(0.2, 1.6) * sc, rnd.range(0.2, 1.2) * sc, rnd.range(0, 6), 10), brushProfile(th, 0.28), col, al, rnd, { layers: 2, bristles: Math.round(1 + 4 * sc), bristleAlpha: al * 0.8, amp: 0.05 });
+    }
+    y += 2.4 + 22 * Math.pow(t, 1.25) + rnd.range(0, 3 + 8 * t);
+    if (++row % 12 === 0) await tick();
+  }
+  // 3. cat's-paws: soft dark patches where gusts darken the water
+  for (let i = 0; i < 26; i++) {
+    const py = HORIZON + 24 + Math.pow(rnd.next(), 0.8) * (y1 - HORIZON - 40);
+    const sc = depthScale(py);
+    bloom(ctx, rnd.range(x0, x1), py, rnd.range(120, 360) * (0.5 + sc), rnd.range(5, 22) * (0.4 + sc), rnd.pick(['#34505C', '#3E5B66', '#4D6A74']), rnd.range(0.11, 0.2), rnd, 5);
+  }
+  // 4. the sky lying on the water: a pale silver sheen under the low sun at the left, and glints in it
+  bloom(ctx, 190, HORIZON + 48, 420, 44, '#F6F3E6', 0.36, rnd, 6);
+  bloom(ctx, 250, HORIZON + 130, 320, 36, '#EDEFE6', 0.22, rnd, 5);
+  for (let i = 0; i < 120; i++) {
+    const px = 190 + rnd.gauss() * 190;
+    const py = HORIZON + 6 + Math.pow(rnd.next(), 1.3) * 220;
+    const sc = depthScale(py);
+    const len = (12 + 70 * sc) * rnd.range(0.5, 1.4);
+    brushBand(ctx, archLine(px, py, len, 0.4 * sc, 0.5 * sc, rnd.range(0, 6), 6), brushProfile((0.8 + 3 * sc) * rnd.range(0.6, 1.1), 0.3), '#FBF9F0', rnd.range(0.25, 0.55), rnd, { layers: 2, bristles: 1 });
+  }
+  await tick();
+  // 5. the far edge: the horizon haze, and a low far headland at the left that the sea runs out to
+  const hz = ctx.createLinearGradient(0, HORIZON - 5, 0, HORIZON + 22);
+  hz.addColorStop(0, 'rgba(236,233,222,0)');
+  hz.addColorStop(0.35, 'rgba(236,233,222,0.7)');
+  hz.addColorStop(1, 'rgba(236,233,222,0)');
+  ctx.fillStyle = hz;
+  ctx.fillRect(x0, HORIZON - 5, x1 - x0, 27);
+  const head: number[] = [];
+  const hx0 = -90;
+  const hx1 = 205;
+  for (let i = 0; i <= 18; i++) {
+    const t = i / 18;
+    head.push(hx0 + (hx1 - hx0) * t, HORIZON + 1 - 9 * Math.pow(Math.sin(Math.PI * t), 1.3) - 3 * Math.sin(t * 17) * Math.sin(Math.PI * t));
+  }
+  head.push(hx1, HORIZON + 3, hx0, HORIZON + 3);
+  ctx.fillStyle = rgba('#A9B4B8', 0.5);
+  for (let i = 0; i < 3; i++) {
+    tracePoly(ctx, deform(head, rnd, 3, 0.02));
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ the animated marks */
+
+type Kind = 'swell' | 'lift' | 'chop' | 'cap' | 'crest';
+
+interface Spr {
+  cv: HTMLCanvasElement;
+  /** size in units */
+  w: number;
+  h: number;
+}
+
+interface Mark {
+  spr: Spr;
+  kind: Kind;
+  /** y at rest (world), x at wind-phase 0 */
+  y: number;
+  x0: number;
+  sc: number;
+  /** how fast it drifts per unit of the wind's integral */
+  sp: number;
+  alpha: number;
+  phase: number;
+  /** storm level at which a cap or crest shows */
+  thr: number;
+}
+
+export class SeaMarks {
+  private sprs: Record<Kind, Spr[]> = { swell: [], lift: [], chop: [], cap: [], crest: [] };
+  private marks: Mark[] = [];
+
+  async prepare(q: number, tick: () => Promise<void>, alive: () => boolean): Promise<void> {
+    const mq = Math.min(q, 1.6);
+    const rnd = new Rand(3301);
+    const mk = (w: number, h: number, paint: (c: CanvasRenderingContext2D, r: Rand) => void, seed: number): Spr => {
+      const { cv, ctx } = spriteCtx(w, h, mq, 0, 0);
+      paint(ctx, new Rand(seed));
+      granulate(cv, seed, mq, 0.5);
+      return { cv, w, h };
+    };
+    for (let i = 0; i < 5; i++) {
+      // a long swell streak: a dragged stroke of slate with a lifted edge on its lit upper side
+      this.sprs.swell.push(
+        mk(180, 22, (c, r) => {
+          const len = 150 + r.range(0, 22);
+          const cl = archLine(14, 11, len, r.range(1, 3), r.range(0.4, 1.4), r.range(0, 6), 14);
+          brushBand(c, cl, brushProfile(r.range(6, 10), 0.3), '#33505C', 0.34, r, { layers: 3, bristles: 5, bristleAlpha: 0.2 });
+          brushBand(c, cl.map(([x, y]) => [x + 3, y - 3.2] as [number, number]), brushProfile(r.range(2, 3.2), 0.4), '#E8EEEB', 0.5, r, { layers: 2, bristles: 1 });
+        }, 100 + i),
+      );
+      this.sprs.lift.push(
+        mk(150, 14, (c, r) => {
+          const len = 110 + r.range(0, 30);
+          brushBand(c, archLine(10, 7, len, r.range(0.5, 2), 0.8, r.range(0, 6), 12), brushProfile(r.range(2.4, 4.4), 0.25), '#EDF1EC', 0.55, r, { layers: 3, bristles: 3, bristleAlpha: 0.3 });
+        }, 200 + i),
+      );
+      this.sprs.chop.push(
+        mk(60, 12, (c, r) => {
+          for (let k = 0; k < 3; k++) {
+            const x = 4 + k * r.range(12, 18) + r.range(0, 4);
+            brushBand(c, archLine(x, 6 + r.range(-2, 2), r.range(10, 20), r.range(1, 2.4), 0.4, r.range(0, 6), 6), brushProfile(r.range(1.4, 2.6), 0.3), k % 2 ? '#3D5966' : '#E9EFEA', 0.38, r, { layers: 2, bristles: 1 });
+          }
+        }, 300 + i),
+      );
+    }
+    await tick();
+    for (let i = 0; i < 5; i++) {
+      // a whitecap: a wedge of broken foam on the wave's back with a grey shadow under its lip
+      this.sprs.cap.push(
+        mk(110, 26, (c, r) => {
+          // a whitecap: a broken streak of foam lying along the wave, dragged by the wind, with a grey shadow beneath
+          const len = 70 + r.range(0, 28);
+          const x0 = 12;
+          brushBand(c, archLine(x0 + 3, 17, len, r.range(0.6, 1.6), 0.8, r.range(0, 6), 12), brushProfile(r.range(3.4, 5), 0.3), '#3C5A66', 0.3, r, { layers: 2, bristles: 2 });
+          for (let k = 0; k < 26; k++) {
+            const t = r.next();
+            const fw = 3 + 15 * Math.sin(Math.PI * t) * r.range(0.4, 1);
+            const fx = x0 + t * len;
+            const fy = 12 + r.range(-3, 2.5) * Math.sin(Math.PI * t) + (t - 0.5) * 1.5;
+            c.fillStyle = rgba('#FBFAF3', r.range(0.22, 0.55));
+            c.beginPath();
+            c.ellipse(fx, fy, fw, r.range(0.9, 2.3), r.range(-0.12, 0.12), 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = rgba('#FFFFFF', 0.6);
+          for (let k = 0; k < 18; k++) {
+            c.beginPath();
+            c.ellipse(x0 + r.range(0.1, 0.95) * len, 11 + r.range(-1, 5), r.range(0.5, 1.4), r.range(0.3, 0.8), r.range(0, 3), 0, Math.PI * 2);
+            c.fill();
+          }
+        }, 400 + i),
+      );
+      this.sprs.crest.push(
+        mk(220, 52, (c, r) => {
+          // a breaking crest: a long dark face with a ragged lip of foam streaming off it and spindrift above
+          const len = 150 + r.range(0, 40);
+          const x0 = 20;
+          brushBand(c, archLine(x0, 34, len, r.range(2, 4), 1.2, r.range(0, 6), 14), brushProfile(r.range(9, 12), 0.35), '#2D4955', 0.36, r, { layers: 3, bristles: 4 });
+          for (let k = 0; k < 70; k++) {
+            const t = r.next();
+            const env = Math.sin(Math.PI * t);
+            const fw = 3 + 18 * env * r.range(0.35, 1);
+            const fx = x0 + t * len;
+            const fy = 26 + r.range(-6, 4) * env - 2 * (t - 0.5);
+            c.fillStyle = rgba('#FBFAF3', r.range(0.2, 0.5));
+            c.beginPath();
+            c.ellipse(fx, fy, fw, r.range(1, 3), r.range(-0.15, 0.1), 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = rgba('#FFFFFF', 0.6);
+          for (let k = 0; k < 40; k++) {
+            c.beginPath();
+            c.ellipse(x0 + r.range(0.05, 1) * len, 22 + r.range(-4, 12), r.range(0.5, 1.6), r.range(0.3, 0.9), r.range(0, 3), 0, Math.PI * 2);
+            c.fill();
+          }
+          c.strokeStyle = rgba('#FFFFFF', 0.4);
+          c.lineWidth = 0.6;
+          for (let k = 0; k < 16; k++) {
+            const sx = x0 + len * r.range(0.25, 0.9);
+            c.beginPath();
+            c.moveTo(sx, 20);
+            c.lineTo(sx + r.range(3, 12), 20 - r.range(4, 13));
+            c.stroke();
+          }
+        }, 500 + i),
+      );
+      if (!alive()) return;
+    }
+    await tick();
+    // the pool: more of the gentle marks, fewer of the heavy ones; perspective sets their size and drift
+    const add = (kind: Kind, n: number, kScale: number, alpha: [number, number], depthPow: number): void => {
+      for (let i = 0; i < n; i++) {
+        const u = Math.pow(rnd.next(), depthPow);
+        const y = HORIZON + 7 + (PAINT.y1 - HORIZON - 7) * u;
+        const sc = depthScale(y) * kScale * rnd.range(0.75, 1.3);
+        this.marks.push({
+          spr: rnd.pick(this.sprs[kind]),
+          kind,
+          y,
+          x0: rnd.range(PAINT.x0 - 300, PAINT.x1 + 300),
+          sc,
+          sp: (0.35 + 0.9 * depthScale(y)) * rnd.range(0.8, 1.2),
+          alpha: rnd.range(alpha[0], alpha[1]),
+          phase: rnd.range(0, 6.28),
+          thr: rnd.next(),
+        });
+      }
+    };
+    add('swell', 190, 1, [0.45, 0.9], 1.5);
+    add('lift', 150, 1, [0.4, 0.85], 1.35);
+    add('chop', 150, 1, [0.4, 0.8], 1.2);
+    add('cap', 200, 0.85, [0.55, 1], 1.35);
+    add('crest', 70, 0.95, [0.6, 1], 1.15);
+    // draw order: far to near
+    this.marks.sort((a, b) => a.y - b.y);
+  }
+
+  /** draw every mark in view; `phase` is the wind's integral, `t` seconds of wall clock */
+  draw(ctx: CanvasRenderingContext2D, env: Env, phase: number, t: number, view: { x0: number; x1: number; y0: number; y1: number }): void {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'low';
+    const span = PAINT.x1 - PAINT.x0 + 600;
+    const left = PAINT.x0 - 300;
+    const storm = env.storm;
+    // the gentle marks are always there; caps come in with the wind; crests with the storm
+    const capLevel = clamp(env.wind * 1.15 - 0.12, 0, 1);
+    for (const m of this.marks) {
+      if (m.y < view.y0 - 30 || m.y > view.y1 + 30) continue;
+      let a = m.alpha;
+      if (m.kind === 'cap') {
+        a *= clamp((capLevel - m.thr * 0.85) / 0.18, 0, 1);
+        if (a <= 0.01) continue;
+      } else if (m.kind === 'crest') {
+        a *= clamp((storm * 1.1 - 0.12 - m.thr * 0.85) / 0.2, 0, 1);
+        if (a <= 0.01) continue;
+      } else if (m.kind === 'chop') a *= 0.55 + 0.5 * env.wind;
+      const w = m.spr.w * m.sc;
+      const h = m.spr.h * m.sc;
+      const x = left + ((((m.x0 - left + phase * m.sp) % span) + span) % span);
+      if (x + w < view.x0 || x > view.x1) continue;
+      // the swell lifts and drops each mark; the larger the swell the more it rolls (and a cap runs with its wave)
+      const y = m.y + swellAt(x + w / 2, m.y, t, env) * 1.3 + Math.sin(t * 1.1 + m.phase) * 0.35 * m.sc * env.swell;
+      ctx.globalAlpha = a;
+      ctx.drawImage(m.spr.cv, x, y - h * 0.5, w, h);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** a soft cache-friendly ribbon for callers that need a stray wave line (spray, wakes) */
+export function waveLine(ctx: CanvasRenderingContext2D, x: number, y: number, len: number, w: number, color: string, alpha: number): void {
+  const pts: number[] = [];
+  for (let k = 0; k <= 10; k++) pts.push(x + (len * k) / 10, y + Math.sin(k * 0.7) * w * 0.3);
+  ctx.fillStyle = rgba(color, alpha);
+  ribbon(ctx, pts, w, 0.95);
+}
+
+export { makeCanvas };
