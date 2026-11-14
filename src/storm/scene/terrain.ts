@@ -16,6 +16,7 @@ import { rgba, tracePoly } from '../../scene/watercolor';
 import { HORIZON, PAINT, SHORE } from './geom';
 import { backrun, dab, gradeFill, pen, smoothPts, wash, xOn, yOn, type Pt } from './art';
 import { brushBand, paintStone } from './paintkit';
+import { paintFarmTrack } from './roads';
 import { brush, flat, mix, paintForm, speckle } from './boatInk';
 
 export interface ViewRect {
@@ -78,16 +79,16 @@ export function spurBackX(y: number): number {
   return xOn(SPUR_BACK, y);
 }
 
-/** the lane from the harbor front up through the town, between the fields and over the ridge */
-export const PATH: Pt[] = [
-  [1178, 610], [1170, 584], [1186, 556], [1206, 528], [1196, 500], [1218, 470], [1240, 444], [1230, 414], [1254, 386],
-  [1282, 356], [1270, 322], [1300, 290], [1330, 256], [1318, 222], [1346, 190], [1372, 158], [1366, 130], [1390, 100],
+/**
+ * where the walled fields begin on the hill behind the headland: a field wall that follows the landform down the
+ * slope, with rough grazing and heath between it and the headland's back (the two grade into each other)
+ */
+const FIELD_EDGE: readonly Pt[] = [
+  [862, 196], [880, 206], [894, 224], [904, 246], [926, 262], [944, 276], [950, 300], [970, 322], [988, 344], [992, 370],
+  [1010, 392], [1024, 416], [1020, 440], [1036, 470],
 ];
-const PATH_S = smoothPts(PATH, 6);
-/** x of the lane at y */
-export function pathX(y: number): number {
-  return xOn(PATH_S, y);
-}
+const FIELD_EDGE_S = smoothPts(FIELD_EDGE, 4);
+const edgeX = (y: number): number => xOn(FIELD_EDGE_S, y);
 
 /** how far up the hill a point is: 0 at the ridge's height (far) ... 1 at the harbor (near), for scale and haze */
 export function depthAt(y: number): number {
@@ -194,9 +195,12 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
     const d = depthAt(mid);
     if (mid > 446) break;
     const slant = pos.range(0.15, 0.55);
-    let x = xL + pos.range(-30, 30);
+    // the band's first field starts at the field wall (where the rough ground ends)
+    let x = edgeX(ya(1000)) + pos.range(-4, 4);
+    const bandStart = x;
     let prevTop = x;
-    let prevBot = x - slant * (yb(x) - ya(x));
+    let prevBot = edgeX(yb(1000));
+    void xL;
     while (x < xR) {
       const w = (34 + 120 * d) * pos.range(0.55, 1.5);
       const xt = x + w;
@@ -211,7 +215,9 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
       for (let xx = xbB; xx >= xbA; xx -= 10) bot.push([xx, yb(xx)]);
       bot.push([xbA, yb(xbA)]);
       const poly = flat([...top, ...bot]);
-      const col = pickCol();
+      // the fields next to the rough ground are rough grazing themselves, more often than not
+      const rough = x === bandStart && pos.chance(0.6);
+      const col = rough ? pos.pick(['#A39A62', '#98925C', '#AE9E66']) : pickCol();
       // aerial perspective: the far fields paler and cooler, less saturated
       const c = mix(col, HAZE, 0.5 * (1 - d) * (1 - d));
       const mx = (prevTop + xt) / 2;
@@ -255,7 +261,7 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
       x = xt;
     }
     // the contour wall along the band's foot, broken in places
-    for (let xx = xL - 40; xx < xR; ) {
+    for (let xx = edgeX(yb(1000)); xx < xR; ) {
       const len = pos.range(80, 260) * (0.5 + d);
       if (pos.chance(0.8) && yb(xx) < 372) {
         const wl: Pt[] = [];
@@ -417,7 +423,7 @@ function paintSpur(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
     const u = Math.pow(pos.next(), 0.6);
     const x = xs + (xe - xs) * u;
     const sc = 0.55 + depthAt(y) * 0.95;
-    dab(ctx, x, y, rnd.range(6, 16) * sc, rnd.range(3, 7) * sc, pos.chance(0.6) ? '#556240' : '#46543E', 0.16 + 0.22 * u, rnd, 3, 0.8);
+    dab(ctx, x, y, rnd.range(6, 16) * sc, rnd.range(3, 7) * sc, pos.chance(0.6) ? '#5E6A44' : '#4E5C40', 0.1 + 0.16 * u, rnd, 3, 0.8);
   }
   // the turn of the slope is soft: blooms of both colours across the spine
   for (let k = 0; k < spine.length; k += 2) {
@@ -475,7 +481,7 @@ function paintSpur(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
   ctx.restore();
   // 6. the outline: a broken pen line on the crest, heavier on the shaded back edge, gorse breaking it in places
   pen(ctx, SPUR_S.filter(([x]) => x < 880), rnd, { alpha: 0.4, w: 0.5, dash: [8, 22], gap: [1, 4] });
-  pen(ctx, SPUR_S.filter(([x]) => x >= 880), rnd, { alpha: 0.5, w: 0.6, dash: [10, 26], gap: [0.6, 3] });
+  pen(ctx, SPUR_S.filter(([x]) => x >= 880), rnd, { alpha: 0.3, w: 0.5, dash: [8, 26], gap: [1, 5] });
   for (let i = 0; i < 9; i++) {
     const y = 290 + i * 30 + pos.range(-8, 8);
     const sc = 0.55 + depthAt(y) * 0.95;
@@ -667,34 +673,61 @@ export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tic
   paintFields(ctx, pos, rnd, view);
   await tick();
   paintMoor(ctx, pos, rnd, view);
-  // the town's ground: a quieter, earthier green, then gardens between the houses (vegetable plots, a patch of
-  // grass, a yard), each with its wall or hedge along the foot; most are hidden by the houses, the gaps show them
+  // the rough ground behind the headland: heath and rough grazing (the headland's own colours, a little greener) up
+  // to the field wall, so the headland and the fields grade into each other instead of meeting at a seam
+  for (let i = 0; i < 70; i++) {
+    const y = pos.range(200, 470);
+    const xa = Math.max(700, y > 300 ? spurBackX(y) - 30 : 700);
+    const xb = edgeX(y) + 6;
+    const x = pos.range(xa, Math.max(xa + 4, xb));
+    const col = pos.pick(['#A8693C', '#B8964E', '#8C8A50', '#7A8A4A', '#6E7E46', '#8A6A5C', '#9C9258']);
+    if (y < ridgeY(x) + 4) continue;
+    const sc = 0.55 + depthAt(y) * 0.95;
+    heathDrift(ctx, x, y, rnd.range(10, 24) * sc, rnd.range(4, 8) * sc, col, rnd, Math.round(26 + 26 * sc), sc);
+  }
+  // close behind the headland's back the heath is in the same shade as the headland's turning slope, so its outline
+  // is told by a change of light, not by a seam
+  for (let i = 0; i < 50; i++) {
+    const y = pos.range(262, 560);
+    const xb = spurBackX(Math.max(300, y));
+    const x = xb + pos.range(-4, 26);
+    const sc = 0.55 + depthAt(y) * 0.95;
+    dab(ctx, x, y, rnd.range(8, 18) * sc, rnd.range(3, 7) * sc, pos.pick(['#5E6A44', '#66704A', '#6E6A46']), 0.32, rnd, 3, 0.9);
+  }
+  for (let i = 0; i < 22; i++) {
+    const y = pos.range(220, 470);
+    const x = pos.range(Math.max(700, spurBackX(Math.max(300, y)) - 20), edgeX(y));
+    const sc = 0.55 + depthAt(y) * 0.95;
+    gorse(ctx, x, y, rnd.range(2.5, 6) * sc, rnd);
+  }
+  // the field wall along the landform, gorse and bramble spilling over it here and there
+  {
+    const wl = FIELD_EDGE_S.filter(([x, y]) => y > ridgeY(x) + 6);
+    for (let i = 0; i < wl.length - 1; i++) {
+      const [x, y] = wl[i]!;
+      const [x2, y2] = wl[i + 1]!;
+      const d = depthAt(y);
+      const wd = 0.7 + 1.5 * d;
+      // tumbled in places, the gap grown over
+      if (pos.chance(0.14)) continue;
+      brushBand(ctx, [[x + 0.8, y + wd * 0.6], [x2 + 0.8, y2 + wd * 0.6]], () => wd * 1.1, '#2F3A2C', 0.2, rnd, { layers: 1, amp: 0.05 });
+      brushBand(ctx, [[x, y], [x2, y2]], () => wd * rnd.range(0.8, 1.15), mix('#C3BAA4', HAZE, 0.3 * (1 - d)), 0.75, rnd, { layers: 2, amp: 0.05 });
+    }
+    // gorse and bramble spilling over it in a few clumps, not along it like beads
+    for (let i = 0; i < 8; i++) {
+      const p = wl[Math.floor(pos.next() * wl.length)]!;
+      const d = depthAt(p[1]);
+      const n = pos.int(1, 3);
+      for (let k = 0; k < n; k++) gorse(ctx, p[0] + rnd.range(-6, 6) * (0.5 + d), p[1] + rnd.range(-1, 3), (2 + 4.5 * d) * rnd.range(0.6, 1.3), rnd);
+    }
+  }
+  // the town's ground under the gardens: a quieter, earthier green
   {
     const tg = [1000, 600, 1000, 430, 1300, 400, PAINT.x1, 380, PAINT.x1, 640, 1000, 640];
     wash(ctx, tg, '#6E7A50', 0.35, rnd, 2, 0.01);
   }
-  for (let i = 0; i < 260; i++) {
-    const y = pos.range(410, 606);
-    const x = pos.range(Math.max(1000, spurBackX(Math.min(566, y)) - 6), genX1());
-    const d = depthAt(y);
-    const kind = pos.next();
-    if (x > view.x1 + 40 || x < view.x0 - 40) continue;
-    const w = rnd.range(10, 26) * (0.5 + d);
-    const h = rnd.range(3, 6) * (0.5 + d);
-    const sk = rnd.range(-0.3, 0.3) * h;
-    const plot = [x, y, x + w, y + sk, x + w - h * 0.4, y + sk - h, x - h * 0.4, y - h];
-    const col = kind < 0.35 ? '#7E6448' : kind < 0.7 ? rnd.pick(['#6E8048', '#5E7242', '#86904E']) : kind < 0.85 ? '#8E8A7C' : '#4E623C';
-    wash(ctx, plot, col, 0.55, rnd, 2, 0.04);
-    if (kind < 0.35) for (let r = 1; r < 4; r++) pen(ctx, [[x - (h * 0.4 * r) / 4 + 1, y - (h * r) / 4], [x + w - (h * 0.4 * r) / 4 - 1, y + sk - (h * r) / 4]], rnd, { color: '#3E5030', alpha: 0.4, w: 0.3 + 0.3 * d, dash: [1.5, 1], gap: [0.3, 0.8] });
-    // its wall or hedge along the foot
-    if (rnd.chance(0.6)) brush(ctx, [[x - 1, y + 0.6], [x + w + 1, y + sk + 0.6]], 0.9 + 1.2 * d, rnd.chance(0.5) ? '#A8A292' : '#3E5234', 0.75, 0.3);
-    if (rnd.chance(0.25)) dab(ctx, x + rnd.range(0, w), y - h * 0.6, 2.5 * (0.5 + d), 1.8 * (0.5 + d), rnd.pick(['#3E5234', '#4C5E3A', '#7A4A3A']), 0.7, rnd, 3);
-  }
-  // the lane: a pale track with a lit edge and stones, narrower as it climbs
-  const lane = PATH_S;
-  brushBand(ctx, lane, (t) => 7.5 - 6 * t, '#C9B98E', 0.75, rnd, { layers: 3, bristles: 5, bristleAlpha: 0.3 });
-  brushBand(ctx, lane.map(([x, y]) => [x - 1, y - 1] as Pt), (t) => 2.6 - 2 * t, '#EEE4C4', 0.45, rnd, { layers: 2 });
-  pen(ctx, lane.map(([x, y]) => [x + 3.4 - 2.8 * ((610 - y) / 520), y] as Pt), rnd, { alpha: 0.3, w: 0.4, dash: [4, 10], gap: [1, 5] });
+  // the farm track from the top of the town up through the fields
+  paintFarmTrack(ctx, rnd);
   // the cloud's shadow passing over the hill: two broad cool washes, soft-edged
   backrun(ctx, 1240, 215, 230, 36, '#3E4C56', 0.2, rnd);
   backrun(ctx, 1640, 300, 260, 44, '#3E4C56', 0.16, rnd);
