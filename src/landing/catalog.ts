@@ -36,8 +36,9 @@ export interface CatalogEntry {
    *  vine's autumn rust, tendrils and falling leaves, the snow's winter blue, snowflakes and birds on the rule,
    *  the bricks' deep red, a course of bricks for the rule and a blossom wash, or the orchard's harvest ochre, a
    *  twig hung with golden and red apples for the rule and a late-summer wash, or the grocery's chalkboard slate,
-   *  a length of twine hung with brown-paper price tags for the rule and a lamplit, rainy wash. */
-  theme: 'grove' | 'river' | 'vine' | 'snow' | 'brick' | 'orchard' | 'grocer';
+   *  a length of twine hung with brown-paper price tags for the rule and a lamplit, rainy wash, or the harbor's
+   *  deep sea blue, a rope hung with cork floats for the rule and a sea-grey wash. */
+  theme: 'grove' | 'river' | 'vine' | 'snow' | 'brick' | 'orchard' | 'grocer' | 'harbor';
 }
 
 /** in the order they appear within their topic */
@@ -61,6 +62,16 @@ export const CATALOG: CatalogEntry[] = [
     summary: 'Saving enough to get the full match is free money, and a year you miss can’t be made up.',
     tags: ['401(k)', '401k', 'retirement', 'workplace plan', 'saving', 'free money'],
     theme: 'orchard',
+  },
+  {
+    slug: 'weather-the-storm',
+    title: 'Weather the Storm',
+    href: './weather-the-storm.html',
+    topic: 'investing',
+    concept: 'Diversification',
+    summary: 'Spreading money across many holdings narrows the range of outcomes, and most single holdings end behind the whole.',
+    tags: ['diversification', 'risk', 'spreading risk', 'portfolio', 'index funds', 'stocks', 'industries', 'sectors', 'history'],
+    theme: 'harbor',
   },
   {
     slug: 'brick-by-brick',

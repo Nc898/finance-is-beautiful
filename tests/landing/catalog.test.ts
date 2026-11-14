@@ -31,7 +31,9 @@ describe('searchCatalog', () => {
   it('finds by concept, search word and topic heading, ignoring case', () => {
     expect(slugs('Mortgage')).toEqual(['brick-by-brick']);
     expect(slugs('401k')).toEqual(['low-hanging-fruit']);
-    expect(slugs('investing')).toEqual(['time-to-grow', 'low-hanging-fruit']);
+    expect(slugs('investing')).toEqual(['time-to-grow', 'low-hanging-fruit', 'weather-the-storm']);
+    expect(slugs('diversification')).toEqual(['weather-the-storm']);
+    expect(slugs('index funds')).toEqual(['weather-the-storm']);
     expect(slugs('inflation')).toEqual(['against-the-current', 'bread-and-butter']);
     expect(slugs('groceries')).toEqual(['bread-and-butter']);
     expect(slugs('wages')).toEqual(['bread-and-butter']);

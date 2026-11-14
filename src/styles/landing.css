@@ -815,6 +815,56 @@ html[data-ready] .hero-sub {
   width: 100%;
 }
 
+/* ---------- The harbor's entry: deep sea blue, a rope hung with cork floats for a rule, a sea-grey wash ---------- */
+
+/* the rope for the rule (a red float, then an ochre one, in turn), sea and stone behind the painting */
+.demo-item[data-theme='harbor'] {
+  position: relative;
+  isolation: isolate;
+  border-top: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='14' viewBox='0 0 70 14'%3E%3Cpath d='M0 3.4c6-1.1 11 .9 17-.2s12-1 18 .1 12 .9 18-.1 11-.7 17 .2' fill='none' stroke='%237a5f3c' stroke-opacity='.6' stroke-width='1.1' stroke-linecap='round'/%3E%3Cpath d='M0 3.4c6-1.1 11 .9 17-.2s12-1 18 .1 12 .9 18-.1 11-.7 17 .2' fill='none' stroke='%23e9dcc0' stroke-opacity='.35' stroke-width='.4' stroke-dasharray='1.2 1.6'/%3E%3Cpath d='M17 3.3v2.4M52 3.2v2.5' stroke='%237a5f3c' stroke-opacity='.55' stroke-width='.6'/%3E%3Cellipse cx='17' cy='8.8' rx='4.2' ry='3' fill='%23b4473a' fill-opacity='.78' stroke='%236b2a22' stroke-opacity='.5' stroke-width='.45'/%3E%3Cellipse cx='15.9' cy='7.9' rx='1.4' ry='.8' fill='%23f0b8a8' fill-opacity='.55'/%3E%3Cellipse cx='52' cy='8.9' rx='4.2' ry='3' fill='%23c9963f' fill-opacity='.8' stroke='%23704f1c' stroke-opacity='.5' stroke-width='.45'/%3E%3Cellipse cx='50.9' cy='8' rx='1.4' ry='.8' fill='%23f3d9a0' fill-opacity='.6'/%3E%3C/svg%3E")
+    0 0 / 70px 14px repeat-x;
+}
+.demo-item[data-theme='harbor']::before {
+  content: '';
+  position: absolute;
+  inset: 4% 34% 0 -6%;
+  z-index: -1;
+  background:
+    radial-gradient(48% 52% at 42% 55%, rgba(112, 140, 156, 0.17), transparent 72%),
+    radial-gradient(32% 40% at 70% 30%, rgba(200, 150, 70, 0.09), transparent 70%),
+    radial-gradient(30% 34% at 18% 78%, rgba(140, 150, 150, 0.13), transparent 70%);
+  filter: blur(6px);
+  pointer-events: none;
+}
+
+.demo[data-theme='harbor'] {
+  --accent: #24475a;
+  --accent-deep: #17303e;
+  padding-top: 30px;
+}
+
+/* a row of little cork floats for an underline: they are paid out under the words while hovered */
+.demo[data-theme='harbor'] .demo-cta > span {
+  position: relative;
+  background: none;
+}
+.demo[data-theme='harbor'] .demo-cta > span::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -6px;
+  width: 0;
+  height: 6px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6' viewBox='0 0 12 6'%3E%3Cpath d='M0 1h12' stroke='%237a5f3c' stroke-width='.6'/%3E%3Cellipse cx='6' cy='3.4' rx='3' ry='2.2' fill='%23b4473a' stroke='%236b2a22' stroke-width='.45'/%3E%3C/svg%3E")
+    0 0 / 12px 6px repeat-x;
+  transition: width 0.6s cubic-bezier(0.3, 0.6, 0.2, 1);
+}
+.demo[data-theme='harbor']:hover .demo-cta > span::after,
+.demo[data-theme='harbor']:focus-visible .demo-cta > span::after {
+  width: 100%;
+}
+
 /* ---------- Closing and footer ---------- */
 
 .closing {

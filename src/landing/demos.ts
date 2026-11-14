@@ -132,6 +132,18 @@ async function paintBreadAndButter(canvas: HTMLCanvasElement): Promise<void> {
   }
 }
 
+/** Weather the Storm in a storm: the fleet out past the lighthouse. Baked from the real scene (scripts/bake-storm-preview.mjs). */
+async function paintWeatherTheStorm(canvas: HTMLCanvasElement): Promise<void> {
+  const img = new Image();
+  img.src = '/assets/preview-storm.webp';
+  try {
+    await img.decode();
+    drawCover(canvas, img);
+  } catch {
+    /* no still: the entry reads without its picture */
+  }
+}
+
 const PAINTERS: Record<string, Demo['paintPreview']> = {
   'time-to-grow': paintTimeToGrow,
   'against-the-current': paintAgainstTheCurrent,
@@ -140,6 +152,7 @@ const PAINTERS: Record<string, Demo['paintPreview']> = {
   'brick-by-brick': paintBrickByBrick,
   'low-hanging-fruit': paintLowHangingFruit,
   'bread-and-butter': paintBreadAndButter,
+  'weather-the-storm': paintWeatherTheStorm,
 };
 
 export const DEMOS: Demo[] = CATALOG.map((c) => {
