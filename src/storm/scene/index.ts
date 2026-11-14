@@ -5,10 +5,11 @@
  * (screen-space layers drawn under the camera's transform): the paper; the sea's wash and the far island (back); the
  * far headland, the hill and its fields, the town, the headland spur and its cliff, the mole and the lighthouse (land);
  * the lamps behind the town's windows (cropped to the town); the quay in the foreground (quay); the clouds,
- * the sea's brush marks, the boats' sprites and the weather's sprites. Per frame, back to front: paper, sky (the wash,
- * the sun's glow, the clouds), the sea's wash and its marks, the rain shafts over the far water, the land, the foam
- * lapping at the mole, the boats (back to front, riding the swell), the quay, the spray, the grade of the light and
- * the lamps, the rain. The boats' places and sailing are fleet.ts; the weather's pieces are weather.ts.
+ * the sea's brush marks, the boats' sprites, the weather's sprites and the fishermen's (fishermen.ts; their in-between
+ * views and hoods after the page shows). Per frame, back to front: paper, sky (the wash, the sun's glow, the clouds),
+ * the sea's wash and its marks, the rain shafts over the far water, the land, the skipper on the harbor wall, the
+ * foam lapping at the mole, the boats (back to front, riding the swell), the quay, the quay's fishermen and what they
+ * handle (in depth order), the spray, the grade of the light and the lamps, the rain. The boats' places and sailing are fleet.ts; the weather's pieces are weather.ts.
  */
 import type { StormFrame, StormLabel, StormSceneAPI, StormScreenPoint } from '../types';
 import { ensurePaperTile } from '../../scene/sprites';
@@ -28,6 +29,7 @@ import { paintLighthouse, paintMole } from './mole';
 import { QUAY_LANTERN, paintQuay } from './quay';
 import { Fleet } from './fleet';
 import { Weather } from './weather';
+import { HarborLife } from './fishermen';
 
 const tick = (): Promise<void> => yieldTask();
 
@@ -45,6 +47,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
   const fleet = new Fleet();
   if (import.meta.env.DEV) (window as unknown as { __stormFleet: Fleet }).__stormFleet = fleet;
   const weather = new Weather();
+  const life = new HarborLife();
+  if (import.meta.env.DEV) (window as unknown as { __stormLife: HarborLife }).__stormLife = life;
   let rainT = 0;
   let placed = false;
   let lampAt = { lampX: 0, lampY: 0 };
@@ -121,6 +125,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const qy = layer();
       await paintQuay(qy.g, 5531, tick, wv, town.front);
       if (!alive()) return;
+      life.setDoors(town.front);
       granulate(qy.cv, 29, S, 0.7);
       lap('quay');
       // crop the lamps to the panes' extent, with the quay's things standing in front of them
@@ -174,6 +179,10 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       await mk.prepare(q, tick, alive);
       if (!alive()) return;
       lap('marks');
+      // the fishermen: painted once per size (their hoods, needed only in a blow, after the page shows)
+      await life.prepare(c.s * c.dpr, tick, alive);
+      if (!alive()) return;
+      lap('figures');
       cam = c;
       canvas.width = Wd;
       canvas.height = Hd;
@@ -193,6 +202,10 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
         resolveReady();
       }
       if (last) api.render(last);
+      // (a second and a half after the page shows, in idle time, as Bread and Butter's grocer fills his head views)
+      const idle = (globalThis as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      const fill = (): void => void life.fillLater(c.s * c.dpr, tick, alive);
+      setTimeout(() => (idle ? idle(fill, { timeout: 2000 }) : fill()), 1500);
     })().catch((e) => console.error('storm scene build failed', e));
   };
 
@@ -238,6 +251,10 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (land) ctx.drawImage(land, 0, 0);
       ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
+      // the harbor's life (the fishermen's clock is the wall clock; paused, only their idle life goes on)
+      life.update(dt, env, { paused: frame.monthsPerSecond <= 0 && !frame.scrubbed, settle: frame.scrubbed || reduced, reduced, viewX1: view.x1 });
+      // the skipper on the harbor wall: over its far side, under the boats and the spray
+      life.drawMole(ctx);
       weather.drawFoam(ctx, env, tSec, view);
       weather.drawSmoke(ctx, chimneys, env, tSec, view, reduced);
       weather.drawSpray(ctx, env, tSec, view);
@@ -248,6 +265,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (quay) ctx.drawImage(quay, 0, 0);
       ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
+      life.drawQuay(ctx, env, tSec);
       weather.drawGrade(ctx, env, canvas.width, canvas.height);
       weather.drawLamps(ctx, lamps, env);
       weather.drawLamp(ctx, lampAt, env, tSec);

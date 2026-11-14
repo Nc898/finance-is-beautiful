@@ -10,7 +10,7 @@
  * The places in FIGURE_SPOTS are left bare for the fishermen a later builder adds.
  */
 import { Rand, clamp } from '../../scene/prng';
-import { rgba, tracePoly } from '../../scene/watercolor';
+import { makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
 import { FIGURE_SPOTS, HARBOR_FRONT_Y, PAINT, QUAY, quayEdgeX, quayFace } from './geom';
 import { backrun, dab, pen, quad, wash, type Pt } from './art';
 import { brush, mix, paintForm, speckle } from './boatInk';
@@ -25,6 +25,11 @@ const GRANITE = ['#A9A598', '#9E9C94', '#B3AC9C', '#94928C', '#A8A090', '#8F9196
 
 /** the quay floor's perspective: world px per "foot" of paving at y (rows and stones grow toward the viewer) */
 const k = (y: number): number => 0.85 + (y - HARBOR_FRONT_Y) * 0.0062;
+/** the quay's perspective, for what stands on it (the fishermen) */
+export const quayK = k;
+/** where the handcart stands (its axle, world), and its height in the painting; the cart itself is the fishermen's
+ *  (fishermen.ts moves it, so it is not painted into the quay) */
+export const CART_HOME = { x: 1170, y: 660 } as const;
 
 /** is a point clear of every figure spot (with a margin)? */
 const clear = (x: number, y: number, m = 0): boolean => Object.values(FIGURE_SPOTS).every((s) => Math.hypot(x - s.x, (y - s.y) * 1.6) > s.r + m);
@@ -545,8 +550,12 @@ function props(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: ViewRe
     buoy(ctx, gx - 26, gy + 12, 1.1, '#E2B23E', rnd);
     for (let r = 0; r < 2; r++) fishBox(ctx, gx + 46 + r * 3, gy + 6 - r * 10.4, 19, 10, rnd, r === 1);
   }
-  // a handcart by the lamp, its box loaded with fish boxes, its shafts down on the flags
+  // a handcart by the lamp, its box loaded with fish boxes, its shafts down on the flags: now drawn live by the
+  // fishermen (it is wheeled about), so it is painted here only into a scratch canvas, keeping every later stroke's
+  // random draws (and so the rest of the quay) exactly as they were
   {
+    const live = ctx;
+    ctx = makeCanvas(2, 2).getContext('2d')!;
     const cx = 1172;
     const cy = 652;
     dab(ctx, cx + 8, cy + 2, 26, 3, '#20262A', 0.35, rnd, 2);
@@ -567,6 +576,7 @@ function props(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: ViewRe
       ctx.lineTo(cx - 2 + Math.cos(a) * 6.4, cy - 5 + Math.sin(a) * 6.4);
       ctx.stroke();
     }
+    ctx = live;
   }
   // a coil of warp by the head of the steps
   {

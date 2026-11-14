@@ -46,6 +46,8 @@ export interface FrontFacade {
   w: number;
   wall: string;
   door: string;
+  /** a net loft's cellar doorway on the road (world: its left and right edges, its foot, its height) */
+  cellar?: { x0: number; x1: number; y: number; h: number };
 }
 
 export interface TownOut {
@@ -837,7 +839,15 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
       const attached = pos.chance(row === 0 ? 0.62 : 0.5 * dense + 0.15);
       x = b.x + half + (attached ? -0.6 * s : pos.range(3, 10) * s + (row > 3 ? pos.range(0, 30) * s * (1 - dense) : 0));
     }
-    if (row === 0) for (const b of rowItems) out.front.push({ x: b.x, w: b.W * b.s, wall: b.wall, door: b.door });
+    if (row === 0) {
+      for (const b of rowItems) {
+        // (the cellar door as paintBldg places it)
+        const dw = Math.min(10, b.W * 0.32);
+        const x0 = b.x + (b.W / 2 - dw - 3) * b.s;
+        const cellar = b.kind === 'loft' ? { x0, x1: x0 + dw * b.s, y: b.y, h: 8.6 * b.s } : undefined;
+        out.front.push({ x: b.x, w: b.W * b.s, wall: b.wall, door: b.door, cellar });
+      }
+    }
     for (const b of rowItems) {
       const hw = (b.W / 2 + 14) * b.s;
       if (!inView(b.x - hw, b.x + hw)) continue;
