@@ -22,7 +22,7 @@ import { backrun, dab, pen, quad, type Pt } from './art';
 import { brush, mix, paintForm } from './boatInk';
 import { paintStone } from './paintkit';
 import { depthAt, paintTree, spurBackX, type ViewRect } from './terrain';
-import { paintLane, streetCrossings, streetHits, streetPieces, townScale, withoutStreet } from './roads';
+import { LEGS, legY, paintLane, streetCrossings, streetHalf, streetHits, streetPieces, townScale, withoutStreet } from './roads';
 
 export interface Chimney {
   x: number;
@@ -706,6 +706,8 @@ function makeBldg(kind: Kind, x: number, y: number, s: number, pos: Rand, seed: 
 export interface Glow {
   early: CanvasRenderingContext2D;
   late: CanvasRenderingContext2D;
+  /** the rain's sheen on the street and lanes, shown in a storm */
+  wet: CanvasRenderingContext2D;
 }
 
 /** a lit pane: warm glass with its bars, and a soft spill of light round it */
@@ -746,7 +748,7 @@ export function paneGlow(g: CanvasRenderingContext2D, p: Pane): void {
 /** take a shape out of both lamp layers (something nearer stands in front of the panes behind it) */
 export function eraseGlow(glow: Glow | null, poly: number[]): void {
   if (!glow) return;
-  for (const g of [glow.early, glow.late]) {
+  for (const g of [glow.early, glow.late, glow.wet]) {
     g.save();
     g.globalCompositeOperation = 'destination-out';
     g.fillStyle = '#000';
@@ -781,6 +783,15 @@ function bodyRect(b: Bldg): [number, number, number, number] {
   const H = b.storeys * SH + (b.storeys === 1 ? 1.5 : 0) + (b.kind === 'chapel' ? 8 : 0);
   const left = Math.max(14, b.lean + 2);
   return [b.x - (b.W / 2 + left) * b.s, b.y - (H + b.rise + (b.chim.length ? 11 : 3)) * b.s, b.x + (b.W / 2 + 1) * b.s, b.y];
+}
+
+/**
+ * the part of a low house that must stay clear of the street above it: its roof may hide the near half of the road
+ * behind it (its retaining wall and kerb), as a nearer roof does, but never more
+ */
+function lowRect(b: Bldg): [number, number, number, number] {
+  const r = bodyRect(b);
+  return [r[0], r[1] + streetHalf(r[1]) * 1.1, r[2], r[3]];
 }
 
 function groundRect(b: Bldg): [number, number, number, number] {
@@ -824,12 +835,20 @@ function gardenPlot(ctx: CanvasRenderingContext2D, x0: number, x1: number, yb: n
       }
     }
   }
-  // the dividing walls running back up the slope, and a shrub in a corner
+  // a walled plot: the back wall along the top, the dividing walls running down the slope to meet it (low, stone,
+  // their shadow on the downhill side), a shrub or a hedge in a corner
+  const stone = mix('#A8A090', '#C7CCC6', haze);
+  brush(ctx, [[x0 - depth * 0.15, yt], [x1 - depth * 0.15, yt]], 1.2 * s, stone, 0.8, 0.1);
+  brush(ctx, [[x0 - depth * 0.15, yt + 0.9 * s], [x1 - depth * 0.15, yt + 0.9 * s]], 0.7 * s, '#2E3A2C', 0.25, 0.1);
   for (const wx of [x0, x1]) {
-    brush(ctx, [[wx, yb], [wx - depth * 0.15, yt]], 1.1 * s, mix('#B4AC98', '#C7CCC6', haze), 0.85, 0.15);
-    brush(ctx, [[wx + 0.8 * s, yb], [wx + 0.8 * s - depth * 0.15, yt]], 0.6 * s, '#2E3A2C', 0.3, 0.2);
+    brush(ctx, [[wx, yb], [wx - depth * 0.15, yt]], 1.3 * s, stone, 0.75, 0.05);
+    brush(ctx, [[wx + 1 * s, yb], [wx + 1 * s - depth * 0.15, yt]], 0.7 * s, '#2E3A2C', 0.22, 0.1);
   }
-  if (rnd.chance(0.45)) dab(ctx, x1 - 2 * s, yt + depth * 0.4, 2.2 * s, 1.6 * s, mix(rnd.pick(['#3E5234', '#4C5E3A', '#7A4A3A']), '#C7CCC6', haze), 0.8, rnd, 3);
+  if (rnd.chance(0.55)) dab(ctx, x1 - 2.5 * s, yt + depth * 0.45, 2.6 * s, 1.8 * s, mix(rnd.pick(['#3E5234', '#4C5E3A', '#7A4A3A', '#5A6A3A']), '#C7CCC6', haze), 0.85, rnd, 3);
+  if (kind >= 0.32 && kind < 0.7 && rnd.chance(0.5)) {
+    // a flower bed along the foot, late roses and fuchsia
+    for (let k = 0; k < 5; k++) dab(ctx, x0 + 2 * s + ((x1 - x0 - 4 * s) * k) / 4, yb - 1 * s, 1 * s, 0.6 * s, rnd.pick(['#B4483E', '#C86A7A', '#8A4A6A', '#4E6A38']), 0.8, rnd, 1);
+  }
 }
 
 /** a farmstead above the town, beside the track: the farmhouse, its long barn, a walled yard and a windbreak */
@@ -901,6 +920,64 @@ function eraseTreeGlow(glow: Glow | null, tx: number, ty: number, ts: number): v
 }
 
 /**
+ * The houses that line the main street's legs: on the uphill side of each leg, fronting it a step back from its
+ * edge, stepping up the hill with it (a hill street's terrace). Each is as tall as the room under the next leg allows
+ * (a low cottage where the street above passes close), so the street above is never hidden by a house on it.
+ */
+export function streetFrontage(seed: number): Bldg[] {
+  const out: Bldg[] = [];
+  LEGS.forEach((leg, li) => {
+    const pos = new Rand(seed + 4000 + li * 131);
+    const x0 = leg.pts[0]![0];
+    const x1 = leg.pts[leg.pts.length - 1]![0];
+    const dir = leg.dir;
+    const yAt = (x: number) => legY(leg, x);
+    // from the lower end of the leg toward the upper, stopping short of the hairpins
+    const sLow = townScale(yAt(dir > 0 ? x0 : x1));
+    let x = dir > 0 ? x0 + 14 * sLow : x1 - 14 * sLow;
+    const end = dir > 0 ? x1 - 12 * sLow : x0 + 12 * sLow;
+    let guard = 0;
+    while ((dir > 0 ? x < end : x > end) && guard++ < 80) {
+      const s = townScale(yAt(x));
+      const kind: Kind = pos.chance(0.55) ? 'cottage' : 'house';
+      const sc = s * pos.range(0.92, 1.02);
+      const b = makeBldg(kind, 0, yAt(x), sc, pos, seed + 4000 + li * 131 + Math.round(x * 7));
+      const half = (b.W / 2) * sc;
+      b.x = x + dir * half;
+      if (dir > 0 ? b.x + half > end + 6 * s : b.x - half < end - 6 * s) break;
+      // its front a step back from the street's far edge, at the highest point of the edge along its width
+      let far = Infinity;
+      for (let u = -half - 10 * sc; u <= half; u += 2) far = Math.min(far, yAt(b.x + u) - streetHalf(yAt(b.x + u)));
+      b.y = far - 2.2 * s;
+      b.lean = 0;
+      const attached = pos.chance(0.7);
+      const gap = pos.range(3, 8) * s;
+      if (streetHits(...bodyRect(b), 0.8 * s)) {
+        b.kind = 'cottage';
+        b.storeys = 1;
+        b.roof = 'side';
+        b.rise = b.D * 0.3;
+        b.chim = b.chim.slice(0, 1);
+        b.dormer = false;
+        if (streetHits(...bodyRect(b), 0.8 * s)) b.chim = [];
+        if (streetHits(...lowRect(b), 0.5 * s)) {
+          // a narrower cottage, then nothing (a walled yard)
+          b.W = Math.max(20, b.W * 0.75);
+          b.x = x + dir * (b.W / 2) * sc;
+          if (streetHits(...lowRect(b), 0.5 * s)) {
+            x += dir * 6 * s;
+            continue;
+          }
+        }
+      }
+      out.push(b);
+      x = b.x + dir * ((b.W / 2) * sc + (attached ? -0.6 * s : gap));
+    }
+  });
+  return out;
+}
+
+/**
  * The town: the plan (deterministic, independent of the screen), then everything in view painted in one order by
  * depth. Terraces step up the slope along the contours, each row of houses facing its lane, with its gardens behind;
  * the main street climbs through them (no building stands in it); trees grow in gardens and gaps where their trunks
@@ -926,9 +1003,19 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
   };
   const items: Item[] = [];
   const GEN_X1 = 2100;
-  const placed: { row: number; rect: [number, number, number, number] }[] = [];
-  const trees: { row: number; tx: number; ty: number; ts: number; kindT: 'sycamore' | 'pine' | 'thorn'; tseed: number; key: number }[] = [];
   const inView = (x0: number, x1: number): boolean => x1 > view.x0 - 20 && x0 < view.x1 + 20;
+  const x1InView = inView;
+  const placed: { y: number; rect: [number, number, number, number] }[] = [];
+  // the houses along the street come first: the terraces keep clear of the ground they stand on
+  const frontage = streetFrontage(seed);
+  const frontGround = frontage.map((b) => groundRect(b));
+  const onFrontage = (r: [number, number, number, number], m: number): boolean => frontGround.some((g) => r[0] < g[2] + m && r[2] > g[0] - m && r[1] < g[3] + m && r[3] > g[1] - m);
+  for (const b of frontage) {
+    placed.push({ y: b.y, rect: bodyRect(b) });
+    const hw = (b.W / 2 + 18) * b.s;
+    if (x1InView(b.x - hw, b.x + hw)) items.push({ key: b.y, sub: -b.x, paint: () => after(paintBldg(ctx, b)) });
+  }
+  const trees: { row: number; tx: number; ty: number; ts: number; kindT: 'sycamore' | 'pine' | 'thorn'; tseed: number; key: number }[] = [];
   // the rows' levels and scales first (each row needs the next one's level for its gardens)
   const rows: { y: number; s: number }[] = [];
   {
@@ -1006,7 +1093,7 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
           continue;
         }
         const [fx0, fy0, fx1, fy1] = groundRect(b);
-        if (streetHits(fx0, fy0, fx1, fy1, 2 * s)) {
+        if (streetHits(fx0, fy0, fx1, fy1, 2 * s) || onFrontage([fx0, fy0, fx1, fy1], 1 * s)) {
           x += 5 * s;
           continue;
         }
@@ -1025,7 +1112,7 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
           b.dormer = false;
           if (streetHits(...bodyRect(b), 1 * s)) {
             b.chim = [];
-            if (streetHits(...bodyRect(b), 1 * s)) {
+            if (streetHits(...lowRect(b), 0.5 * s)) {
               x += 8 * s;
               continue;
             }
@@ -1047,7 +1134,7 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
       }
       if (GEN_X1 - gx > 4 * s) gaps.push([gx, GEN_X1]);
     }
-    for (const b of rowItems) placed.push({ row, rect: bodyRect(b) });
+    for (const b of rowItems) placed.push({ y: b.y, rect: bodyRect(b) });
     for (const b of rowItems) {
       const hw = (b.W / 2 + 18) * b.s;
       if (!inView(b.x - hw, b.x + hw)) continue;
@@ -1075,25 +1162,35 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
           for (const [x0, x1] of plots) if (inView(x0, x1)) gardenPlot(ctx, x0, x1, rowY((x0 + x1) / 2) - 0.2 * s, depth, s, pos3, haze);
         }),
     });
-    // the lane along the row's foot, in front of the doors (the harbor front's road is the quay's)
+    // the lanes: one in front of each run of houses, from its first door to its last, on to the street when the
+    // street is close (no lane where there is nobody to use it)
     if (row > 0) {
+      const runs: { x0: number; x1: number; n: number }[] = [];
+      for (const b of rowItems) {
+        const x0 = b.x - (b.W / 2) * b.s;
+        const x1 = b.x + (b.W / 2) * b.s;
+        const last = runs[runs.length - 1];
+        if (last && x0 < last.x1 + 22 * s) {
+          last.x1 = Math.max(last.x1, x1);
+          last.n++;
+        } else runs.push({ x0, x1, n: 1 });
+      }
       const segs: [number, number][] = [];
-      if (row <= 5) segs.push([rowStart - 12 * s, GEN_X1]);
-      else {
-        for (const b of rowItems) {
-          const x0 = b.x - (b.W / 2 + 12) * b.s;
-          const x1 = b.x + (b.W / 2 + 12) * b.s;
-          const last = segs[segs.length - 1];
-          if (last && x0 < last[1] + 30 * s) last[1] = Math.max(last[1], x1);
-          else segs.push([x0, x1]);
-        }
-        // each cluster's lane runs on to the street when it is near
-        for (const seg of segs) {
-          for (const cx of streetCrossings(y)) {
-            if (cx > seg[1] && cx - seg[1] < 140) seg[1] = cx;
-            if (cx < seg[0] && seg[0] - cx < 140) seg[0] = cx;
+      for (const run of runs) {
+        let a = run.x0 - 2 * s;
+        let b = run.x1 + 2 * s;
+        let toStreet = false;
+        for (const cx of streetCrossings(y)) {
+          if (cx > b && cx - b < 50 * s) {
+            b = cx;
+            toStreet = true;
+          }
+          if (cx < a && a - cx < 50 * s) {
+            a = cx;
+            toStreet = true;
           }
         }
+        if (run.n >= 2 || toStreet) segs.push([a, b]);
       }
       const pos2 = new Rand(seed + row * 31 + 5);
       items.push({
@@ -1106,9 +1203,9 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
               const b = Math.min(x1, view.x1 + 30);
               if (b <= a) continue;
               const line: Pt[] = [];
-              for (let u = a; u <= b; u += 8) line.push([u, rowY(u)]);
+              for (let u = a; u <= b; u += 6) line.push([u, rowY(u)]);
               line.push([b, rowY(b)]);
-              paintLane(ctx, line, s, pos2);
+              paintLane(ctx, line, s, pos2, glow ? glow.wet : null);
             }
           }),
       });
@@ -1132,7 +1229,7 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
   // a tree is kept only where its trunk can be seen on the ground: no nearer house stands over its foot (a crown above
   // a roof with no trunk under it reads as a tree growing on the roof)
   for (const t of trees) {
-    const hidden = placed.some((p) => p.row < t.row && t.tx > p.rect[0] && t.tx < p.rect[2] && t.ty - 3 * t.ts > p.rect[1] && t.ty - 3 * t.ts < p.rect[3]);
+    const hidden = placed.some((p) => p.y > t.ty + 1 && t.tx > p.rect[0] && t.tx < p.rect[2] && t.ty - 3 * t.ts > p.rect[1] && t.ty - 3 * t.ts < p.rect[3]);
     if (hidden) continue;
     items.push({
       key: t.key,
@@ -1144,7 +1241,7 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
     });
   }
   // the main street, piece by piece at its own depth
-  for (const p of streetPieces(seed + 77)) items.push({ key: p.y, sub: 0, paint: () => p.paint(ctx) });
+  for (const p of streetPieces(seed + 77)) items.push({ key: p.y, sub: 0, paint: () => p.paint(ctx, glow ? glow.wet : null) });
   // farmsteads up the track
   farmstead(1262, 357, true, seed + 501, items, ctx, after, glow);
   farmstead(1392, 306, false, seed + 502, items, ctx, after, glow);

@@ -14,7 +14,7 @@
  * and lanes are painted with the street cut out of them (withoutStreet), so it always reads as one road on top.
  */
 import { Rand, clamp } from '../../scene/prng';
-import { rgba, tracePoly } from '../../scene/watercolor';
+import { deform, rgba, tracePoly } from '../../scene/watercolor';
 import { HARBOR_FRONT_Y } from './geom';
 import { dab, pen, smoothPts, type Pt } from './art';
 import { brush, mix } from './boatInk';
@@ -122,20 +122,277 @@ export function withoutStreet(ctx: CanvasRenderingContext2D, paint: () => void):
   ctx.restore();
 }
 
-/** a piece of the main street, to be painted at its own depth */
-export interface StreetPiece {
-  /** depth key: the y of its far edge's middle (it is painted after everything behind that) */
-  y: number;
-  paint: (ctx: CanvasRenderingContext2D) => void;
+/* ------------------------------------------------------------------ the street's legs (for the houses that front it) */
+
+/** one straight-ish run of the street between hairpins: its centre line (x increasing) */
+export interface Leg {
+  pts: Pt[];
+  /** the leg climbs toward +1 (right) or -1 (left) */
+  dir: 1 | -1;
 }
 
-const SETTS = '#97938A';
-const EARTH = '#A69470';
+/** the street's diagonal legs, split at its hairpins (the first, straight climb from the harbor is not one) */
+export const LEGS: readonly Leg[] = (() => {
+  const out: Leg[] = [];
+  let cur: Pt[] = [];
+  let dir = 0;
+  for (let i = 1; i < MS.length; i++) {
+    const a = MS[i - 1]!;
+    const b = MS[i]!;
+    const d = Math.sign(b[0] - a[0]);
+    const steep = Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]) * 1.5;
+    if (steep || d === 0) {
+      if (cur.length > 3) out.push({ pts: cur, dir: dir as 1 | -1 });
+      cur = [];
+      dir = 0;
+      continue;
+    }
+    if (d !== dir) {
+      if (cur.length > 3) out.push({ pts: cur, dir: dir as 1 | -1 });
+      cur = [a];
+      dir = d;
+    }
+    cur.push(b);
+  }
+  if (cur.length > 3) out.push({ pts: cur, dir: dir as 1 | -1 });
+  for (const l of out) l.pts.sort((p, q) => p[0] - q[0]);
+  return out;
+})();
+
+/** the leg's centre y at x (clamped to its ends) */
+export function legY(leg: Leg, x: number): number {
+  const p = leg.pts;
+  if (x <= p[0]![0]) return p[0]![1];
+  for (let i = 0; i < p.length - 1; i++) if (x <= p[i + 1]![0]) return p[i]![1] + ((p[i + 1]![1] - p[i]![1]) * (x - p[i]![0])) / (p[i + 1]![0] - p[i]![0] || 1);
+  return p[p.length - 1]![1];
+}
+
+/* ------------------------------------------------------------------ painting a road */
+
+/** a piece of the main street, to be painted at its own depth */
+export interface StreetPiece {
+  /** depth key: the y of its far edge (it is painted after everything behind that) */
+  y: number;
+  paint: (ctx: CanvasRenderingContext2D, wet: CanvasRenderingContext2D | null) => void;
+}
+
+const SETTS = '#948F84';
+const EARTH = '#A08C68';
+const JOINT = '#55524A';
 
 /** the road's surface colour at y: setts on the steep lower street, packed earth higher up */
 const surface = (y: number): string => mix(SETTS, EARTH, clamp((520 - y) / 50, 0, 1));
 
-/** cut the main street into short pieces, each painted with its kerb, wall and gutter */
+const flatOf = (l: Pt[], r: Pt[]): number[] => {
+  const p: number[] = [];
+  for (const [x, y] of l) p.push(x, y);
+  for (let i = r.length - 1; i >= 0; i--) p.push(r[i]![0], r[i]![1]);
+  return p;
+};
+
+/**
+ * One stretch of road surface (the street or a lane), painted like the quay: a broken-edged wash whose tone moves with
+ * the slope and the light; setts in courses with dark joints and a worn crown (lower down) or packed earth with ruts, a
+ * grassy crown and stones (higher up); puddles; wet sheen (into the storm's layer). `c` is the centre line, `l` and
+ * `r` its edges, `half` the half-width at y.
+ */
+function surfaceStretch(ctx: CanvasRenderingContext2D, c: Pt[], l: Pt[], r: Pt[], half: (y: number) => number, rnd: Rand, ym: number, wet: CanvasRenderingContext2D | null): void {
+  const s = townScale(ym);
+  const poly = flatOf(l, r);
+  const col = surface(ym);
+  // the wash: two glazes with wandering edges, then a lighter crown and a darker side where the water runs
+  ctx.fillStyle = rgba(mix(col, '#5A564C', 0.12), 0.95);
+  tracePoly(ctx, poly);
+  ctx.fill();
+  for (let k = 0; k < 2; k++) {
+    ctx.fillStyle = rgba(mix(col, k ? '#D8D0BA' : '#6E685A', rnd.range(0.05, 0.2)), 0.35);
+    tracePoly(ctx, deform(poly, rnd, 2, 0.015));
+    ctx.fill();
+  }
+  ctx.save();
+  tracePoly(ctx, poly);
+  ctx.clip();
+  const setts = ym > 500;
+  const tan = (k: number): Pt => {
+    const a = c[Math.max(0, k - 1)]!;
+    const b = c[Math.min(c.length - 1, k + 1)]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  };
+  if (setts) {
+    // the joints show first, then each sett: granite blocks in courses across the road, lit on their upper left
+    for (let k = 0; k < c.length - 1; k++) {
+      const a = c[k]!;
+      const b = c[k + 1]!;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [tx, ty] = tan(k);
+      const h = half(a[1]);
+      for (let u = 0; u < len; u += 1.7 * s) {
+        const stagger = (Math.round(u / (1.7 * s)) % 2) * 1.2 * s;
+        for (let v = -h - stagger; v < h; v += 2.4 * s) {
+          const x = a[0] + tx * u - ty * (v + rnd.range(-0.2, 0.2) * s);
+          const y = a[1] + ty * u + tx * (v + rnd.range(-0.2, 0.2) * s);
+          const worn = Math.abs(v) < h * 0.35 ? 0.2 : 0;
+          ctx.fillStyle = rgba(mix(col, rnd.chance(0.5) ? '#7A7870' : '#C8C2B2', rnd.range(0.05, 0.35) + worn), 0.95);
+          ctx.beginPath();
+          ctx.ellipse(x, y, 1.05 * s, 0.68 * s, Math.atan2(tx, -ty), 0, Math.PI * 2);
+          ctx.fill();
+          if (rnd.chance(0.35)) {
+            ctx.fillStyle = rgba('#F4EEDC', 0.25);
+            ctx.fillRect(x - 0.7 * s, y - 0.45 * s, 0.8 * s, 0.25 * s);
+          }
+        }
+      }
+    }
+    void JOINT;
+  } else {
+    // packed earth: two wheel ruts (dark, wet in their bottoms), a grassy crown, stones
+    for (const off of [-0.42, 0.42]) {
+      const rut: Pt[] = c.map((p, k) => {
+        const [tx, ty] = tan(k);
+        const h = half(p[1]) * off;
+        return [p[0] - ty * h + rnd.range(-0.2, 0.2), p[1] + tx * h + rnd.range(-0.2, 0.2)];
+      });
+      brush(ctx, rut, 1.0 * s, '#6A5A40', 0.42, 0.5);
+      brush(ctx, rut.map(([x, y]) => [x - 0.3 * s, y - 0.5 * s] as Pt), 0.5 * s, '#D8C8A0', 0.35, 0.6);
+    }
+    for (let k = 0; k < c.length; k++) {
+      const [x, y] = c[k]!;
+      if (rnd.chance(0.75)) brush(ctx, [[x - 1.4 * s, y + rnd.range(-0.3, 0.3)], [x + 1.4 * s, y + rnd.range(-0.3, 0.3)]], 0.8 * s, rnd.pick(['#7E8A50', '#6E7C46', '#94985A']), 0.55, 0.6);
+      if (rnd.chance(0.4)) dab(ctx, x + rnd.range(-1, 1) * half(y), y + rnd.range(-0.6, 0.6) * half(y), 0.45 * s, 0.32 * s, rnd.pick(['#C8C0AC', '#7A7468']), 0.85, rnd, 1);
+    }
+  }
+  // the wet side: water running down the gutter; puddles lying in the low places, holding the sky
+  const gut = c.map((p, k) => {
+    const [tx, ty] = tan(k);
+    const h = half(p[1]) * 0.8;
+    return [p[0] + ty * h, p[1] - tx * h] as Pt;
+  });
+  brush(ctx, gut, 1.2 * s, '#3E4448', 0.22, 0.5);
+  for (let k = 1; k < c.length - 1; k++) {
+    if (!rnd.chance(setts ? 0.12 : 0.22)) continue;
+    const [x, y] = c[k]!;
+    const [tx, ty] = tan(k);
+    const off = rnd.range(-0.5, 0.5) * half(y);
+    const px = x - ty * off;
+    const py = y + tx * off;
+    const rx = rnd.range(1.4, 3) * s;
+    ctx.fillStyle = rgba('#3A424A', 0.4);
+    ctx.beginPath();
+    ctx.ellipse(px + 0.2 * s, py + 0.2 * s, rx, rx * 0.32, Math.atan2(ty, tx), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba('#B8C4C6', 0.85);
+    ctx.beginPath();
+    ctx.ellipse(px, py, rx * 0.85, rx * 0.24, Math.atan2(ty, tx), 0, Math.PI * 2);
+    ctx.fill();
+    if (wet) {
+      wet.fillStyle = 'rgba(214,224,228,0.7)';
+      wet.beginPath();
+      wet.ellipse(px, py, rx * 0.8, rx * 0.22, Math.atan2(ty, tx), 0, Math.PI * 2);
+      wet.fill();
+    }
+  }
+  ctx.restore();
+  // wet sheen for the storm: broken pale streaks along the road, where the rain lies on it
+  if (wet) {
+    wet.save();
+    tracePoly(wet, poly);
+    wet.clip();
+    for (let k = 0; k < c.length - 1; k += 2) {
+      if (!rnd.chance(0.7)) continue;
+      const [tx, ty] = tan(k);
+      const off = rnd.range(-0.6, 0.6) * half(c[k]![1]);
+      const p0: Pt = [c[k]![0] - ty * off, c[k]![1] + tx * off];
+      const L = rnd.range(2, 6) * s;
+      brush(wet, [p0, [p0[0] + tx * L, p0[1] + ty * L]], rnd.range(0.4, 1) * s, '#C8D4D8', rnd.range(0.25, 0.5), 0.8);
+    }
+    wet.restore();
+  }
+}
+
+/** grass and weeds along a road's uphill edge, breaking it */
+function verge(ctx: CanvasRenderingContext2D, edge: Pt[], s: number, rnd: Rand): void {
+  for (let k = 0; k < edge.length; k++) {
+    if (!rnd.chance(0.55)) continue;
+    const [x, y] = edge[k]!;
+    const n = rnd.int(2, 5);
+    for (let i = 0; i < n; i++) {
+      const px = x + rnd.range(-1.5, 1.5) * s;
+      const L = rnd.range(0.8, 2.2) * s;
+      brush(ctx, [[px, y + 0.6 * s], [px + 0.4 * L, y + 0.6 * s - L]], 0.45 * s, rnd.pick(['#6E8048', '#8A9452', '#5E7040', '#A89A5E']), 0.7, 0.85);
+    }
+  }
+}
+
+/** a kerb of separate stones along an edge (light tops, dark joints) */
+function kerb(ctx: CanvasRenderingContext2D, edge: Pt[], s: number, rnd: Rand): void {
+  brush(ctx, edge, 1.1 * s, '#6A665E', 0.8, 0.1);
+  for (let k = 0; k < edge.length - 1; k++) {
+    const a = edge[k]!;
+    const b = edge[k + 1]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let u = 0; u < len - 0.4 * s; ) {
+      const w = rnd.range(1.8, 3.6) * s;
+      const t0 = u / len;
+      const t1 = Math.min(1, (u + w - 0.35 * s) / len);
+      const p0: Pt = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0];
+      const p1: Pt = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
+      brush(ctx, [p0, p1], 0.9 * s, mix('#D2CCBA', '#A8A294', rnd.next()), 0.95, 0.05);
+      u += w;
+    }
+  }
+}
+
+/** the face of a retaining wall below an edge: courses of stone blocks with dark joints, weed at its foot */
+function retainingWall(ctx: CanvasRenderingContext2D, edge: Pt[], s: number, rnd: Rand, height = 3.2): void {
+  const H = height * s;
+  const poly: number[] = [];
+  for (const [x, y] of edge) poly.push(x, y);
+  for (let i = edge.length - 1; i >= 0; i--) poly.push(edge[i]![0], edge[i]![1] + H);
+  ctx.fillStyle = rgba('#5C5C56', 0.95);
+  tracePoly(ctx, poly);
+  ctx.fill();
+  ctx.save();
+  tracePoly(ctx, poly);
+  ctx.clip();
+  const courses = 2;
+  for (let cI = 0; cI < courses; cI++) {
+    for (let k = 0; k < edge.length - 1; k++) {
+      const a = edge[k]!;
+      const b = edge[k + 1]!;
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let u = cI % 2 ? -1.2 * s : 0; u < len; ) {
+        const w = rnd.range(2, 3.8) * s;
+        const t0 = Math.max(0, u) / len;
+        const t1 = Math.min(1, (u + w - 0.35 * s) / len);
+        if (t1 > t0) {
+          const yOff = (H * cI) / courses + 0.3 * s;
+          const x0 = a[0] + (b[0] - a[0]) * t0;
+          const y0 = a[1] + (b[1] - a[1]) * t0 + yOff;
+          const x1 = a[0] + (b[0] - a[0]) * t1;
+          const y1 = a[1] + (b[1] - a[1]) * t1 + yOff;
+          const hh = H / courses - 0.5 * s;
+          ctx.fillStyle = rgba(rnd.pick(['#8E8C84', '#A4A096', '#7E7C76', '#9A968A']), 0.95);
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x1, y1 + hh);
+          ctx.lineTo(x0, y0 + hh);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = rgba('#F2ECDA', 0.28);
+          ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) * 0.7, 0.3 * s);
+        }
+        u += w;
+      }
+    }
+  }
+  ctx.restore();
+  for (let k = 0; k < edge.length; k++) if (rnd.chance(0.3)) dab(ctx, edge[k]![0] + rnd.range(-1, 1) * s, edge[k]![1] + H - 0.3 * s, rnd.range(1, 2.4) * s, 0.6 * s, rnd.pick(['#5E6A3E', '#4C5A38', '#6B6A3C']), 0.7, rnd, 2);
+  pen(ctx, edge.map(([x, y]) => [x, y + H] as Pt), rnd, { alpha: 0.4, w: 0.25 * s, dash: [3 * s, 5 * s], gap: [0.4, 1.4] });
+}
+
+/** cut the main street into short pieces, each painted with its kerb, wall and verge */
 export function streetPieces(seed: number): StreetPiece[] {
   const out: StreetPiece[] = [];
   const step = 3;
@@ -144,117 +401,48 @@ export function streetPieces(seed: number): StreetPiece[] {
     const l = STREET.l.slice(i, j + 1);
     const r = STREET.r.slice(i, j + 1);
     const c = STREET.c.slice(i, j + 1);
-    const ys = c.map((p) => p[1]);
+    const ym = c.reduce((a, p) => a + p[1], 0) / c.length;
     const yFar = Math.min(...l.map((p) => p[1]), ...r.map((p) => p[1]));
     const rnd = new Rand(seed + i * 7);
     out.push({
       y: yFar,
-      paint: (ctx) => paintStreetPiece(ctx, c, l, r, rnd, ys.reduce((a, b) => a + b, 0) / ys.length),
+      paint: (ctx, wet) => {
+        const s = townScale(ym);
+        surfaceStretch(ctx, c, l, r, streetHalf, rnd, ym, wet);
+        const steep = Math.abs(c[c.length - 1]![1] - c[0]![1]) > Math.abs(c[c.length - 1]![0] - c[0]![0]) * 1.2;
+        const ly = l.reduce((a, p) => a + p[1], 0);
+        const ry = r.reduce((a, p) => a + p[1], 0);
+        if (steep) {
+          // climbing straight up the slope: a kerb each side
+          kerb(ctx, l, s, rnd);
+          kerb(ctx, r, s, rnd);
+        } else {
+          const down = ly > ry ? l : r;
+          const up = ly > ry ? r : l;
+          retainingWall(ctx, down.map(([x, y]) => [x, y + 0.5 * s] as Pt), s, rnd, 3.2);
+          kerb(ctx, down, s, rnd);
+          verge(ctx, up, s, rnd);
+        }
+      },
     });
   }
   return out;
 }
 
-function paintStreetPiece(ctx: CanvasRenderingContext2D, c: Pt[], l: Pt[], r: Pt[], rnd: Rand, ym: number): void {
-  const poly: number[] = [];
-  for (const [x, y] of l) poly.push(x, y);
-  for (let i = r.length - 1; i >= 0; i--) poly.push(r[i]![0], r[i]![1]);
-  const s = townScale(ym);
-  const col = surface(ym);
-  ctx.fillStyle = rgba(col, 0.97);
-  tracePoly(ctx, poly);
-  ctx.fill();
-  ctx.save();
-  tracePoly(ctx, poly);
-  ctx.clip();
-  const setts = ym > 500;
-  if (setts) {
-    // setts in courses across the road, lit on their upper left
-    for (let k = 0; k < c.length - 1; k++) {
-      const a = c[k]!;
-      const b = c[k + 1]!;
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const tx = (b[0] - a[0]) / (len || 1);
-      const ty = (b[1] - a[1]) / (len || 1);
-      for (let u = 0; u < len; u += 1.6 * s) {
-        const half = streetHalf(a[1]);
-        for (let v = -half; v < half; v += 2.3 * s) {
-          const x = a[0] + tx * u - ty * (v + rnd.range(-0.3, 0.3) * s);
-          const y = a[1] + ty * u + tx * (v + rnd.range(-0.3, 0.3) * s);
-          ctx.fillStyle = rgba(mix(col, rnd.chance(0.5) ? '#6A6C70' : '#D2CCBC', rnd.range(0.1, 0.35)), 0.8);
-          ctx.beginPath();
-          ctx.ellipse(x, y, 1.0 * s, 0.6 * s, Math.atan2(tx, -ty), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-  } else {
-    // packed earth: two wheel ruts, a grassy crown between them, stones
-    for (const off of [-0.45, 0.45]) {
-      const rut: Pt[] = c.map((p, k) => {
-        const a = c[Math.max(0, k - 1)]!;
-        const b = c[Math.min(c.length - 1, k + 1)]!;
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        const h = streetHalf(p[1]) * off;
-        return [p[0] - ((b[1] - a[1]) / len) * h, p[1] + ((b[0] - a[0]) / len) * h];
-      });
-      brush(ctx, rut, 0.9 * s, '#7A6A4E', 0.35, 0.6);
-    }
-    for (const [x, y] of c) dab(ctx, x + rnd.range(-1, 1), y, 1.6 * s, 0.6 * s, '#7E8A50', 0.35, rnd, 2);
-  }
-  // wet and wear: a darker drift along the gutter side, a lit crown
-  brush(ctx, c, streetHalf(ym) * 0.8, '#F2ECDA', 0.12, 0.5);
-  ctx.restore();
-  // the edges: which side is downhill (nearer, lower on the screen) decides kerb-and-wall or gutter
-  const steep = Math.abs(c[c.length - 1]![1] - c[0]![1]) > Math.abs(c[c.length - 1]![0] - c[0]![0]) * 1.2;
-  const ly = l.reduce((a, p) => a + p[1], 0);
-  const ry = r.reduce((a, p) => a + p[1], 0);
-  const down = steep ? null : ly > ry ? l : r;
-  const up = steep ? null : ly > ry ? r : l;
-  if (down && up) {
-    // the retaining wall's face below the downhill edge, then the kerb (or a low wall) along it
-    brushBand(ctx, down.map(([x, y]) => [x, y + 1.6 * s] as Pt), () => 2.8 * s, '#6E6E68', 0.85, rnd, { layers: 2, amp: 0.01 });
-    pen(ctx, down.map(([x, y]) => [x, y + 2.9 * s] as Pt), rnd, { alpha: 0.4, w: 0.3 * s, dash: [2 * s, 3 * s], gap: [0.3, 1] });
-    brush(ctx, down, 1.1 * s, '#D8D2C0', 0.9, 0.2);
-    pen(ctx, down.map(([x, y]) => [x, y - 0.4 * s] as Pt), rnd, { alpha: 0.45, w: 0.28 * s, dash: [4 * s, 8 * s], gap: [0.4, 1.2] });
-    brush(ctx, up, 0.8 * s, '#3E4440', 0.45, 0.2);
-  } else {
-    // climbing straight up the slope: a kerb on each side
-    for (const side of [l, r]) {
-      brush(ctx, side, 1 * s, '#D8D2C0', 0.85, 0.2);
-      pen(ctx, side, rnd, { alpha: 0.45, w: 0.28 * s, dash: [4 * s, 8 * s], gap: [0.4, 1.2] });
-    }
-  }
-}
-
-/** a terrace's lane along its foot (world points along the row's base): earth or setts, its retaining wall below */
-export function paintLane(ctx: CanvasRenderingContext2D, pts: Pt[], s: number, rnd: Rand): void {
+/** a lane along a terrace's foot (world points along the row's base), in front of the doors; its retaining wall below */
+export function paintLane(ctx: CanvasRenderingContext2D, pts: Pt[], s: number, rnd: Rand, wet: CanvasRenderingContext2D | null): void {
   if (pts.length < 2) return;
-  const w = 3.6 * s;
+  const w = 4.6 * s;
   const ym = pts[0]![1];
-  const col = surface(ym + 10);
-  // the lane runs just in front of the doors: from the row's base down by its width
-  const top = pts.map(([x, y]) => [x, y + 0.4 * s] as Pt);
-  const poly: number[] = [];
-  for (const [x, y] of top) poly.push(x, y);
-  for (let i = top.length - 1; i >= 0; i--) poly.push(top[i]![0], top[i]![1] + w);
-  ctx.fillStyle = rgba(col, 0.95);
-  tracePoly(ctx, poly);
-  ctx.fill();
-  // ruts or setts suggested along it, a gutter at the doors' side, puddles here and there
-  brush(ctx, top.map(([x, y]) => [x, y + w * 0.62] as Pt), 0.7 * s, mix(col, '#5A5040', 0.4), 0.3, 0.3);
-  brush(ctx, top.map(([x, y]) => [x, y + 0.5 * s] as Pt), 0.6 * s, '#3E4440', 0.35, 0.3);
-  for (let i = 0; i < pts.length; i += 3) if (rnd.chance(0.3)) dab(ctx, pts[i]![0], pts[i]![1] + w * 0.5, 2.4 * s, 0.6 * s, rnd.chance(0.5) ? '#C8CCC8' : '#7E8A50', 0.45, rnd, 2);
-  // the retaining wall's face dropping from the lane's edge to the gardens below
-  const edge = top.map(([x, y]) => [x, y + w] as Pt);
-  brushBand(ctx, edge.map(([x, y]) => [x, y + 1.5 * s] as Pt), () => 3 * s, '#706E66', 0.9, rnd, { layers: 2, amp: 0.008 });
-  for (let i = 0; i < edge.length - 1; i++) {
-    const [x, y] = edge[i]!;
-    if (rnd.chance(0.5)) pen(ctx, [[x, y + 0.6 * s], [x + rnd.range(-0.3, 0.3), y + 2.8 * s]], rnd, { alpha: 0.3, w: 0.22 * s, dash: [1, 1], gap: [0.2, 0.5] });
-  }
-  pen(ctx, edge.map(([x, y]) => [x, y + 1.6 * s] as Pt), rnd, { alpha: 0.3, w: 0.22 * s, dash: [2 * s, 3 * s], gap: [0.3, 1] });
-  brush(ctx, edge, 0.9 * s, '#D0CABA', 0.85, 0.2);
-  pen(ctx, edge.map(([x, y]) => [x, y + 3 * s] as Pt), rnd, { alpha: 0.4, w: 0.28 * s, dash: [3 * s, 6 * s], gap: [0.4, 1.2] });
+  // the lane's edges: the doors' side wanders a little, the outer edge more
+  const l = pts.map(([x, y]) => [x, y + 0.3 * s + rnd.range(-0.15, 0.15) * s] as Pt);
+  const r = pts.map(([x, y]) => [x, y + w + rnd.range(-0.4, 0.4) * s] as Pt);
+  const c = pts.map(([x, y]) => [x, y + w * 0.5] as Pt);
+  surfaceStretch(ctx, c, r, l, () => w * 0.45, rnd, ym + 22, wet);
+  retainingWall(ctx, r, s, rnd, 3);
+  kerb(ctx, r.map(([x, y]) => [x, y - 0.2 * s] as Pt), s * 0.8, rnd);
+  // where the lane stops in the open, a wall's end and a post
+  for (const end of [pts[0]!, pts[pts.length - 1]!]) dab(ctx, end[0], end[1] + w * 0.5, 0.9 * s, w * 0.5, '#8E8A7E', 0.9, rnd, 1);
 }
 
 /** the farm track above the town: earth with a grass crown, a stone wall along each side, gorse at the walls */

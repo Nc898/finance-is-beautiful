@@ -168,10 +168,10 @@ export class Weather {
   }
 
   /** the two lamp layers mixed at the weather's current levels, kept until the levels move (one blit a frame) */
-  private lampMix: { cv: HTMLCanvasElement; a: number; b: number; src: HTMLCanvasElement } | null = null;
+  private lampMix: { cv: HTMLCanvasElement; a: number; b: number; w: number; src: HTMLCanvasElement } | null = null;
 
   /** the lamps lit behind the town's windows, warming as the weather darkens: two layers, each fading in at its own level */
-  drawLamps(ctx: CanvasRenderingContext2D, lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; x: number; y: number } | null, env: Env): void {
+  drawLamps(ctx: CanvasRenderingContext2D, lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement; x: number; y: number } | null, env: Env): void {
     if (!lamps) return;
     const dark = clamp(env.storm * 0.95 + env.overcast * 0.38, 0, 1);
     const sm = (v: number) => {
@@ -181,19 +181,25 @@ export class Weather {
     // quantized so the mix is rebuilt only when a level really moves
     const a = Math.round(sm((dark - 0.18) / 0.4) * 40) / 40;
     const b = Math.round(sm((dark - 0.5) / 0.35) * 40) / 40;
-    if (a < 0.01) return;
+    // the rain lying on the street and lanes, shining as the storm comes on
+    const w = lamps.wet ? Math.round(sm((env.storm * 0.9 + env.overcast * 0.25 - 0.15) / 0.5) * 40) / 40 : 0;
+    if (a < 0.01 && w < 0.01) return;
     let m = this.lampMix;
-    if (!m || m.src !== lamps.early || m.a !== a || m.b !== b) {
+    if (!m || m.src !== lamps.early || m.a !== a || m.b !== b || m.w !== w) {
       const cv = m && m.src === lamps.early ? m.cv : makeCanvas(lamps.early.width, lamps.early.height);
       const g = cv.getContext('2d')!;
       g.clearRect(0, 0, cv.width, cv.height);
+      if (w > 0.01 && lamps.wet) {
+        g.globalAlpha = w;
+        g.drawImage(lamps.wet, 0, 0);
+      }
       g.globalAlpha = a;
       g.drawImage(lamps.early, 0, 0);
       if (b > 0.01) {
         g.globalAlpha = b;
         g.drawImage(lamps.late, 0, 0);
       }
-      m = this.lampMix = { cv, a, b, src: lamps.early };
+      m = this.lampMix = { cv, a, b, w, src: lamps.early };
     }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
