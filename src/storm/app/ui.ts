@@ -51,8 +51,9 @@ export interface Point {
 export interface UIHooks {
   /** Top centre of a label's place in the bottom band. */
   labelAnchor(label: StormLabel): Point;
-  /** Screen position of a boat (CSS px), or null when it is not on the water. */
-  boatAnchor(industry: number): Point | null;
+  /** A boat on the screen (CSS px): where it sits, just above its mast, and how tall it stands; null when it is not on
+   *  the water (sailing in or out). */
+  boatAnchor(industry: number): (Point & { top: number; height: number }) | null;
   setInsets(insets: { top: number; bottom: number; side: number }): void;
 }
 
@@ -621,8 +622,75 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     updateTables(false, snap);
   }
 
+  /* ---------------- each boat's industry, named above it ---------------- */
+
+  const namesLayer = $('boat-names');
+  /** one name per boat in the fleet, made when the boat first appears; its width measured once per size */
+  const names = new Map<number, { el: HTMLElement; size: string; w: number; h: number; tf: string }>();
+  const NAME_GAP = 2;
+
+  function updateNames(): void {
+    if (!lastSnap) return;
+    const on = new Set<number>();
+    const items: { n: { el: HTMLElement; size: string; w: number; h: number; tf: string }; at: Point & { top: number; height: number } }[] = [];
+    for (const b of lastSnap.boats) {
+      on.add(b.industry);
+      let n = names.get(b.industry);
+      if (!n) {
+        const el = document.createElement('span');
+        el.className = 'boat-name';
+        el.textContent = boatName(b.industry);
+        namesLayer.appendChild(el);
+        n = { el, size: '', w: 0, h: 0, tf: '' };
+        names.set(b.industry, n);
+      }
+      const at = hooks.boatAnchor(b.industry);
+      if (!at) {
+        if (!n.el.hidden) n.el.hidden = true;
+        continue;
+      }
+      if (n.el.hidden) n.el.hidden = false;
+      // three sizes by how tall the boat stands, so near boats carry larger names than far ones
+      const size = at.height > 90 ? 'l' : at.height > 45 ? 'm' : 's';
+      if (size !== n.size) {
+        n.size = size;
+        n.el.dataset.size = size;
+        n.w = n.el.offsetWidth;
+        n.h = n.el.offsetHeight;
+      }
+      items.push({ n, at });
+    }
+    for (const [k, n] of names) {
+      if (!on.has(k)) {
+        n.el.remove();
+        names.delete(k);
+      }
+    }
+    // each name sits just under its own hull, the nearest boats first; a name that would touch one already placed
+    // tries above its mast, then a step further down or up (the closest free place to its own boat)
+    items.sort((a, b) => b.at.height - a.at.height);
+    const range = labelRange();
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    const free = (x: number, y: number, w: number, h: number) =>
+      !placed.some((r) => x < r.x1 + NAME_GAP && x + w > r.x0 - NAME_GAP && y < r.y1 + NAME_GAP && y + h > r.y0 - NAME_GAP);
+    for (const { n, at } of items) {
+      const x = Math.max(range.lo, Math.min(range.hi - n.w, at.x - n.w / 2));
+      const below = at.y + at.height * 0.17;
+      const above = at.top + at.height * 0.25 - n.h;
+      const tries = [below, above, below + n.h + NAME_GAP, above - n.h - NAME_GAP, below + 2 * (n.h + NAME_GAP)];
+      const y = tries.find((t) => free(x, t, n.w, n.h)) ?? below;
+      placed.push({ x0: x, x1: x + n.w, y0: y, y1: y + n.h });
+      const tf = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      if (tf !== n.tf) {
+        n.tf = tf;
+        n.el.style.transform = tf;
+      }
+    }
+  }
+
   function place(): void {
     placeLabels();
+    updateNames();
     // the tag follows its boat while the fleet sails
     if (tagIndustry >= 0 && pointer) updateTag();
   }

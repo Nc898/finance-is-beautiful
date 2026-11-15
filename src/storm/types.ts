@@ -121,6 +121,14 @@ export interface StormScreenPoint {
   y: number;
 }
 
+/** A boat on the screen: where it sits, the top of its mast and how large it is drawn (for its name). */
+export interface StormBoatPoint extends StormScreenPoint {
+  /** screen y just above the top of its mast (CSS px) */
+  top: number;
+  /** how tall the boat stands on the screen, waterline to masthead (CSS px) */
+  height: number;
+}
+
 export type StormLabel = 'fleet' | 'spread' | 'whole';
 
 export interface StormSceneAPI {
@@ -131,8 +139,8 @@ export interface StormSceneAPI {
   render(frame: StormFrame): void;
   /** top centre of a label's place in the bottom band (CSS px) */
   labelAnchor(label: StormLabel): StormScreenPoint;
-  /** screen position of a boat (CSS px), for its name tag on hover/focus */
-  boatAnchor(industry: number): StormScreenPoint | null;
+  /** a boat on the screen (CSS px), for its name above it and its tag on hover; null while it is not on the water */
+  boatAnchor(industry: number): StormBoatPoint | null;
   destroy(): void;
 }
 

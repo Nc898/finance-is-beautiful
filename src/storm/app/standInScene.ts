@@ -4,7 +4,7 @@
  * (src/storm/scene) exists, and is what the page falls back to if that scene is missing. It paints nothing of the
  * watercolor.
  */
-import type { BoatState, StormFrame, StormLabel, StormSceneAPI, StormScreenPoint } from '../types';
+import type { BoatState, StormFrame, StormLabel, StormSceneAPI, StormScreenPoint, StormBoatPoint } from '../types';
 
 export function createStandInScene(canvas: HTMLCanvasElement): StormSceneAPI {
   const ctx = canvas.getContext('2d')!;
@@ -82,10 +82,12 @@ export function createStandInScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const at = label === 'fleet' ? 0.17 : label === 'whole' ? 0.83 : 0.5;
       return { x: lo + (hi - lo) * at, y: h - insets.bottom };
     },
-    boatAnchor(industry: number): StormScreenPoint | null {
+    boatAnchor(industry: number): StormBoatPoint | null {
       if (!last) return null;
       const i = last.boats.findIndex((b) => b.industry === industry);
-      return i < 0 ? null : place(i, last.boats.length);
+      if (i < 0) return null;
+      const p = place(i, last.boats.length);
+      return { ...p, top: p.y - 40, height: 40 };
     },
     destroy() {
       ctx.clearRect(0, 0, w, h);

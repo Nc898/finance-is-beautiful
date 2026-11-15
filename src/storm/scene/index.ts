@@ -11,7 +11,7 @@
  * foam lapping at the mole, the boats (back to front, riding the swell), the quay, the quay's fishermen and what they
  * handle (in depth order), the spray, the grade of the light and the lamps, the rain. The boats' places and sailing are fleet.ts; the weather's pieces are weather.ts.
  */
-import type { StormFrame, StormLabel, StormSceneAPI, StormScreenPoint } from '../types';
+import type { StormFrame, StormLabel, StormSceneAPI, StormScreenPoint, StormBoatPoint } from '../types';
 import { ensurePaperTile } from '../../scene/sprites';
 import { Rand } from '../../scene/prng';
 import { makeCanvas, paintPaperBackdrop } from '../../scene/watercolor';
@@ -43,7 +43,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
   let land: HTMLCanvasElement | null = null;
   let chimneys: Chimney[] = [];
   let quay: HTMLCanvasElement | null = null;
-  let lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; x: number; y: number } | null = null;
+  let lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement; x: number; y: number } | null = null;
   const fleet = new Fleet();
   if (import.meta.env.DEV) (window as unknown as { __stormFleet: Fleet }).__stormFleet = fleet;
   const weather = new Weather();
@@ -111,7 +111,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       // the lamps behind the windows are painted with the town, and taken out wherever something nearer stands
       const ge = layer();
       const gl = layer();
-      const glow: Glow = { early: ge.g, late: gl.g };
+      const gw = layer();
+      const glow: Glow = { early: ge.g, late: gl.g, wet: gw.g };
       const town = await paintTown(ld.g, 3119, tick, wv, glow);
       lap('town');
       if (!alive()) return;
@@ -128,13 +129,14 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       life.setDoors(town.front);
       granulate(qy.cv, 29, S, 0.7);
       lap('quay');
-      // crop the lamps to the panes' extent, with the quay's things standing in front of them
+      // crop the lamps (and the street's wet sheen) to the town's extent, with the quay's things standing in front
       let lampsNext: typeof lamps = null;
       if (town.panes.length) {
-        let x0 = Infinity;
-        let y0 = Infinity;
-        let x1 = -Infinity;
-        let y1 = -Infinity;
+        // the street and its lanes lie within the town's panes, give or take its foot at the harbor
+        let x0 = 1120;
+        let y0 = 370;
+        let x1 = 1380;
+        let y1 = 620;
         for (const p of town.panes) {
           x0 = Math.min(x0, p.x - p.w * 2.2);
           y0 = Math.min(y0, p.y - p.h * 2.2);
@@ -159,7 +161,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
           const eg = early.getContext('2d')!;
           eg.setTransform(S, 0, 0, S, c.ox * c.dpr - dx0, c.oy * c.dpr - dy0);
           paneGlow(eg, QUAY_LANTERN);
-          lampsNext = { early, late: crop(gl.cv), x: dx0, y: dy0 };
+          lampsNext = { early, late: crop(gl.cv), wet: crop(gw.cv), x: dx0, y: dy0 };
         }
       }
       const chim = town.chimneys;
@@ -276,11 +278,14 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const c = cam ?? fitCamera(Math.max(1, size.w), Math.max(1, size.h), 1, insets);
       return { x: c.ox + LABEL_X[label] * c.s, y: c.cssH - insets.bottom + 6 };
     },
-    boatAnchor(industry: number): StormScreenPoint | null {
+    boatAnchor(industry: number): StormBoatPoint | null {
       const c = cam;
       const p = fleet.position(industry);
       if (!c || !p) return null;
-      return { x: c.ox + p.x * c.s, y: c.oy + p.y * c.s };
+      // the tallest rig stands about 84 units (times the boat's scale) above the point the fleet reports
+      const height = 84 * p.s * c.s;
+      const y = c.oy + p.y * c.s;
+      return { x: c.ox + p.x * c.s, y, top: y - height, height };
     },
     destroy() {
       destroyed = true;
