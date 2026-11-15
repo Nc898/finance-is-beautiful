@@ -27,6 +27,9 @@ import { headlandPoly, paintHeadland, paintHill } from './terrain';
 import { eraseGlow, paintTown, paneGlow, type Chimney, type Glow } from './buildings';
 import { paintLighthouse, paintMole } from './mole';
 import { QUAY_LANTERN, paintQuay } from './quay';
+import { paintLifeboatStation } from './trades';
+import { townScale } from './roads';
+import { LIFEBOAT } from './geom';
 import { Fleet } from './fleet';
 import { Weather } from './weather';
 import { HarborLife } from './fishermen';
@@ -118,6 +121,14 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       if (!alive()) return;
       await paintHeadland(ld.g, 2207, tick);
       eraseGlow(glow, headlandPoly());
+      // the lifeboat station at the headland's foot, its slipway into the water behind the mole
+      {
+        const lb = paintLifeboatStation(ld.g, LIFEBOAT.x, LIFEBOAT.y, townScale(LIFEBOAT.y), new Rand(2209));
+        for (const p of lb.panes) {
+          town.panes.push({ ...p });
+          paneGlow(ge.g, { ...p });
+        }
+      }
       await paintMole(ld.g, new Rand(4421), tick);
       const lamp = paintLighthouse(ld.g, new Rand(4423));
       granulate(ld.cv, 23, S, 0.7);

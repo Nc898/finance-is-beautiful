@@ -17,6 +17,7 @@ import { brush, mix, paintForm, speckle } from './boatInk';
 import { brushBand } from './paintkit';
 import type { ViewRect } from './terrain';
 import type { FrontFacade } from './buildings';
+import { pavement } from './trades';
 
 /** the lamp post's lantern glass on the quay (world), lit with the town's first windows */
 export const QUAY_LANTERN = { x: 1114.2, y: HARBOR_FRONT_Y + 30 - 63, w: 7.6, h: 10.5, thr: 0 };
@@ -302,6 +303,8 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   await tick();
   // 6. the working quay
   props(ctx, section(10), rnd, view);
+  // what the harbor front's shops set out on the pavement
+  pavement(ctx, front, HARBOR_FRONT_Y, 1.25, view, new Rand(seed + 9917));
   ctx.restore();
 }
 

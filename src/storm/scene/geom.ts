@@ -69,6 +69,9 @@ export function quayFace(y: number): number {
 }
 /** where fishermen can stand and work on the quay (world rect) and on the harbor wall's walkway */
 export const QUAY_FIGURE_ZONE = { x0: 1110, x1: 1480, y0: 650, y1: 770 } as const;
+/** the lifeboat station: the foot of its boathouse's front, on a platform at the foot of the headland's cliff; its
+ *  slipway runs down to the left into the water between the headland and the mole (no boat sails there) */
+export const LIFEBOAT = { x: 906, y: 455 } as const;
 /** the harbor-front road along the back of the quay: the town's lowest row of buildings stands on it (y of their fronts) */
 export const HARBOR_FRONT_Y = 607;
 /**
