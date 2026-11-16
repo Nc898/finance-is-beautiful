@@ -181,6 +181,39 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       }
       const chim = town.chimneys;
       await tick();
+      // where the land and the quay (painted over the sea) are solid all the way to the right edge, row by row: a wave
+      // mark wholly inside that is hidden, so it is skipped (a third or more of them, behind the town and the quay)
+      const cover = (() => {
+        const D = 2;
+        const mw = Math.floor(Wd / D);
+        const mh = Math.floor(Hd / D);
+        const mcv = makeCanvas(mw, mh);
+        const mg = mcv.getContext('2d', { willReadFrequently: true })!;
+        mg.imageSmoothingEnabled = true;
+        mg.imageSmoothingQuality = 'high';
+        mg.drawImage(ld.cv, 0, 0, mw * D, mh * D, 0, 0, mw, mh);
+        mg.drawImage(qy.cv, 0, 0, mw * D, mh * D, 0, 0, mw, mh);
+        const px = mg.getImageData(0, 0, mw, mh).data;
+        // per row (device px): solid from here to the right edge; Infinity where the sea shows at the edge itself. The
+        // painted land keeps a little of the paper's grain (alpha 238 to 254 of 255): a mark under 90% of paint or more
+        // would show at a few percent at most, too faint to read as a wave
+        const COVER_ALPHA = 230;
+        const edge = new Float64Array(mh).fill(Infinity);
+        for (let j = 0; j < mh; j++) {
+          let x = mw;
+          while (x > 0 && px[(j * mw + x - 1) * 4 + 3]! >= COVER_ALPHA) x--;
+          if (x < mw) edge[j] = (x + 1) * D;
+        }
+        return (x: number, y0: number, y1: number): boolean => {
+          const dx = (c.ox + x * c.s) * c.dpr;
+          const j0 = Math.max(0, Math.floor(((c.oy + y0 * c.s) * c.dpr) / D) - 1);
+          const j1 = Math.min(mh - 1, Math.ceil(((c.oy + y1 * c.s) * c.dpr) / D) + 1);
+          if (j0 > j1) return false;
+          for (let j = j0; j <= j1; j++) if (!(dx >= edge[j]! + D)) return false;
+          return true;
+        };
+      })();
+      await tick();
       const sk = new Sky();
       await sk.prepare(q, tick, alive);
       if (!alive()) return;
@@ -192,6 +225,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       await weather.prepare(q, tick);
       if (!alive()) return;
       const mk = new SeaMarks();
+      mk.setCover(cover);
       lap('weather');
       await mk.prepare(q, tick, alive);
       if (!alive()) return;

@@ -26,6 +26,8 @@ const SKY_STOPS = {
 
 interface CloudSpr {
   cv: HTMLCanvasElement;
+  /** the sprite and its halvings, each made once with high-quality smoothing (see cloudLevels) */
+  lv: HTMLCanvasElement[];
   w: number;
   h: number;
   tone: Tone;
@@ -284,6 +286,27 @@ function paintMass(seed: number, W: number, H: number, q: number, tone: Tone): H
   return cv;
 }
 
+/**
+ * A cloud sprite and its halvings, made once. The clouds are drawn smaller than they were painted (the far ones at
+ * a third or less). Asked for 'medium' smoothing, Chrome rebuilt their mipmaps on the GPU every second or so, a
+ * frame stalled for a tenth of a second or more on an integrated GPU. Instead each cloud is drawn from the level
+ * nearest its size on the screen, with plain bilinear smoothing, which is as smooth and costs nothing per frame.
+ */
+function cloudLevels(cv: HTMLCanvasElement): HTMLCanvasElement[] {
+  const lv = [cv];
+  let prev = cv;
+  while (lv.length < 4 && prev.width > 96 && prev.height > 24) {
+    const next = makeCanvas(Math.ceil(prev.width / 2), Math.ceil(prev.height / 2));
+    const g = next.getContext('2d')!;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(prev, 0, 0, next.width, next.height);
+    lv.push(next);
+    prev = next;
+  }
+  return lv;
+}
+
 export class Sky {
   private sets: Record<Tone, CloudSpr[]> = { light: [], heavy: [] };
   private insts: CloudInst[] = [];
@@ -320,7 +343,8 @@ export class Sky {
       for (let i = 0; i < list.length; i++) {
         const [w, h] = list[i]!;
         const k = tone === 'heavy' ? 1.1 : 1;
-        this.sets[tone].push({ cv: (tone === 'heavy' ? paintMass : paintCloud)(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone), w: w * k, h: h * k, tone });
+        const cv = (tone === 'heavy' ? paintMass : paintCloud)(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone);
+        this.sets[tone].push({ cv, lv: cloudLevels(cv), w: w * k, h: h * k, tone });
         await tick();
         if (!alive()) return;
       }
@@ -456,7 +480,9 @@ export class Sky {
     if (alpha < 0.01) return;
     const span = PAINT.x1 - PAINT.x0 + 800;
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'medium';
+    ctx.imageSmoothingQuality = 'low';
+    // device pixels per world unit
+    const S = Math.hypot(ctx.getTransform().a, ctx.getTransform().b) || 1;
     for (const c of this.insts) {
       if (c.spr.tone !== tone) continue;
       // the heavy clouds come in one by one with the storm; the light ones are all there
@@ -467,13 +493,16 @@ export class Sky {
       const x = PAINT.x0 - 400 + (((c.x0 - (PAINT.x0 - 400) + phase * c.sp) % span) + span) % span;
       if (x + w < view.x0 || x > view.x1 || c.y + h < view.y0 || c.y > HORIZON + 4) continue;
       ctx.globalAlpha = clamp(alpha * c.a * appear, 0, 1);
+      // the level whose pixels are closest to (and no fewer than) the screen's, along the axis that needs more
+      const shrink = Math.min(c.spr.cv.width / Math.max(1, w * S), c.spr.cv.height / Math.max(1, h * S));
+      const img = c.spr.lv[Math.min(c.spr.lv.length - 1, Math.max(0, Math.floor(Math.log2(Math.max(1, shrink)))))]!;
       if (c.flip) {
         ctx.save();
         ctx.translate(x + w, c.y);
         ctx.scale(-1, 1);
-        ctx.drawImage(c.spr.cv, 0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
         ctx.restore();
-      } else ctx.drawImage(c.spr.cv, x, c.y, w, h);
+      } else ctx.drawImage(img, x, c.y, w, h);
     }
     ctx.globalAlpha = 1;
   }

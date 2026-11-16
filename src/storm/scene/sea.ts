@@ -268,6 +268,13 @@ export class SeaMarks {
     this.marks.sort((a, b) => a.y - b.y);
   }
 
+  /** true where a mark (its left edge x, from y0 to y1, world units) lies wholly under the land or the quay, which are
+   *  painted over the sea: such a mark cannot be seen, so it is not drawn */
+  private covered: ((x: number, y0: number, y1: number) => boolean) | null = null;
+  setCover(fn: (x: number, y0: number, y1: number) => boolean): void {
+    this.covered = fn;
+  }
+
   /** draw every mark in view; `phase` is the wind's integral, `t` seconds of wall clock */
   draw(ctx: CanvasRenderingContext2D, env: Env, phase: number, t: number, view: { x0: number; x1: number; y0: number; y1: number }): void {
     ctx.imageSmoothingEnabled = true;
@@ -293,6 +300,7 @@ export class SeaMarks {
       if (x + w < view.x0 || x > view.x1) continue;
       // the swell lifts and drops each mark; the larger the swell the more it rolls (and a cap runs with its wave)
       const y = m.y + swellAt(x + w / 2, m.y, t, env) * 1.3 + Math.sin(t * 1.1 + m.phase) * 0.35 * m.sc * env.swell;
+      if (this.covered?.(x, y - h * 0.5, y + h * 0.5)) continue;
       ctx.globalAlpha = a;
       ctx.drawImage(m.spr.cv, x, y - h * 0.5, w, h);
     }

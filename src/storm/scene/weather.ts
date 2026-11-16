@@ -32,12 +32,18 @@ interface Drop {
   far: boolean;
 }
 
+/** puffs in a chimney's plume, and the moments of its cycle painted ahead (see Weather.drawSmoke) */
+const PLUME_PUFFS = 5;
+const PLUME_FRAMES = 24;
+
 export class Weather {
   private plume: Spr[] = [];
   private foam: Spr[] = [];
   private drops: Drop[] = [];
   private smoky: boolean[] = [];
   private puff: HTMLCanvasElement | null = null;
+  /** a chimney's plume painted ahead at PLUME_FRAMES moments of its cycle, for the weather now (see drawSmoke) */
+  private smokeStrip: { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number } | null = null;
 
   async prepare(q: number, tick: () => Promise<void>): Promise<void> {
     const wq = Math.min(q, 1.6);
@@ -144,27 +150,75 @@ export class Weather {
    * chimney smoke: a stream of soft puffs from each smoking chimney, rising and bent downwind (flatter and faster as
    * the wind gets up); in reduced motion the plume is drawn settled, without movement
    */
+  /**
+   * Chimney smoke: each smoking chimney sends up PLUME_PUFFS puffs, a fifth of a cycle apart, so its plume repeats
+   * every fifth of a cycle. The plume for the weather now is painted once at PLUME_FRAMES moments of that fifth (a
+   * strip, rebuilt only when the wind or the light moves a step), and each chimney draws the moment it is at: one
+   * image per chimney instead of one per puff (the town has close to a hundred chimneys smoking).
+   */
   drawSmoke(ctx: CanvasRenderingContext2D, chimneys: Chimney[], env: Env, t: number, view: View, reduced: boolean): void {
-    if (!this.puff) return;
-    const lean = 14 + 60 * env.wind;
-    const rise = 34 * (1 - 0.55 * env.wind);
-    const n = 5;
+    if (!this.puff || !chimneys.length) return;
+    const n = PLUME_PUFFS;
+    const F = PLUME_FRAMES;
+    // quantized so the strip is repainted only when the weather really moves (a step of the wind leans it 0.6 units)
+    const wind = Math.round(env.wind * 100) / 100;
+    const over = Math.round(env.overcast * 20) / 20;
+    let sMax = 0;
+    for (const c of chimneys) sMax = Math.max(sMax, c.s);
+    const res = Math.max(0.25, ctx.getTransform().a * sMax);
+    const p = this.smokeFor(wind, over, res);
+    const rate = 0.16 + 0.12 * wind;
     ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'low';
     let i = 0;
     for (const c of chimneys) {
       i++;
       if (!this.smoky[i % this.smoky.length] || c.x < view.x0 - 60 || c.x > view.x1 + 20 || c.y < view.y0 - 40 || c.y > view.y1) continue;
       const ph = (i % 11) / 11;
+      // where this chimney is in its fifth of a cycle (reduced motion: the still plume, its puffs evenly spaced)
+      const u = reduced ? 0.5 / n : (((t * rate + ph) % (1 / n)) + 1 / n) % (1 / n);
+      const f = Math.min(F - 1, Math.floor(u * n * F));
+      ctx.drawImage(p.cv, f * p.fw + 1, 1, p.fw - 2, p.fh - 2, c.x + p.ux0 * c.s, c.y + p.uy0 * c.s, p.uw * c.s, p.uh * c.s);
+    }
+  }
+
+  /** the plume strip for this weather: frame f holds the puffs at ages f/(n F) + k/n, in units of a chimney's size */
+  private smokeFor(wind: number, over: number, res: number): NonNullable<Weather['smokeStrip']> {
+    const key = `${wind}|${over}|${res.toFixed(3)}`;
+    if (this.smokeStrip && this.smokeStrip.key === key) return this.smokeStrip;
+    const n = PLUME_PUFFS;
+    const F = PLUME_FRAMES;
+    const lean = 14 + 60 * wind;
+    const rise = 34 * (1 - 0.55 * wind);
+    // the plume's reach: a puff starts 1.6 units across at the pot and grows to 9.1 as it drifts off
+    const ux0 = -2;
+    const uy0 = -rise - 9;
+    const uw = lean + 12 - ux0;
+    const uh = 2 - uy0;
+    // a pixel of padding round each frame, so neighbours never bleed into one another when it is scaled
+    const fw = Math.ceil(uw * res) + 2;
+    const fh = Math.ceil(uh * res) + 2;
+    const cv = this.smokeStrip && this.smokeStrip.cv.width === fw * F && this.smokeStrip.cv.height === fh ? this.smokeStrip.cv : makeCanvas(fw * F, fh);
+    const g = cv.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.imageSmoothingEnabled = true;
+    const sx = (fw - 2) / uw;
+    const sy = (fh - 2) / uh;
+    for (let f = 0; f < F; f++) {
+      g.setTransform(sx, 0, 0, sy, f * fw + 1 - ux0 * sx, 1 - uy0 * sy);
       for (let k = 0; k < n; k++) {
-        const age = reduced ? (k + 0.5) / n : (t * (0.16 + 0.12 * env.wind) + k / n + ph) % 1;
-        const x = c.x + (age * 0.35 + age * age * 0.65) * lean * c.s;
-        const y = c.y - (1 - Math.pow(1 - age, 1.6)) * rise * c.s;
-        const r = (1.6 + age * 7.5) * c.s;
-        ctx.globalAlpha = Math.pow(1 - age, 1.3) * Math.min(1, age * 8) * (0.62 + 0.25 * env.overcast);
-        ctx.drawImage(this.puff, x - r, y - r * 0.85, r * 2, r * 1.7);
+        const age = (f + 0.5) / (n * F) + k / n;
+        const x = (age * 0.35 + age * age * 0.65) * lean;
+        const y = -(1 - Math.pow(1 - age, 1.6)) * rise;
+        const r = 1.6 + age * 7.5;
+        g.globalAlpha = Math.pow(1 - age, 1.3) * Math.min(1, age * 8) * (0.62 + 0.25 * over);
+        g.drawImage(this.puff!, x - r, y - r * 0.85, r * 2, r * 1.7);
       }
     }
-    ctx.globalAlpha = 1;
+    g.globalAlpha = 1;
+    this.smokeStrip = { cv, key, fw, fh, ux0, uy0, uw, uh, res };
+    return this.smokeStrip;
   }
 
   /** the two lamp layers mixed at the weather's current levels, kept until the levels move (one blit a frame) */

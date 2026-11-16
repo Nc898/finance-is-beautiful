@@ -14,7 +14,7 @@ import {
   monthLabel,
   monthShortLabel,
 } from '../engine';
-import type { Spread, StormLabel, StormSnapshot } from '../engine';
+import type { BoatState, Spread, StormLabel, StormSnapshot } from '../engine';
 import { BOATS_MAX, BOATS_MIN, LAST_MONTH, SPEED_MAX, SPEED_MIN, type Reason, type Store } from './store';
 import { NOTE_KINDS, noteFor, noteKindAt } from './notes';
 import type { Note, NoteKind } from './notes';
@@ -638,6 +638,10 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const on = new Set<number>();
     const items: { n: BoatName; at: Point & { top: number; height: number } }[] = [];
     const crowded = lastSnap.boats.length > FAR_AMOUNTS_UP_TO;
+    // the amounts follow the whole month, like every other figure on the page (they change a few times a second
+    // while playing, not every frame, so the names are not laid out and repainted each frame)
+    const month = new Map<number, BoatState>();
+    for (const b of lastSnap.row.boats) month.set(b.industry, b);
     for (const b of lastSnap.boats) {
       on.add(b.industry);
       let n = names.get(b.industry);
@@ -656,14 +660,15 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       }
       // its share of the stake now, in today's dollars: cream while it is ahead of where it started, a muted red
       // while it is behind
-      const text = formatCurrency(b.value);
+      const mb = month.get(b.industry) ?? b;
+      const text = formatCurrency(mb.value);
       let remeasure = false;
       if (text !== n.text) {
         remeasure = text.length !== n.text.length;
         n.text = text;
         n.amt.textContent = text;
       }
-      const state = b.multiple >= 1 ? 'ahead' : 'behind';
+      const state = mb.multiple >= 1 ? 'ahead' : 'behind';
       if (state !== n.state) {
         n.state = state;
         n.el.dataset.state = state;
