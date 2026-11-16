@@ -32,6 +32,8 @@ import { townScale } from './roads';
 import { LIFEBOAT } from './geom';
 import { Fleet } from './fleet';
 import { Weather } from './weather';
+import { drawFlashes } from './lightning';
+import { strikes as monthStrikes } from '../engine';
 import { HarborLife } from './fishermen';
 
 const tick = (): Promise<void> => yieldTask();
@@ -59,6 +61,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
   let marks: SeaMarks | null = null;
   let last: StormFrame | null = null;
   let lastMs = -1;
+  /** the last statement month rendered (lightning strikes only on a forward step into a month) */
+  let lastSM = -1;
   let destroyed = false;
   let gen = 0;
   let resolveReady: () => void = () => {};
@@ -273,6 +277,33 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       weather.drawSpray(ctx, env, tSec, view);
       const settled = frame.scrubbed || reduced || !placed;
       fleet.update(dt, frame.boats, view, settled, env, tSec);
+      // lightning: only when playing carries the timeline forward INTO a month with strikes (a scrub or reduced motion
+      // places the month without them); a volley is staggered so it flickers across the fleet rather than whiting out
+      const sm = frame.statementMonth;
+      if (reduced || frame.scrubbed) fleet.clearStrikes();
+      else if (placed && lastSM >= 0 && sm > lastSM && frame.monthsPerSecond > 0) {
+        // a slow frame at a high speed can carry the timeline over a month or two (5x is 30 months a second): the
+        // months played through count too, so a crash is never skipped. A longer leap is not a play step.
+        const list = frame.strikes.slice();
+        if (sm - lastSM <= 4) {
+          const inds = frame.boats.map((b) => b.industry);
+          for (let mm = lastSM + 1; mm < sm; mm++) for (const i of monthStrikes(inds, mm)) if (!list.includes(i)) list.push(i);
+        }
+        const r = new Rand(sm * 7919 + 13);
+        for (let i = list.length - 1; i > 0; i--) {
+          const j = Math.floor(r.next() * (i + 1));
+          [list[i], list[j]] = [list[j]!, list[i]!];
+        }
+        // a volley: spread over up to a second and a half, each bolt quicker, so about eight shine at once at most
+        const spread = Math.min(1.5, 0.08 * (list.length - 1));
+        const pace = list.length > 1 ? Math.max(0.6, Math.min(1, (8 * spread) / (list.length * 0.42))) : 1;
+        const tNow = frame.timeMs / 1000;
+        list.forEach((ind, k) => {
+          const t0 = tNow + (list.length > 1 ? (spread * k) / (list.length - 1) : 0) + r.range(0, 0.03);
+          fleet.strike(ind, { t0, seed: (sm * 131 + ind * 7) | 0, side: r.chance(0.5) ? 1 : -1, topDx: r.range(-1, 1), pace: Math.min(1, pace) });
+        });
+      }
+      lastSM = sm;
       placed = true;
       fleet.draw(ctx, env, tSec, view);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -280,6 +311,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
       life.drawQuay(ctx, env, tSec);
       weather.drawGrade(ctx, env, canvas.width, canvas.height);
+      drawFlashes(ctx, fleet.flashes, view);
       weather.drawLamps(ctx, lamps, env);
       weather.drawLamp(ctx, lampAt, env, tSec);
       weather.drawRain(ctx, env, rainT, c.cssW, c.cssH, c.dpr);

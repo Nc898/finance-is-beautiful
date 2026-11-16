@@ -4,6 +4,7 @@
 import { createStormScene } from './storm/scene/index';
 import type { BoatState, StormFrame } from './storm/types';
 import { FLEET_MAX } from './storm/types';
+import { strikes as engineStrikes, weather as engineWeather } from './storm/engine';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
 const scene = createStormScene(canvas);
@@ -59,6 +60,9 @@ let scrubbed = true;
 let clock = 0;
 let stepped = false;
 let autoWeather = false;
+/** lightning: the real strikes of the month played into (the engine's), or k boats struck on demand */
+let bump = 0;
+let forced: number[] | null = null;
 let wk = +(params.get('weather') ?? 0);
 let sq = +(params.get('squall') ?? 0);
 monthI.value = String(m);
@@ -66,28 +70,26 @@ nI.value = String(n);
 weatherI.value = String(wk);
 squallI.value = String(sq);
 
-/** the synthetic whole fleet's drawdown over the months: calm, then 1973-74's long fall, calm, a crash, calm ... */
-const storms: [number, number, number][] = [[35, 63, 0.55], [136, 160, 0.3], [220, 230, 0.31], [400, 420, 0.28], [454, 476, 0.49], [602, 612, 0.21]];
-const autoDrawdown = (month: number): number => {
-  let d = 0;
-  for (const [a, b, p] of storms) if (month >= a && month <= b + 14) d = Math.max(d, p * Math.min(1, (month - a) / (b - a + 1)) * (month <= b ? 1 : 1 - (month - b) / 14));
-  return d;
-};
-
 const frame = (dt: number): void => {
   clock += dt * 1000;
   const speed = +speedSel.value;
   const mps = 6 * speed * 0.5; // months per second: slower than the app's year per 2 s so frames can be watched
-  if (playing && !reduced.checked) {
+  if (playing) { // the app plays in reduced motion too (the scene then settles rather than animates)
     m = Math.min(686, m + mps * dt);
     monthI.value = String(Math.floor(m));
     if (m >= 686) playing = false;
   } else if (!playing) m = +monthI.value;
   if (autoWeather) {
-    wk = autoDrawdown(m);
+    // the real whole fleet's weather, as the app gives it
+    const w = engineWeather(m);
+    wk = w.drawdown;
+    sq = w.squall;
     weatherI.value = String(wk);
-  } else wk = +weatherI.value;
-  sq = +squallI.value;
+    squallI.value = String(sq);
+  } else {
+    wk = +weatherI.value;
+    sq = +squallI.value;
+  }
   n = +nI.value;
   $('mo').textContent = String(Math.floor(m));
   $('no').textContent = String(n);
@@ -100,14 +102,20 @@ const frame = (dt: number): void => {
     monthsPerSecond: playing ? mps : 0,
     speed: playing ? speed : 1,
     month: m,
-    statementMonth: Math.floor(m),
+    statementMonth: Math.floor(m) + bump,
     boats: inds.map((i) => boatAt(i, m)),
     weather: { drawdown: wk, squall: sq },
     n,
     draw,
     scrubbed,
     reducedMotion: reduced.checked,
+    strikes: forced ?? engineStrikes(inds, Math.floor(m)),
   };
+  if (forced) {
+    f.monthsPerSecond = Math.max(f.monthsPerSecond, 1);
+    f.scrubbed = false;
+    forced = null;
+  }
   scrubbed = false;
   scene.render(f);
 };
@@ -121,6 +129,29 @@ playBtn.addEventListener('click', () => (playing = !playing));
 $('another').addEventListener('click', () => draw++);
 $('auto').addEventListener('click', () => (autoWeather = !autoWeather));
 $('hide').addEventListener('click', () => $('ui').classList.add('hidden'));
+/** strike the k boats nearest the viewer now (the next frame steps the month forward with them in it) */
+const strikeNearest = (k: number): void => {
+  const inds = fleetOf(+nI.value, draw)
+    .map((i) => ({ i, p: scene.boatAnchor(i) }))
+    .filter((o) => o.p)
+    .sort((a, b) => b.p!.y - a.p!.y)
+    .slice(0, k)
+    .map((o) => o.i);
+  bump++;
+  forced = inds;
+};
+/** October 1987, the worst month: 49 boats, the weather following the months, played in from a few months before */
+const october1987 = (speed: number): void => {
+  nI.value = '49';
+  autoWeather = true;
+  m = 214;
+  monthI.value = '214';
+  scrubbed = true;
+  speedSel.value = String(speed);
+  playing = true;
+};
+$('strike').addEventListener('click', () => strikeNearest(3));
+$('oct87').addEventListener('click', () => october1987(1));
 
 const h = {
   /** go to a month at once (a scrub) */
@@ -170,6 +201,8 @@ const h = {
     return { avg: tot / count, max: mx };
   },
   clock: () => clock,
+  strike: strikeNearest,
+  october1987,
   boatAnchor: (i: number) => scene.boatAnchor(i),
   labelAnchor: (l: 'fleet' | 'spread' | 'whole') => scene.labelAnchor(l),
   ready: scene.ready,

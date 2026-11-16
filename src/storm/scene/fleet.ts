@@ -12,6 +12,7 @@
 import type { BoatState } from '../types';
 import { Rand, clamp, hashSeed } from '../../scene/prng';
 import { SEA_EXIT_X, depthScale, fleetSlots, waterFree, MOLE, moleY } from './geom';
+import { boltLight, boltTop, drawBolt, drawEmbers, drawScorch, scorch, strikeHeel, type Flash, type Strike } from './lightning';
 import { paintBoat, paintCargo, paintWater, deckY, gun, specFor, type BoatArt, type Cargo, type Part, type WaterSprites } from './boatArt';
 import { swellAt, swellSlope } from './sea';
 import type { Env } from './env';
@@ -59,6 +60,8 @@ interface Agent {
   phase: number;
   jit: number;
   list: number;
+  /** a lightning strike on its own clock (wall seconds), or none */
+  strike: Strike | null;
   /** where the boat is drawn this frame (for anchors) */
   dx: number;
   dy: number;
@@ -71,6 +74,22 @@ export class Fleet {
   private cargo: Cargo | null = null;
   private water: WaterSprites | null = null;
   private q = 1;
+  /** the flashes of this frame's bolts (for the light they throw, drawn over everything) */
+  flashes: Flash[] = [];
+
+  /** strike a boat that is on the water (not sailing in or out); false when it cannot be struck now */
+  strike(industry: number, st: Strike): boolean {
+    const a = this.agents.get(industry);
+    if (!a || a.mode !== 'at' || !(a.art ?? this.arts.get(industry))) return false;
+    a.strike = st;
+    return true;
+  }
+
+  /** forget every strike (a scrub or reduced motion places the month without them) */
+  clearStrikes(): void {
+    for (const a of this.agents.values()) a.strike = null;
+    this.flashes = [];
+  }
 
   /**
    * Paint the shared sprites and the boats of the first frame (the ones the reader sees at once), then carry on painting the
@@ -132,6 +151,7 @@ export class Fleet {
       vy: 0,
       yaw: settled ? 0 : 1,
       mode: settled ? 'at' : 'wait',
+      strike: null,
       delay: settled ? 0 : rnd.range(0, 2.4),
       load: loadLevel(b.multiple),
       dd: b.drawdown,
@@ -295,6 +315,7 @@ export class Fleet {
     const cargo = this.cargo;
     if (!water || !cargo) return;
     const list = [...this.agents.values()].filter((a) => a.mode !== 'wait').sort((a, b) => a.y - b.y);
+    this.flashes = [];
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
     for (const a of list) {
@@ -309,7 +330,14 @@ export class Fleet {
       const slope = swellSlope(a.x, a.y, t, env);
       const storm = env.storm;
       const heave = Math.sin(t * 1.25 + a.phase) * (0.7 + 2.6 * storm + 1.4 * env.squall) * s;
-      const pitch = clamp(slope * 0.3 + Math.sin(t * 1.1 + a.phase * 1.7) * (0.012 + 0.06 * storm + 0.04 * env.squall) + a.list * clamp(a.dd * 1.5, 0, 1), -0.2, 0.2);
+      // a lightning strike: its age on the wall clock (it knocks the boat over, scorches its sail, then is done)
+      const st = a.strike;
+      const age = st ? t - st.t0 : -1;
+      if (st && age > 5) a.strike = null;
+      const knock = st ? st.side * strikeHeel(age) : 0;
+      const pitch = clamp(slope * 0.3 + Math.sin(t * 1.1 + a.phase * 1.7) * (0.012 + 0.06 * storm + 0.04 * env.squall) + a.list * clamp(a.dd * 1.5, 0, 1), -0.2, 0.2) + knock;
+      const sc = st ? scorch(age) : 0;
+      // (the burn is painted on the sail as it is: the torn sail and its patches stay the drawdown's own story)
       const dm = sm((a.dd - 0.12) / 0.5);
       // lower in the water as it fills with catch, and as water is shipped
       const sink = (-1.6 + 4.4 * a.load + 3.2 * clamp(a.dd * 1.3, 0, 1)) * s;
@@ -369,6 +397,11 @@ export class Fleet {
           this.put0(ctx, art.sailTorn, lvl);
         }
         ctx.globalAlpha = 1;
+        // the scorch and the hole burnt near the sail's head, embers glowing in its rim at first
+        if (sc > 0.01 && st) {
+          const sp2 = art.sail;
+          drawScorch(ctx, sp2.ox + sp2.w * 0.5, sp2.oy + sp2.h * 0.28, Math.min(sp2.w, sp2.h) * 0.16, sc, clamp(1 - age / 1.2, 0, 1), st.seed);
+        }
         for (const p of art.patches) {
           const v = sm((a.dd - p.at) / 0.1);
           if (v <= 0.01) continue;
@@ -432,6 +465,26 @@ export class Fleet {
         ctx.restore();
       }
       ctx.restore();
+      // the bolt to the masthead, the sparks and smoke there, and the flash it throws (for the light, drawn later)
+      if (st && age >= 0 && age < 2.3) {
+        const fx = art.spec.mastX;
+        const fy = -art.spec.mastH - 3;
+        const by = yw + sink + heave;
+        const lx = fx * wsx * s;
+        const ly = fy * s;
+        const c = Math.cos(pitch);
+        const sn = Math.sin(pitch);
+        const mx = a.x + lx * c - ly * sn;
+        const my = by + lx * sn + ly * c;
+        drawBolt(ctx, st, age, mx, my, s);
+        drawEmbers(ctx, st, age, mx, my, s, env.wind);
+        if (!art.sail && sc > 0.01) drawScorch(ctx, mx, my + 3 * s, 2.2 * s, sc, clamp(1 - age / 1.2, 0, 1), st.seed);
+        const k = boltLight(age / st.pace);
+        if (k > 0.02) {
+          const tp = boltTop(st, mx, s);
+          this.flashes.push({ x: mx, y: my, topX: tp[0], topY: tp[1], s, k });
+        }
+      }
       // the water's lip over the hull's foot, and the bow wave when under way or when the sea is running
       const lip = water.lip[(a.seed >>> 2) % water.lip.length]!;
       ctx.save();
