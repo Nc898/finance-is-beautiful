@@ -1,27 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CPI_FILLED,
-  DATA_MONTHS,
-  FLEET_MAX,
-  INDUSTRIES,
-  STAKE,
-  boatsBehindWhole,
-  fleet,
-  fleetValue,
-  industryValue,
-  monthFall,
-  monthIndex,
-  monthLabel,
-  monthRow,
-  ranking,
-  snapshot,
-  spread,
-  spreadAll,
-  statementMonth,
-  storms,
-  weather,
-  wholeValue,
-} from '../../src/storm/engine';
+import { CPI_FILLED, DATA_MONTHS, FLEET_MAX, INDUSTRIES, STAKE, boatsBehindWhole, fleet, fleetValue, industryValue, monthFall, monthIndex, monthLabel, monthRow, ranking, snapshot, spread, spreadAll, statementMonth, storms, weather, wholeValue, STRIKE_FALL, strikeCount, strikes, struck, monthCount } from '../../src/storm/engine';
 import { RETURNS_BP, CPI } from '../../src/storm/engine/data';
 
 const LAST = DATA_MONTHS - 1;
@@ -261,5 +239,29 @@ describe('snapshots', () => {
     expect(snapshot(3, 0, -5).statementMonth).toBe(0);
     expect(snapshot(3, 0, 1e9).statementMonth).toBe(LAST);
     expect(statementMonth(NaN)).toBe(0);
+  });
+});
+
+describe('lightning: an industry that lost 20% or more in a month', () => {
+  const total = () => {
+    let c = 0;
+    for (let m = 0; m < monthCount(); m++) c += strikeCount(m);
+    return c;
+  };
+  it('counts the real strikes, bunched in the crashes', () => {
+    expect(STRIKE_FALL).toBe(0.2);
+    expect(total()).toBe(224);
+    expect(strikeCount(monthIndex(1987, 9))).toBe(40);
+    expect(strikeCount(monthIndex(2008, 9))).toBe(25);
+    expect(strikeCount(monthIndex(2020, 2))).toBe(16);
+    // (July 1969 itself: two industries fell 20% that month; the page starts there, so no strike is shown for it)
+    expect(strikeCount(0)).toBe(2);
+  });
+  it('picks out the struck boats of a fleet, in its order', () => {
+    const f = fleet(49, 0);
+    const hit = strikes(f, monthIndex(1987, 9));
+    expect(hit).toHaveLength(40);
+    expect(hit.every((i) => struck(i, monthIndex(1987, 9)))).toBe(true);
+    expect(hit).toEqual(f.filter((i) => hit.includes(i)));
   });
 });

@@ -111,6 +111,31 @@ export function weather(m: number): Weather {
   return { drawdown: WHOLE_DRAWDOWN[k], squall: SQUALL[k] };
 }
 
+/* ---------------------------------------------------------------- lightning */
+
+/** A boat is struck by lightning in a month its industry lost this much or more (0.2 = 20%, in that month's own
+ *  return, as the data library publishes it). Since July 1969 that happened 224 times across the 49 industries,
+ *  bunched in the real crashes: 40 industries in October 1987, 25 in October 2008, 16 in March 2020. */
+export const STRIKE_FALL = 0.2;
+const STRIKE_BP = -STRIKE_FALL * 10_000;
+
+/** Was industry i struck by lightning in month m (a whole month)? */
+export function struck(i: number, m: number): boolean {
+  return RETURNS_BP[i]![statementMonth(m)]! <= STRIKE_BP;
+}
+
+/** The industries among these struck in month m, in the order given. */
+export function strikes(industries: readonly number[], m: number): number[] {
+  return industries.filter((i) => struck(i, m));
+}
+
+/** How many of the 49 industries were struck in month m. */
+export function strikeCount(m: number): number {
+  let c = 0;
+  for (let i = 0; i < N; i++) if (struck(i, m)) c++;
+  return c;
+}
+
 /** the whole fleet's month-on-month fall at month m (0.26 = it lost 26% that month), for the notes */
 export function monthFall(m: number): number {
   const k = statementMonth(m);

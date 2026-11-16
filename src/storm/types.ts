@@ -108,6 +108,13 @@ export interface StormFrame {
   boats: BoatState[];
   /** the whole fleet's weather */
   weather: Weather;
+  /**
+   * The reader's boats struck by lightning in `statementMonth`: their industry lost 20% or more that month (engine
+   * STRIKE_FALL). The scene shows a strike when playing carries it INTO such a month (a bolt to the boat's mast, a
+   * flash, the boat jolted, its sail torn for a while afterwards); never when scrubbing or in reduced motion, where
+   * the month is simply placed.
+   */
+  strikes: readonly number[];
   /** fleet size and draw: when either changes, boats sail out and in (never pop) */
   n: number;
   draw: number;
