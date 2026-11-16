@@ -33,7 +33,7 @@ describe('the notes follow the month', () => {
 
   it('the storm notes carry the real depths and months', () => {
     expect(noteAt(at(1974, 6), 10, 0).secondary).toBe('The whole fleet fell 55%, May 1972 to Sep 1974.');
-    expect(noteAt(at(1987, 10), 10, 0).secondary).toBe('The whole fleet lost 25% in a single month.');
+    expect(noteAt(at(1987, 10), 10, 0).secondary).toBe('Lightning struck 40 of the 49 industries. The whole fleet lost 25%.');
     expect(noteAt(at(2008, 10), 10, 0).secondary).toBe('The whole fleet fell 49%, Oct 2007 to Feb 2009.');
     expect(noteAt(at(2020, 3), 10, 0).secondary).toBe('The whole fleet fell 21%, Dec 2019 to Mar 2020.');
     expect(noteAt(at(2022, 6), 10, 0).secondary).toBe('The whole fleet fell 23%, Dec 2021 to Sep 2022.');

@@ -622,27 +622,51 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     updateTables(false, snap);
   }
 
-  /* ---------------- each boat's industry, named above it ---------------- */
+  /* ---------------- each boat's industry and what it is worth, under its hull ---------------- */
 
   const namesLayer = $('boat-names');
-  /** one name per boat in the fleet, made when the boat first appears; its width measured once per size */
-  const names = new Map<number, { el: HTMLElement; size: string; w: number; h: number; tf: string }>();
+  /** one name per boat in the fleet, made when the boat first appears, with that boat's money under it; measured
+   *  again only when its size or the length of its amount changes (the digits are tabular) */
+  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string };
+  const names = new Map<number, BoatName>();
   const NAME_GAP = 2;
+  /** past this many boats the farthest ones keep only their names (the hover tag still gives their money) */
+  const FAR_AMOUNTS_UP_TO = 20;
 
   function updateNames(): void {
     if (!lastSnap) return;
     const on = new Set<number>();
-    const items: { n: { el: HTMLElement; size: string; w: number; h: number; tf: string }; at: Point & { top: number; height: number } }[] = [];
+    const items: { n: BoatName; at: Point & { top: number; height: number } }[] = [];
+    const crowded = lastSnap.boats.length > FAR_AMOUNTS_UP_TO;
     for (const b of lastSnap.boats) {
       on.add(b.industry);
       let n = names.get(b.industry);
       if (!n) {
         const el = document.createElement('span');
         el.className = 'boat-name';
-        el.textContent = boatName(b.industry);
+        const label = document.createElement('span');
+        label.className = 'boat-name-label';
+        label.textContent = boatName(b.industry);
+        const amt = document.createElement('span');
+        amt.className = 'boat-amount';
+        el.append(label, amt);
         namesLayer.appendChild(el);
-        n = { el, size: '', w: 0, h: 0, tf: '' };
+        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '' };
         names.set(b.industry, n);
+      }
+      // its share of the stake now, in today's dollars: cream while it is ahead of where it started, a muted red
+      // while it is behind
+      const text = formatCurrency(b.value);
+      let remeasure = false;
+      if (text !== n.text) {
+        remeasure = text.length !== n.text.length;
+        n.text = text;
+        n.amt.textContent = text;
+      }
+      const state = b.multiple >= 1 ? 'ahead' : 'behind';
+      if (state !== n.state) {
+        n.state = state;
+        n.el.dataset.state = state;
       }
       const at = hooks.boatAnchor(b.industry);
       if (!at) {
@@ -652,9 +676,17 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       if (n.el.hidden) n.el.hidden = false;
       // three sizes by how tall the boat stands, so near boats carry larger names than far ones
       const size = at.height > 90 ? 'l' : at.height > 45 ? 'm' : 's';
+      const quiet = crowded && size === 's';
+      if (quiet !== (n.el.dataset.quiet === '1')) {
+        n.el.dataset.quiet = quiet ? '1' : '';
+        remeasure = true;
+      }
       if (size !== n.size) {
         n.size = size;
         n.el.dataset.size = size;
+        remeasure = true;
+      }
+      if (remeasure) {
         n.w = n.el.offsetWidth;
         n.h = n.el.offsetHeight;
       }

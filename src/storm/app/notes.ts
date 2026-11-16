@@ -28,6 +28,7 @@ import {
   monthIndex,
   monthRow,
   monthShortLabel,
+  strikeCount,
   statementMonth,
   storms,
   weather,
@@ -125,8 +126,13 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
     case 'climb':
       return { kind, primary: 'The fleet climbs back, with a rough patch from 1980 to 1982.', secondary: liveLine(m), live: true };
     case 'black': {
-      const fall = monthFall(monthIndex(1987, 9));
-      return { kind, primary: 'October 1987: Black Monday.', secondary: `The whole fleet lost ${formatFall(fall).slice(1)} in a single month.` };
+      const oct = monthIndex(1987, 9);
+      const fall = monthFall(oct);
+      return {
+        kind,
+        primary: 'October 1987: Black Monday.',
+        secondary: `Lightning struck ${strikeCount(oct)} of the ${FLEET_MAX} industries. The whole fleet lost ${formatFall(fall).slice(1)}.`,
+      };
     }
     case 'nineties':
       return { kind, primary: 'The 1990s: a long calm, then a boom.', secondary: liveLine(m), live: true };

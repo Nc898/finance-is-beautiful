@@ -18,6 +18,8 @@
   --on-shop: #fbf3e2;
   --on-shop-soft: #e6e3d6;
   --on-shop-num: #f3d29a;
+  /* a boat's money while it is behind where it started: a muted red that still reads on its dark halo */
+  --boat-behind: #f2a593;
   --lift: rgba(20, 30, 36, 0.5);
   --shop-shadow: 0 0 10px rgba(14, 22, 28, 0.85), 0 0 4px rgba(14, 22, 28, 0.8), 0 1px 2px rgba(14, 22, 28, 0.9);
   /* the introduction card's ink (src/styles/intro.css) */
@@ -1209,6 +1211,27 @@ body[data-ready] .panel-toggle {
 }
 .boat-name[data-size='l'] {
   font-size: 14px;
+}
+/* the name, and that boat's money under it */
+.boat-name-label,
+.boat-amount {
+  display: block;
+  text-align: center;
+}
+.boat-amount {
+  margin-top: 1px;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.02em;
+  color: var(--on-shop);
+}
+.boat-name[data-state='behind'] .boat-amount {
+  color: var(--boat-behind);
+}
+.boat-name[data-quiet='1'] .boat-amount {
+  display: none;
 }
 .boat-name[hidden] {
   display: none;
