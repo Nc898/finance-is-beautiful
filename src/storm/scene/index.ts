@@ -21,7 +21,7 @@ import { LABEL_X, VIEW, fitPaint } from './geom';
 import { fitCamera, viewRect, type Camera, type Insets } from './layout';
 import { envFrom, type Env } from './env';
 import { Sky } from './sky';
-import { SeaMarks, paintSeaWash } from './sea';
+import { SeaMarks, paintSeaWash, type Coast } from './sea';
 import { granulate } from './boatInk';
 import { headlandPoly, paintHeadland, paintHill } from './terrain';
 import { eraseGlow, paintTown, paneGlow, type Chimney, type Glow } from './buildings';
@@ -181,9 +181,9 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       }
       const chim = town.chimneys;
       await tick();
-      // where the land and the quay (painted over the sea) are solid all the way to the right edge, row by row: a wave
-      // mark wholly inside that is hidden, so it is skipped (a third or more of them, behind the town and the quay)
-      const cover = (() => {
+      // the open water, row by row, between the land and the quay painted over the sea: the wave marks fade as they come
+      // up to the shore and break there, rather than slide under it (and a mark wholly under the land is not drawn)
+      const coast = ((): Coast => {
         const D = 2;
         const mw = Math.floor(Wd / D);
         const mh = Math.floor(Hd / D);
@@ -194,23 +194,28 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
         mg.drawImage(ld.cv, 0, 0, mw * D, mh * D, 0, 0, mw, mh);
         mg.drawImage(qy.cv, 0, 0, mw * D, mh * D, 0, 0, mw, mh);
         const px = mg.getImageData(0, 0, mw, mh).data;
-        // per row (device px): solid from here to the right edge; Infinity where the sea shows at the edge itself. The
-        // painted land keeps a little of the paper's grain (alpha 238 to 254 of 255): a mark under 90% of paint or more
-        // would show at a few percent at most, too faint to read as a wave
-        const COVER_ALPHA = 230;
-        const edge = new Float64Array(mh).fill(Infinity);
+        // the painted land keeps a little of the paper's grain (alpha 238 to 254 of 255): 90% of paint or more is shore
+        const SOLID = 230;
+        const wx = (m: number): number => ((m * D) / c.dpr - c.ox) / c.s;
+        const rows: Float32Array[] = [];
         for (let j = 0; j < mh; j++) {
-          let x = mw;
-          while (x > 0 && px[(j * mw + x - 1) * 4 + 3]! >= COVER_ALPHA) x--;
-          if (x < mw) edge[j] = (x + 1) * D;
+          const r: number[] = [];
+          let open = -1;
+          for (let x = 0; x <= mw; x++) {
+            const water = x < mw && px[(j * mw + x) * 4 + 3]! < SOLID;
+            if (water && open < 0) open = x;
+            else if (!water && open >= 0) {
+              r.push(open === 0 ? -Infinity : wx(open), x === mw ? Infinity : wx(x));
+              open = -1;
+            }
+          }
+          rows.push(new Float32Array(r));
         }
-        return (x: number, y0: number, y1: number): boolean => {
-          const dx = (c.ox + x * c.s) * c.dpr;
-          const j0 = Math.max(0, Math.floor(((c.oy + y0 * c.s) * c.dpr) / D) - 1);
-          const j1 = Math.min(mh - 1, Math.ceil(((c.oy + y1 * c.s) * c.dpr) / D) + 1);
-          if (j0 > j1) return false;
-          for (let j = j0; j <= j1; j++) if (!(dx >= edge[j]! + D)) return false;
-          return true;
+        return {
+          runs(y: number): Float32Array | null {
+            const j = Math.floor(((c.oy + y * c.s) * c.dpr) / D);
+            return j >= 0 && j < mh ? rows[j]! : null;
+          },
         };
       })();
       await tick();
@@ -225,7 +230,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       await weather.prepare(q, tick);
       if (!alive()) return;
       const mk = new SeaMarks();
-      mk.setCover(cover);
+      mk.setCoast(coast);
+      weather.setCoast(coast);
       lap('weather');
       await mk.prepare(q, tick, alive);
       if (!alive()) return;

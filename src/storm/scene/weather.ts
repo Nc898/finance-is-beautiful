@@ -8,9 +8,9 @@
  */
 import { Rand, clamp } from '../../scene/prng';
 import { makeCanvas, rgba } from '../../scene/watercolor';
-import { LIGHTHOUSE, MOLE, QUAY, moleY, quayEdgeX } from './geom';
+import { LIGHTHOUSE, MOLE, QUAY, depthScale, moleY, quayEdgeX } from './geom';
 import { granulate, spriteCtx } from './boatInk';
-import { swellAt } from './sea';
+import { swellAt, type Coast } from './sea';
 import type { Chimney } from './buildings';
 import type { Env } from './env';
 import type { View } from './fleet';
@@ -118,6 +118,12 @@ export class Weather {
   }
 
   /** lapping foam along the mole's foot and the quay's wall */
+  /** the shore as painted (see SeaMarks.setCoast): the quay's foam lies against the wall where it really stands */
+  private coast: Coast | null = null;
+  setCoast(c: Coast): void {
+    this.coast = c;
+  }
+
   drawFoam(ctx: CanvasRenderingContext2D, env: Env, t: number, view: View): void {
     ctx.imageSmoothingEnabled = true;
     const amt = 0.55 + 0.4 * Math.min(1, env.swell - 0.8);
@@ -133,15 +139,27 @@ export class Weather {
     for (let y = QUAY.backY + 6; y < 800; y += 21) {
       if (y < view.y0 || y > view.y1) continue;
       const f = this.foam[Math.floor(y / 21) % this.foam.length]!;
-      const x = quayEdgeX(y) - (16 + (y - QUAY.backY) * 0.1) - 4 + swellAt(quayEdgeX(y), y, t, env) * 0.4;
-      const a = clamp((0.34 + 0.46 * (0.5 + 0.5 * Math.sin(t * 1.4 + y * 0.09))) * amt, 0, 1);
-      const sc = 0.8 + (y - QUAY.backY) * 0.003 + env.storm * 0.4;
+      // the foot of the quay wall on this row: the shore nearest where the quay's plan puts it
+      const qx = quayEdgeX(y);
+      let shore = NaN;
+      const runs = this.coast?.runs(y);
+      if (runs) {
+        for (let k = 1; k < runs.length; k += 2) {
+          const e = runs[k]!;
+          if (e < Infinity && Math.abs(e - qx) < 60 && !(Math.abs(shore - qx) <= Math.abs(e - qx))) shore = e;
+        }
+      }
+      if (Number.isNaN(shore)) continue;
+      // foam caught at the foot of the wall, lying on the water: it gathers as the swell rises against the wall and
+      // thins as it drains (the same swell the boats ride), more of it in a blow
+      const amp = Math.max(0.3, (1.1 + 4.2 * (env.swell - 1)) * depthScale(y) * 1.45);
+      const surge = clamp(0.5 - (swellAt(shore - 2, y, t, env) / amp) * 0.5, 0, 1);
+      const a = clamp((0.3 + 0.5 * surge) * amt, 0, 1);
+      const sc = (0.32 + (y - QUAY.backY) * 0.0012) * (0.85 + 0.55 * env.storm) * (0.8 + 0.35 * surge);
+      // its far end tucked under the wall, which is painted over it
+      const x = shore - f.w * sc * 0.32;
       ctx.globalAlpha = a;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(Math.PI / 2);
-      ctx.drawImage(f.cv, -f.w * sc * 0.5, -f.h * sc * 0.5, f.w * sc, f.h * sc);
-      ctx.restore();
+      ctx.drawImage(f.cv, x - f.w * sc * 0.5, y - f.h * sc * 0.5 + swellAt(shore - 2, y, t, env) * 0.5, f.w * sc, f.h * sc);
     }
     ctx.globalAlpha = 1;
   }

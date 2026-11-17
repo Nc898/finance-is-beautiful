@@ -138,8 +138,21 @@ interface Mark {
   thr: number;
 }
 
+/** The open water along one row of the picture: [x0, x1, x0, x1, ...] in world x, from left to right. An end at
+ *  -Infinity or Infinity is the picture's edge, not a shore. */
+export interface Coast {
+  runs(y: number): Float32Array | null;
+}
+
+const smooth = (v: number): number => {
+  const q = clamp(v, 0, 1);
+  return q * q * (3 - 2 * q);
+};
+
 export class SeaMarks {
   private sprs: Record<Kind, Spr[]> = { swell: [], lift: [], chop: [], cap: [], crest: [] };
+  /** foam piled against a wall as a wave breaks on it (its right edge is the wall) */
+  private washes: Spr[] = [];
   private marks: Mark[] = [];
 
   async prepare(q: number, tick: () => Promise<void>, alive: () => boolean): Promise<void> {
@@ -239,6 +252,31 @@ export class SeaMarks {
       );
       if (!alive()) return;
     }
+    // the wash of a wave breaking on a wall: foam heaped against it (higher and brighter toward the wall), a dark wet
+    // band at its foot where the water drains back, and a few flecks thrown up the face
+    for (let i = 0; i < 4; i++) {
+      this.washes.push(
+        mk(48, 30, (c, r) => {
+          brushBand(c, archLine(6, 24, 40, r.range(0.4, 1.2), 0.6, r.range(0, 6), 10), brushProfile(r.range(2.6, 3.6), 0.3), '#3C5A66', 0.28, r, { layers: 2, bristles: 2 });
+          for (let k = 0; k < 46; k++) {
+            const t = Math.pow(r.next(), 0.55);
+            const fx = 5 + t * 40;
+            const fy = 21 - t * t * 13 * r.range(0.35, 1) + r.range(-1.5, 1.5);
+            c.fillStyle = rgba('#FBFAF3', r.range(0.2, 0.5));
+            c.beginPath();
+            c.ellipse(fx, fy, 1.6 + 4.4 * t * r.range(0.5, 1), 0.8 + 2.2 * t * r.range(0.5, 1), r.range(-0.5, 0.5), 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = rgba('#FFFFFF', 0.62);
+          for (let k = 0; k < 16; k++) {
+            const t = Math.pow(r.next(), 0.35);
+            c.beginPath();
+            c.ellipse(8 + t * 38, 18 - t * r.range(6, 16), r.range(0.4, 1.1), r.range(0.3, 0.8), r.range(0, 3), 0, Math.PI * 2);
+            c.fill();
+          }
+        }, 600 + i),
+      );
+    }
     await tick();
     // the pool: more of the gentle marks, fewer of the heavy ones; perspective sets their size and drift
     const add = (kind: Kind, n: number, kScale: number, alpha: [number, number], depthPow: number): void => {
@@ -268,11 +306,15 @@ export class SeaMarks {
     this.marks.sort((a, b) => a.y - b.y);
   }
 
-  /** true where a mark (its left edge x, from y0 to y1, world units) lies wholly under the land or the quay, which are
-   *  painted over the sea: such a mark cannot be seen, so it is not drawn */
-  private covered: ((x: number, y0: number, y1: number) => boolean) | null = null;
-  setCover(fn: (x: number, y0: number, y1: number) => boolean): void {
-    this.covered = fn;
+  /**
+   * The shore: the open water row by row, from the land and the quay that are painted over the sea. The marks drift
+   * with the wind toward it; rather than slide under the cliffs and walls, a mark fades as it comes up to the shore
+   * ahead and breaks there in a wash of foam (rising as it arrives, draining back as the wave would pass), and in the
+   * lee of a wall a mark only shows once it is clear of it. A mark under the land is not drawn at all.
+   */
+  private coast: Coast | null = null;
+  setCoast(c: Coast): void {
+    this.coast = c;
   }
 
   /** draw every mark in view; `phase` is the wind's integral, `t` seconds of wall clock */
@@ -284,6 +326,7 @@ export class SeaMarks {
     const storm = env.storm;
     // the gentle marks are always there; caps come in with the wind; crests with the storm
     const capLevel = clamp(env.wind * 1.15 - 0.12, 0, 1);
+    const coast = this.coast;
     for (const m of this.marks) {
       if (m.y < view.y0 - 30 || m.y > view.y1 + 30) continue;
       let a = m.alpha;
@@ -300,9 +343,52 @@ export class SeaMarks {
       if (x + w < view.x0 || x > view.x1) continue;
       // the swell lifts and drops each mark; the larger the swell the more it rolls (and a cap runs with its wave)
       const y = m.y + swellAt(x + w / 2, m.y, t, env) * 1.3 + Math.sin(t * 1.1 + m.phase) * 0.35 * m.sc * env.swell;
-      if (this.covered?.(x, y - h * 0.5, y + h * 0.5)) continue;
-      ctx.globalAlpha = a;
-      ctx.drawImage(m.spr.cv, x, y - h * 0.5, w, h);
+      // the shore: which stretch of open water each end of the mark is in
+      let wash = 0;
+      let wallX = 0;
+      const runs = coast ? coast.runs(m.y) : null;
+      if (runs) {
+        const xr = x + w;
+        let inL = -1;
+        let inR = -1;
+        for (let k = 0; k < runs.length; k += 2) {
+          if (x >= runs[k]! && x < runs[k + 1]!) inL = k;
+          if (xr > runs[k]! && xr <= runs[k + 1]!) inR = k;
+        }
+        if (inL < 0 && inR < 0) continue;
+        // in the lee of a wall: shown only once wholly clear of it, coming up over the mark's own length
+        if (inR < 0) a = 0;
+        else if (runs[inR]! > -Infinity) a *= smooth((x - runs[inR]!) / w);
+        // the shore ahead: fading as it comes up to it, then breaking there while the wave would pass
+        if (inL >= 0 && runs[inL + 1]! < Infinity) {
+          const shore = runs[inL + 1]!;
+          const d = shore - xr;
+          const near = Math.max(4 * m.sc, w * 0.35);
+          if (d > 0) a *= smooth(d / near);
+          else a = 0;
+          if (d < near && d > -w) {
+            wash = d >= 0 ? 1 - d / near : 1 + d / w;
+            wallX = shore;
+          }
+        }
+      }
+      if (a > 0.01) {
+        ctx.globalAlpha = a;
+        ctx.drawImage(m.spr.cv, x, y - h * 0.5, w, h);
+      }
+      if (wash > 0.02 && m.kind !== 'chop' && this.washes.length) {
+        // the swell at the wall lifts the foam up its face and lets it drain back (the same swell the boats ride)
+        const amp = Math.max(0.3, (1.1 + 4.2 * (env.swell - 1)) * depthScale(m.y) * 1.45);
+        const surge = clamp(0.5 - (swellAt(wallX - 2, m.y, t, env) / amp) * 0.5, 0, 1);
+        const force = (m.kind === 'crest' ? 1 : m.kind === 'cap' ? 0.8 : 0.5) * (0.6 + 0.4 * storm);
+        const ws = this.washes[Math.floor(m.phase * 100) % this.washes.length]!;
+        const k = m.sc * (0.6 + 0.5 * force);
+        const ww = ws.w * k;
+        const hh = ws.h * k * (0.7 + 0.45 * surge + 0.5 * storm);
+        ctx.globalAlpha = clamp(smooth(wash) * force * (0.45 + 0.55 * surge) * Math.min(1, m.alpha * 1.15), 0, 0.95);
+        // its right edge tucked a little under the wall, which is painted over it
+        ctx.drawImage(ws.cv, wallX - ww * 0.86, y - hh * (0.72 + 0.22 * surge), ww, hh);
+      }
     }
     ctx.globalAlpha = 1;
   }
