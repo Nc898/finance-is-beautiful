@@ -648,6 +648,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       if (!n) {
         const el = document.createElement('span');
         el.className = 'boat-name';
+        el.dataset.industry = String(b.industry);
         const label = document.createElement('span');
         label.className = 'boat-name-label';
         label.textContent = boatName(b.industry);
@@ -711,7 +712,10 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const free = (x: number, y: number, w: number, h: number) =>
       !placed.some((r) => x < r.x1 + NAME_GAP && x + w > r.x0 - NAME_GAP && y < r.y1 + NAME_GAP && y + h > r.y0 - NAME_GAP);
     for (const { n, at } of items) {
-      const x = Math.max(range.lo, Math.min(range.hi - n.w, at.x - n.w / 2));
+      // centred under its boat; near the picture's edge it may shift inward to stay readable, but never off its own
+      // hull (it always reaches past the boat's middle by a share of the hull), so it sails in and out with its boat
+      const reach = Math.min(n.w / 2, at.height * 0.3);
+      const x = Math.max(Math.min(range.lo, at.x - reach), Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - n.w / 2));
       const below = at.y + at.height * 0.17;
       const above = at.top + at.height * 0.25 - n.h;
       const tries = [below, above, below + n.h + NAME_GAP, above - n.h - NAME_GAP, below + 2 * (n.h + NAME_GAP)];

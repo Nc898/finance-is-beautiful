@@ -1191,6 +1191,7 @@ body[data-ready] .panel-toggle {
 .boat-names {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 .boat-name {

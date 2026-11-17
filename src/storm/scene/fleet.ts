@@ -66,6 +66,9 @@ interface Agent {
   dx: number;
   dy: number;
   ds: number;
+  /** drawn this frame: a boat not yet painted, still waiting to sail in or off past the picture's edge has no anchor
+   *  (its name is hidden until its boat is there) */
+  vis: boolean;
 }
 
 export class Fleet {
@@ -134,7 +137,7 @@ export class Fleet {
   /** is this boat in the picture (sailing, at its place), for the name tag's anchor */
   position(industry: number): { x: number; y: number; s: number } | null {
     const a = this.agents.get(industry);
-    if (!a || a.mode === 'out' || a.mode === 'wait') return null;
+    if (!a || a.mode === 'out' || a.mode === 'wait' || !a.vis) return null;
     return { x: a.dx, y: a.dy, s: a.ds };
   }
 
@@ -159,6 +162,7 @@ export class Fleet {
       jit: 0.94 + ((hashSeed(b.industry, 6) % 100) / 100) * 0.14,
       list: ((hashSeed(b.industry, 8) % 2) * 2 - 1) * (0.05 + (hashSeed(b.industry, 9) % 100) / 1600),
       dx: 0,
+      vis: false,
       dy: 0,
       ds: 1,
     };
@@ -314,6 +318,7 @@ export class Fleet {
     const water = this.water;
     const cargo = this.cargo;
     if (!water || !cargo) return;
+    for (const a of this.agents.values()) a.vis = false;
     const list = [...this.agents.values()].filter((a) => a.mode !== 'wait').sort((a, b) => a.y - b.y);
     this.flashes = [];
     ctx.imageSmoothingEnabled = true;
@@ -347,6 +352,7 @@ export class Fleet {
       a.dx = a.x;
       a.dy = yw - 12 * s;
       a.ds = s;
+      a.vis = true;
       // the soft shadow and a wake (behind a boat that is under way)
       ctx.globalAlpha = 0.55;
       this.put(ctx, water.shadow, a.x, yw + 1.5 * s, s * 1.0, s * 1.0, s);

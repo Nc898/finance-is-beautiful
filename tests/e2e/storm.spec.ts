@@ -226,6 +226,30 @@ test.describe('Weather the Storm', () => {
     expect(s.month).toBe(0);
   });
 
+  test("a boat's name is only on screen with its boat, and goes with it as the fleet sails in", async ({ page }) => {
+    await gotoStorm(page);
+    await page.getByRole('button', { name: 'Another fleet' }).click();
+    // over the new fleet's arrival (boats waiting their turn, sailing in past the edge): every name shown is under a
+    // boat drawn that frame, and every boat drawn has its name
+    for (let i = 0; i < 24; i++) {
+      await frames(page, 2);
+      const r = await page.evaluate(() => {
+        type A = { vis: boolean; mode: string };
+        const fleet = (window as unknown as { __stormFleet: { agents: Map<number, A> } }).__stormFleet;
+        let orphan = 0;
+        let missing = 0;
+        for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
+          const a = fleet.agents.get(Number(e.dataset.industry));
+          const drawn = !!a && a.vis && a.mode !== 'out' && a.mode !== 'wait';
+          if (!e.hidden && !drawn) orphan++;
+          if (e.hidden && drawn) missing++;
+        }
+        return { orphan, missing };
+      });
+      expect(r).toEqual({ orphan: 0, missing: 0 });
+    }
+  });
+
   test('the notes follow the month, played or dragged', async ({ page }) => {
     await gotoStorm(page);
     await expect(cap(page).locator('.cap-1')).toHaveText('July 1969: $10,000 goes to sea.');
