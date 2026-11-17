@@ -102,7 +102,7 @@ the dot-com bust; the 2008 financial crisis; the 2020 pandemic crash; 2022's inf
 from $X to $Y. Most single boats end behind the whole fleet.").
 
 ## Controls (right panel, the sister demos' look)
-Play/pause, speed (0.1× to 5×; 1× = a year every 2 s, about 2 minutes end to end), the timeline (July 1969 to the last
+Play/pause, speed (0.1× to 5×; 1× = a year every 6 s, about 6 minutes end to end), the timeline (July 1969 to the last
 month), the boats slider (1 to 49, with 1, 5, 10, 20, 49 marked), "Another fleet", reduced motion, "How this is
 calculated" (the formulas, the data sources and dates, the CPI month filled, the honesty line).
 

@@ -11,10 +11,10 @@ describe('the clock', () => {
     expect(s.state.month).toBe(0);
   });
 
-  it('plays a year in two seconds at 1x, times speed; stops at the end and restarts from 0', () => {
+  it('plays a year in six seconds at 1x, times speed; stops at the end and restarts from 0', () => {
     expect(LAST_MONTH).toBe(686);
-    expect(12 / PLAY_RATE).toBeCloseTo(2, 9);
-    expect(PLAY_SECONDS).toBeCloseTo((686 / 12) * 2, 9);
+    expect(12 / PLAY_RATE).toBeCloseTo(6, 9);
+    expect(PLAY_SECONDS).toBeCloseTo((686 / 12) * 6, 9);
     const s = createStore();
     s.actions.play();
     s.tick(0.1);
@@ -36,7 +36,7 @@ describe('the clock', () => {
     expect(s.state.jumps).toBe(jumps + 1);
   });
 
-  it('the whole timeline takes about two minutes at 1x', () => {
+  it('the whole timeline takes about six minutes at 1x', () => {
     const s = createStore();
     s.actions.play();
     let t = 0;
@@ -44,8 +44,8 @@ describe('the clock', () => {
       s.tick(0.05);
       t += 0.05;
     }
-    expect(t).toBeGreaterThan(113);
-    expect(t).toBeLessThan(116);
+    expect(t).toBeGreaterThan(342);
+    expect(t).toBeLessThan(345);
   });
 
   it('a long frame never jumps the clock more than a tenth of a second', () => {

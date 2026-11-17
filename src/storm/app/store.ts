@@ -42,9 +42,9 @@ export interface AppState {
   jumps: number;
 }
 
-/** A year takes this long at 1x. */
-export const SECONDS_PER_YEAR = 2;
-/** A full run of the timeline takes this long at 1x (under two minutes; the speed slider goes to 5x). */
+/** A year takes this long at 1x (as in Bread and Butter: half a second a month, slow enough to follow each boat). */
+export const SECONDS_PER_YEAR = 6;
+/** A full run of the timeline takes this long at 1x (under six minutes; the speed slider goes to 5x). */
 export const PLAY_SECONDS = (LAST_MONTH / 12) * SECONDS_PER_YEAR;
 /** Playback at 1x, in months a second. */
 export const PLAY_RATE = LAST_MONTH / PLAY_SECONDS;
