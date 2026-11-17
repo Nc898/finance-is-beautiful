@@ -11,7 +11,7 @@
  */
 import type { BoatState } from '../types';
 import { Rand, clamp, hashSeed } from '../../scene/prng';
-import { SEA_EXIT_X, depthScale, fleetSlots, waterFree, MOLE, moleY } from './geom';
+import { SEA_EXIT_X, depthScale, fleetSlotsFor, waterFree, MOLE, moleY } from './geom';
 import { boltLight, boltTop, drawBolt, drawEmbers, drawScorch, scorch, strikeHeel, type Flash, type Strike } from './lightning';
 import { paintBoat, paintCargo, paintWater, deckY, gun, specFor, type BoatArt, type Cargo, type Part, type WaterSprites } from './boatArt';
 import { swellAt, swellSlope } from './sea';
@@ -141,8 +141,17 @@ export class Fleet {
     return { x: a.dx, y: a.dy, s: a.ds };
   }
 
+  /** the lowest a boat may lie (world y) on this screen: see fleetSlotsFor */
+  private floor = Infinity;
+  setFloor(y: number): void {
+    this.floor = y;
+  }
+  private slots() {
+    return fleetSlotsFor(this.floor);
+  }
+
   private spawn(b: BoatState, slot: number, view: View, rnd: Rand, settled: boolean): Agent {
-    const sl = fleetSlots()[slot]!;
+    const sl = this.slots()[slot]!;
     const a: Agent = {
       industry: b.industry,
       seed: hashSeed(b.industry, 77),
@@ -210,7 +219,7 @@ export class Fleet {
         else a.mode = 'in';
       }
       if (settled) {
-        const sl = fleetSlots()[a.slot]!;
+        const sl = this.slots()[a.slot]!;
         a.x = sl.x;
         a.y = sl.y;
         a.vx = a.vy = 0;
@@ -251,7 +260,7 @@ export class Fleet {
           tx = a.x;
         }
       } else {
-        const sl = fleetSlots()[a.slot]!;
+        const sl = this.slots()[a.slot]!;
         tx = sl.x + (a.mode === 'at' ? 2.5 * Math.sin(tSec * 0.31 + a.phase) * sl.s : 0);
         ty = sl.y + (a.mode === 'at' ? 1.2 * Math.sin(tSec * 0.23 + a.phase * 2) * sl.s : 0);
       }

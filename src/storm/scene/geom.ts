@@ -173,5 +173,30 @@ export function fleetSlots(): readonly Slot[] {
   return out;
 }
 
+/**
+ * The fleet's places for one screen: the bay's places drawn up toward the open sea, in proportion (each keeps its
+ * order in depth and its x), so that no place lies below `floor`. The scene sets the floor from its camera so that
+ * every boat's name, hung under its hull, clears the boxes along the foot of the picture (a name is a fixed size on
+ * screen, so a small screen needs a higher floor). The places above the bay's top edge do not move.
+ */
+let floorCache: { floor: number; slots: Slot[] } | null = null;
+export function fleetSlotsFor(floor: number): readonly Slot[] {
+  const base = fleetSlots();
+  const y0: number = SLOT_REGIONS.bay.y0;
+  let maxY: number = y0;
+  for (const sl of base) maxY = Math.max(maxY, sl.y);
+  const f = Math.max(y0 + 40, Math.round(floor));
+  if (f >= maxY) return base;
+  if (floorCache && floorCache.floor === f) return floorCache.slots;
+  const k = (f - y0) / (maxY - y0);
+  const slots = base.map((sl, i) => {
+    if (sl.y <= y0) return sl;
+    const y = y0 + (sl.y - y0) * k;
+    return { x: sl.x, y, s: depthScale(y) * (i === 0 ? 1.14 : 1) };
+  });
+  floorCache = { floor: f, slots };
+  return slots;
+}
+
 /** the bottom band's label places (world x; the bottom band's top edge is y = VIEW.y1) */
 export const LABEL_X = { fleet: 330, spread: 720, whole: 1110 } as const;

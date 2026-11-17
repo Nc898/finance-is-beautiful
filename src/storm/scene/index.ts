@@ -18,6 +18,9 @@ import { makeCanvas, paintPaperBackdrop } from '../../scene/watercolor';
 import { yieldTask } from '../../shared/yieldTask';
 import { settledLayout } from '../../shared/settledLayout';
 import { LABEL_X, VIEW, fitPaint } from './geom';
+
+/** the screen height (CSS px) a boat's name needs under its hull: its two lines and the gap above the boxes */
+const NAME_ROOM = 46;
 import { fitCamera, viewRect, type Camera, type Insets } from './layout';
 import { envFrom, type Env } from './env';
 import { Sky } from './sky';
@@ -51,6 +54,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
   let lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement; x: number; y: number } | null = null;
   const fleet = new Fleet();
   if (import.meta.env.DEV) (window as unknown as { __stormFleet: Fleet }).__stormFleet = fleet;
+  if (import.meta.env.DEV) Object.defineProperty(window, '__stormCam', { get: () => cam, configurable: true });
   const weather = new Weather();
   const life = new HarborLife();
   if (import.meta.env.DEV) (window as unknown as { __stormLife: HarborLife }).__stormLife = life;
@@ -76,6 +80,10 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
     if (size.w <= 0 || size.h <= 0) return;
     const c = fitCamera(size.w, size.h, size.ratio, insets);
     fitPaint({ x0: -c.ox / c.s, x1: (c.cssW - c.ox) / c.s, y0: -c.oy / c.s, y1: (c.cssH - c.oy) / c.s });
+    // the lowest boat's name (two lines, about NAME_ROOM px on screen with its gap) hangs under its hull and must
+    // clear the boxes, whose top edge is VIEW.y1: the boats in the bay are drawn up to leave it room (the hull and
+    // the swell's lift take a little more, in world units)
+    fleet.setFloor(VIEW.y1 - NAME_ROOM / c.s - 13);
     const my = ++gen;
     const alive = () => !destroyed && my === gen;
     void (async () => {
