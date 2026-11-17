@@ -382,19 +382,26 @@ test.describe('Weather the Storm: the labels never overlap', () => {
             const dock = await page.evaluate(() => document.getElementById('dock')!.getBoundingClientRect().left);
             for (const p of [r.a, r.b, r.c]) expect(p.right, `clear of the open panel, ${where}`).toBeLessThanOrEqual(dock + 1);
           }
-          // no boat's name is hidden under a box (a low boat's name goes above its mast instead)
+          // no boat's name is hidden under a box (the bay's boats sit high enough), and every name is below its boat
           await page.waitForTimeout(300);
-          const under = await page.evaluate(() => {
+          const { under, above } = await page.evaluate(() => {
+            type A = { dy: number };
+            const w = window as unknown as { __stormFleet: { agents: Map<number, A> }; __stormCam: { oy: number; s: number } };
+            const layer = document.getElementById('boat-names')!.getBoundingClientRect();
             const cards = [...document.querySelectorAll('.label')].map((e) => e.getBoundingClientRect());
-            const hit: string[] = [];
+            const under: string[] = [];
+            const above: string[] = [];
             for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
               if (e.hidden) continue;
               const q = e.getBoundingClientRect();
-              if (cards.some((c) => q.left < c.right && c.left < q.right && q.top < c.bottom && c.top < q.bottom)) hit.push(e.textContent ?? '');
+              if (cards.some((c) => q.left < c.right && c.left < q.right && q.top < c.bottom && c.top < q.bottom)) under.push(e.textContent ?? '');
+              const a = w.__stormFleet.agents.get(Number(e.dataset.industry));
+              if (a && q.top < layer.top + w.__stormCam.oy + a.dy * w.__stormCam.s) above.push(e.textContent ?? '');
             }
-            return hit;
+            return { under, above };
           });
           expect(under, `names under a box, ${where}`).toEqual([]);
+          expect(above, `names above their boats, ${where}`).toEqual([]);
         }
       }
     });

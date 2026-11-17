@@ -630,7 +630,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const namesLayer = $('boat-names');
   /** one name per boat in the fleet, made when the boat first appears, with that boat's money under it; measured
    *  again only when its size or the length of its amount changes (the digits are tabular) */
-  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string };
+  /** pick: which of its places under the boat the name took last frame (it keeps it while it stays free) */
+  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; pick: number };
   const names = new Map<number, BoatName>();
   const NAME_GAP = 2;
   /** past this many boats the farthest ones keep only their names (the hover tag still gives their money) */
@@ -659,7 +660,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         amt.className = 'boat-amount';
         el.append(label, amt);
         namesLayer.appendChild(el);
-        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '' };
+        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '', pick: 0 };
         names.set(b.industry, n);
       }
       // its share of the stake now, in today's dollars: cream while it is ahead of where it started, a muted red
@@ -707,34 +708,75 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         names.delete(k);
       }
     }
-    // each name sits just under its own hull, the nearest boats first; a name that would touch one already placed
-    // tries above its mast, then a step further down or up (the closest free place to its own boat)
+    // each name sits under its own hull, the nearest boats first, always below its boat and never above. Where it
+    // would cover another name or another boat it takes the clearest of a few places under its boat: a little to one
+    // side, or a line or two lower (and it keeps last frame's place unless another is clearly better).
     items.sort((a, b) => b.at.height - a.at.height);
     const range = labelRange();
     // the boxes at the foot of the picture are laid over the names: a name never sits under one
     const cards = Object.values(cardBoxes);
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [...cards];
-    const hits = (list: typeof placed, x: number, y: number, w: number, h: number) =>
-      list.some((r) => x < r.x1 + NAME_GAP && x + w > r.x0 - NAME_GAP && y < r.y1 + NAME_GAP && y + h > r.y0 - NAME_GAP);
-    const free = (x: number, y: number, w: number, h: number) => !hits(placed, x, y, w, h);
-    for (const { n, at } of items) {
+    type Box = { x0: number; x1: number; y0: number; y1: number };
+    const hulls: Box[] = items.map(({ at }) => ({ x0: at.x - at.height * 0.4, x1: at.x + at.height * 0.4, y0: at.y - at.height * 0.25, y1: at.y + at.height * 0.05 }));
+    const placed: Box[] = [...cards];
+    // how much of a box a name at (x, y) would cover
+    const cover = (list: readonly Box[], x: number, y: number, w: number, h: number, skip?: Box): number => {
+      let a = 0;
+      for (const r of list) {
+        if (r === skip) continue;
+        const ow = Math.min(x + w, r.x1 + NAME_GAP) - Math.max(x, r.x0 - NAME_GAP);
+        const oh = Math.min(y + h, r.y1 + NAME_GAP) - Math.max(y, r.y0 - NAME_GAP);
+        if (ow > 0 && oh > 0) a += ow * oh;
+      }
+      return a;
+    };
+    const SHIFTS = [0, -0.3, 0.3];
+    const LINES = 3;
+    const count = SHIFTS.length * LINES;
+    items.forEach(({ n, at }, i) => {
       // centred under its boat; near the picture's edge it may shift inward to stay readable, but never off its own
       // hull (it always reaches past the boat's middle by a share of the hull), so it sails in and out with its boat
       const reach = Math.min(n.w / 2, at.height * 0.3);
-      const x = Math.max(Math.min(range.lo, at.x - reach), Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - n.w / 2));
+      const xLo = Math.max(Math.min(range.lo, at.x - reach), at.x - n.w + reach);
+      const xHi = Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - reach);
+      const x0 = Math.max(Math.min(range.lo, at.x - reach), Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - n.w / 2));
       const below = at.y + at.height * 0.17;
-      const above = at.top + at.height * 0.25 - n.h;
-      const tries = [below, above, below + n.h + NAME_GAP, above - n.h - NAME_GAP, below + 2 * (n.h + NAME_GAP)];
-      // with nowhere wholly free, the nearest place clear of the boxes at least (two names may touch, but a box never
-      // hides one)
-      const y = tries.find((t) => free(x, t, n.w, n.h)) ?? tries.find((t) => !hits(cards, x, t, n.w, n.h)) ?? below;
+      const step = n.h + NAME_GAP;
+      const spot = (k: number) => ({
+        x: Math.max(xLo, Math.min(xHi, x0 + SHIFTS[k % SHIFTS.length]! * n.w)),
+        y: below + Math.floor(k / SHIFTS.length) * step,
+      });
+      // the cost of a place: a box over it is never accepted while another place is clear of the boxes; then how
+      // much of other names it covers, then of other boats; and a little for each step away from just under the hull
+      const area = n.w * n.h;
+      const cost = (k: number): number => {
+        const p = spot(k);
+        return (
+          1e4 * cover(cards, p.x, p.y, n.w, n.h) +
+          3 * cover(placed, p.x, p.y, n.w, n.h) +
+          cover(hulls, p.x, p.y, n.w, n.h, hulls[i]) +
+          area * (0.12 * Math.floor(k / SHIFTS.length) + (k % SHIFTS.length ? 0.04 : 0))
+        );
+      };
+      let k = 0;
+      let best = Infinity;
+      for (let j = 0; j < count; j++) {
+        const c = cost(j);
+        if (c < best) {
+          best = c;
+          k = j;
+        }
+      }
+      // last frame's place is kept unless another is clearly better, so a name does not flicker as the boats bob
+      if (n.pick !== k && n.pick < count && cost(n.pick) <= best + area * 0.08) k = n.pick;
+      n.pick = k;
+      const { x, y } = spot(k);
       placed.push({ x0: x, x1: x + n.w, y0: y, y1: y + n.h });
       const tf = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       if (tf !== n.tf) {
         n.tf = tf;
         n.el.style.transform = tf;
       }
-    }
+    });
   }
 
   function place(): void {
