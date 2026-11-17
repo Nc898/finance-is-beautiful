@@ -308,6 +308,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (land) ctx.drawImage(land, 0, 0);
       ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
+      // the waves crashing on the cliffs and walls throw their spray up over them
+      marks.drawCrashes(ctx);
       // the harbor's life (the fishermen's clock is the wall clock; paused, only their idle life goes on)
       life.update(dt, env, { paused: frame.monthsPerSecond <= 0 && !frame.scrubbed, settle: frame.scrubbed || reduced, reduced, viewX1: view.x1 });
       // the skipper on the harbor wall: over its far side, under the boats and the spray

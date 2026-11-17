@@ -153,6 +153,11 @@ export class SeaMarks {
   private sprs: Record<Kind, Spr[]> = { swell: [], lift: [], chop: [], cap: [], crest: [] };
   /** foam piled against a wall as a wave breaks on it (its right edge is the wall) */
   private washes: Spr[] = [];
+  /** the spray a wave throws up as it crashes into a wall (the wall at its right edge, the water line at its foot) */
+  private splashes: Spr[] = [];
+  /** this frame's crashes, drawn over the land and the quay by drawCrashes: [x, y, w, h, alpha, sprite] each */
+  private crashes = new Float32Array(6 * 96);
+  private nCrash = 0;
   private marks: Mark[] = [];
 
   async prepare(q: number, tick: () => Promise<void>, alive: () => boolean): Promise<void> {
@@ -277,6 +282,36 @@ export class SeaMarks {
         }, 600 + i),
       );
     }
+    // the crash: a column of broken water heaved up the wall's face, leaning out from it as it rises and flinging
+    // drops off its top, over a grey-green heave of water at its foot
+    for (let i = 0; i < 4; i++) {
+      this.splashes.push(
+        mk(48, 56, (c, r) => {
+          c.fillStyle = rgba('#4E6C77', 0.3);
+          c.beginPath();
+          c.ellipse(38, 49, 11, 7, 0, 0, Math.PI * 2);
+          c.fill();
+          for (let k = 0; k < 64; k++) {
+            const t = Math.pow(r.next(), 0.85);
+            const spread = 4 + t * 15;
+            const fx = 45 - r.next() * spread - t * 5;
+            const fy = 52 - t * 44 + r.range(-2, 2);
+            const rad = 1.6 + (1 - t) * 4.2 + r.range(0, 1.8);
+            c.fillStyle = rgba('#FBFAF3', r.range(0.22, 0.55));
+            c.beginPath();
+            c.ellipse(fx, fy, rad, rad * r.range(0.6, 1), r.range(0, 3), 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = rgba('#FFFFFF', 0.75);
+          for (let k = 0; k < 24; k++) {
+            const t = r.range(0.55, 1.04);
+            c.beginPath();
+            c.ellipse(45 - r.range(0, 24) * t, 53 - t * 50, r.range(0.5, 1.3), r.range(0.4, 1), r.range(0, 3), 0, Math.PI * 2);
+            c.fill();
+          }
+        }, 700 + i),
+      );
+    }
     await tick();
     // the pool: more of the gentle marks, fewer of the heavy ones; perspective sets their size and drift
     const add = (kind: Kind, n: number, kScale: number, alpha: [number, number], depthPow: number): void => {
@@ -308,9 +343,9 @@ export class SeaMarks {
 
   /**
    * The shore: the open water row by row, from the land and the quay that are painted over the sea. The marks drift
-   * with the wind toward it; rather than slide under the cliffs and walls, a mark fades as it comes up to the shore
-   * ahead and breaks there in a wash of foam (rising as it arrives, draining back as the wave would pass), and in the
-   * lee of a wall a mark only shows once it is clear of it. A mark under the land is not drawn at all.
+   * with the wind toward it; rather than slide under the cliffs and walls, a mark runs into the shore ahead and
+   * crashes there: it fades out as its spray bursts up the wall (see drawCrashes) and its foam spreads and drains at the
+   * wall's foot, and in the lee of a wall a mark only shows once it is clear of it. A mark under the land is not drawn at all.
    */
   private coast: Coast | null = null;
   setCoast(c: Coast): void {
@@ -327,6 +362,9 @@ export class SeaMarks {
     // the gentle marks are always there; caps come in with the wind; crests with the storm
     const capLevel = clamp(env.wind * 1.15 - 0.12, 0, 1);
     const coast = this.coast;
+    this.nCrash = 0;
+    // how far the marks drift a second, per unit of their own speed (the scene's wind integral runs at this rate)
+    const driftRate = 6 + 70 * env.wind;
     for (const m of this.marks) {
       if (m.y < view.y0 - 30 || m.y > view.y1 + 30) continue;
       let a = m.alpha;
@@ -346,6 +384,9 @@ export class SeaMarks {
       // the shore: which stretch of open water each end of the mark is in
       let wash = 0;
       let wallX = 0;
+      let cut = x + w;
+      // seconds since the wave's front hit the wall (it has drifted that far into it at its own speed)
+      let hit = -1;
       const runs = coast ? coast.runs(m.y) : null;
       if (runs) {
         const xr = x + w;
@@ -357,38 +398,105 @@ export class SeaMarks {
         }
         if (inL < 0 && inR < 0) continue;
         // in the lee of a wall: shown only once wholly clear of it, coming up over the mark's own length
-        if (inR < 0) a = 0;
-        else if (runs[inR]! > -Infinity) a *= smooth((x - runs[inR]!) / w);
-        // the shore ahead: fading as it comes up to it, then breaking there while the wave would pass
-        if (inL >= 0 && runs[inL + 1]! < Infinity) {
-          const shore = runs[inL + 1]!;
-          const d = shore - xr;
-          const near = Math.max(4 * m.sc, w * 0.35);
-          if (d > 0) a *= smooth(d / near);
-          else a = 0;
-          if (d < near && d > -w) {
-            wash = d >= 0 ? 1 - d / near : 1 + d / w;
-            wallX = shore;
+        if (inL < 0) a = 0;
+        else if (runs[inL]! > -Infinity) a *= smooth((x - runs[inL]!) / w);
+        // the shore ahead: the nearest wall across the height of the stroke as it rides the swell (a slanting wall, or
+        // the swell lifting the stroke against a wall's foot, meets it above or below its own row first)
+        if (inL >= 0) {
+          let shore = runs[inL + 1]!;
+          for (let r = -1; r <= 1; r++) {
+            const rr = coast!.runs(y + r * h * 0.24);
+            if (!rr || rr === runs) continue;
+            for (let k = 0; k < rr.length; k += 2) {
+              if (x >= rr[k]! && x < rr[k + 1]!) {
+                if (rr[k + 1]! < shore) shore = rr[k + 1]!;
+                break;
+              }
+            }
+          }
+          if (shore < Infinity) {
+            // the wave runs on at full strength until its front meets the wall; then it crashes: it fades out in a
+            // third of a second as its spray bursts up the wall and its foam spreads at the foot, then drains away
+            const d = shore - (x + w * 0.98);
+            const near = Math.max(3 * m.sc, w * 0.12);
+            if (d >= 0) {
+              if (d < near) {
+                wash = 0.3 * (1 - d / near);
+                wallX = shore;
+              }
+            } else {
+              const tc = -d / Math.max(1, driftRate * m.sp);
+              a *= 1 - smooth(tc / 0.35);
+              if (tc < 1.6) {
+                hit = tc;
+                wallX = shore;
+                wash = tc < 0.15 ? 0.3 + 0.7 * (tc / 0.15) : 1 - smooth((tc - 0.15) / 1.45);
+              }
+            }
+            cut = Math.min(cut, shore);
           }
         }
       }
-      if (a > 0.01) {
+      if (a > 0.01 && cut - x > 0.5) {
         ctx.globalAlpha = a;
-        ctx.drawImage(m.spr.cv, x, y - h * 0.5, w, h);
+        if (cut >= x + w) ctx.drawImage(m.spr.cv, x, y - h * 0.5, w, h);
+        else {
+          const cv = m.spr.cv;
+          ctx.drawImage(cv, 0, 0, (cv.width * (cut - x)) / w, cv.height, x, y - h * 0.5, cut - x, h);
+        }
       }
-      if (wash > 0.02 && m.kind !== 'chop' && this.washes.length) {
-        // the swell at the wall lifts the foam up its face and lets it drain back (the same swell the boats ride)
-        const amp = Math.max(0.3, (1.1 + 4.2 * (env.swell - 1)) * depthScale(m.y) * 1.45);
-        const surge = clamp(0.5 - (swellAt(wallX - 2, m.y, t, env) / amp) * 0.5, 0, 1);
-        const force = (m.kind === 'crest' ? 1 : m.kind === 'cap' ? 0.8 : 0.5) * (0.6 + 0.4 * storm);
+      if (wash <= 0.02) continue;
+      // the swell at the wall lifts the foam up its face and lets it drain back (the same swell the boats ride)
+      const amp = Math.max(0.3, (1.1 + 4.2 * (env.swell - 1)) * depthScale(m.y) * 1.45);
+      const surge = clamp(0.5 - (swellAt(wallX - 2, m.y, t, env) / amp) * 0.5, 0, 1);
+      if (hit >= 0 && this.splashes.length && this.nCrash < 96) {
+        // the crash: the spray bursts up the wall the moment the wave hits (rising in a fifth of a second, while the
+        // wave itself fades), then falls back over the next second; a higher swell at the wall throws it higher
+        const tc = hit;
+        const al = tc < 0.2 ? tc / 0.2 : Math.max(0, 1 - (tc - 0.2) / 1.0);
+        const rise = (tc < 0.2 ? 0.25 + 0.75 * (1 - (1 - tc / 0.2) * (1 - tc / 0.2)) : 1 + 0.3 * (tc - 0.2)) * (0.8 + 0.35 * surge);
+        const si = Math.floor(m.phase * 100) % this.splashes.length;
+        const fk = (m.kind === 'crest' ? 1 : m.kind === 'cap' ? 0.85 : m.kind === 'chop' ? 0.35 : 0.6) * (0.55 + 0.45 * storm);
+        const alpha = clamp(al * fk * Math.min(1, m.alpha * 1.25), 0, 0.95);
+        if (alpha > 0.02) {
+          const sp = this.splashes[si]!;
+          const k = m.sc * (0.5 + 0.6 * fk);
+          const sw = sp.w * k * 1.2;
+          const sh = sp.h * k * rise * (0.5 + 0.4 * storm);
+          const o = this.nCrash++ * 6;
+          const cr = this.crashes;
+          cr[o] = wallX - sw * 0.93;
+          cr[o + 1] = y + h * 0.18 - sh;
+          cr[o + 2] = sw;
+          cr[o + 3] = sh;
+          cr[o + 4] = alpha;
+          cr[o + 5] = si;
+        }
+      }
+      if (m.kind !== 'chop' && this.washes.length) {
+        const force = (m.kind === 'crest' ? 1 : m.kind === 'cap' ? 0.8 : 0.6) * (0.6 + 0.4 * storm);
         const ws = this.washes[Math.floor(m.phase * 100) % this.washes.length]!;
         const k = m.sc * (0.6 + 0.5 * force);
         const ww = ws.w * k;
         const hh = ws.h * k * (0.7 + 0.45 * surge + 0.5 * storm);
-        ctx.globalAlpha = clamp(smooth(wash) * force * (0.45 + 0.55 * surge) * Math.min(1, m.alpha * 1.15), 0, 0.95);
+        ctx.globalAlpha = clamp(wash * force * (0.65 + 0.35 * surge) * Math.min(1, m.alpha * 1.15), 0, 0.95);
         // its right edge tucked a little under the wall, which is painted over it
         ctx.drawImage(ws.cv, wallX - ww * 0.86, y - hh * (0.72 + 0.22 * surge), ww, hh);
       }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** the spray of this frame's crashes, over the land and the quay (it is flung up the walls' faces) */
+  drawCrashes(ctx: CanvasRenderingContext2D): void {
+    if (!this.nCrash) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'low';
+    const cr = this.crashes;
+    for (let i = 0; i < this.nCrash; i++) {
+      const o = i * 6;
+      ctx.globalAlpha = cr[o + 4]!;
+      ctx.drawImage(this.splashes[cr[o + 5]!]!.cv, cr[o]!, cr[o + 1]!, cr[o + 2]!, cr[o + 3]!);
     }
     ctx.globalAlpha = 1;
   }
