@@ -17,7 +17,7 @@ import { HORIZON, PAINT, SHORE } from './geom';
 import { backrun, dab, gradeFill, pen, smoothPts, wash, xOn, yOn, type Pt } from './art';
 import { brushBand, paintStone } from './paintkit';
 import { paintFarmTrack } from './roads';
-import { brush, flat, mix, paintForm, speckle } from './boatInk';
+import { brush, flat, mix, paintForm, speckle, spriteCtx } from './boatInk';
 
 export interface ViewRect {
   x0: number;
@@ -102,44 +102,101 @@ const HAZE = '#C9CDC6';
  */
 const genX1 = (): number => Math.max(2100, PAINT.x1);
 
-/** the far headland: a pale cool wash, its cliff, faint fields; mist at its foot */
+/**
+ * the far headland, miles off: cool and pale, but still land. Its skyline rises and dips a little; its upper slope
+ * catches the light; shallow combes run down its face; a patchwork of fields and hedges is only hinted, with a farm
+ * or two; its seaward end a cliff with a lit face and a shaded flank, foam at its foot. Mist lies at its foot, and in
+ * the valley where it runs back behind the main hill (so the two never meet at a seam).
+ */
 function paintFarHead(ctx: CanvasRenderingContext2D, rnd: Rand): void {
-  const poly = flat(FAR_S);
-  poly.push(PAINT.x1, FAR_S[FAR_S.length - 1]![1], PAINT.x1, 330, 790, 330, 694, HORIZON);
+  const nz = makeNoise2D(7313);
+  // the skyline: the plan's line with a little life in it (none at the cliff's top, which is the plan's own)
+  const sky: Pt[] = FAR_S.map(([x, y]) => {
+    const k = clamp((x - 612) / 50, 0, 1);
+    return [x, y + k * ((nz(x * 0.011, 0.3) - 0.5) * 5.5 + (nz(x * 0.045, 1.7) - 0.5) * 1.6)] as Pt;
+  });
+  const skyY = (x: number): number => yOn(sky, x);
+  const poly = flat(sky);
+  poly.push(PAINT.x1, sky[sky.length - 1]![1], PAINT.x1, 330, 790, 330, 694, HORIZON);
   gradeFill(ctx, poly, 0, 110, 0, HORIZON, [
-    [0, '#A3B0AE', 0.95],
-    [0.6, '#AEB9B5', 0.95],
-    [1, '#C3CBC5', 0.95],
+    [0, '#9EACA8', 0.96],
+    [0.45, '#A9B5AE', 0.96],
+    [1, '#C5CCC5', 0.96],
   ]);
-  wash(ctx, poly, '#94A4A6', 0.18, rnd, 3, 0.006);
   ctx.save();
   tracePoly(ctx, poly);
   ctx.clip();
-  // fields and hedges, barely there
-  for (let k = 0; k < 7; k++) {
+  // the lit upper slope: a warm grey-green glaze just under the skyline, and a cooler wet edge right along it
+  const under = (dy: number): Pt[] => {
+    const l: Pt[] = [];
+    for (let x = 600; x <= 1400; x += 12) l.push([x, skyY(x) + dy]);
+    return l;
+  };
+  brushBand(ctx, under(9), () => 9, '#B2B79E', 0.3, rnd, { layers: 3, amp: 0.04 });
+  brushBand(ctx, under(0.8), () => 1.4, '#7E8E92', 0.3, rnd, { layers: 2, amp: 0.03 });
+  // combes: shallow valleys down its face, a cool shade on their far side, the near side lit
+  for (let k = 0; k < 5; k++) {
+    const x0 = 650 + k * 62 + rnd.range(-12, 12);
+    const y0 = skyY(x0) + rnd.range(2, 5);
     const line: Pt[] = [];
-    for (let x = 610; x < 1000; x += 14) line.push([x, yOn(FAR_S, x) + 5 + k * 5.5 + Math.sin(x * 0.02 + k) * 1.4]);
-    pen(ctx, line, rnd, { color: '#6E8084', alpha: 0.16, w: 0.35, dash: [6, 14], gap: [2, 9], wob: 0.2 });
+    for (let t = 0; t <= 1.001; t += 0.2) line.push([x0 - t * rnd.range(16, 26), y0 + t * (HORIZON - y0) * 0.9]);
+    brushBand(ctx, line, (t) => 3 + 9 * t, '#8796A0', 0.14, rnd, { layers: 2, amp: 0.06 });
+    brushBand(ctx, line.map(([a, b]) => [a - 6, b] as Pt), (t) => 2 + 5 * t, '#C9CDB4', 0.12, rnd, { layers: 2, amp: 0.06 });
   }
-  for (let i = 0; i < 26; i++) {
-    const x = rnd.range(620, 980);
-    const y = yOn(FAR_S, x) + rnd.range(4, 40);
-    dab(ctx, x, y, rnd.range(6, 22), rnd.range(1.5, 3.5), rnd.pick(['#9DAA98', '#AAAE94', '#8E9E9C']), 0.22, rnd, 2, -0.12);
+  // the field patchwork, barely there: rows of soft blocks in muted greens and buffs, narrowing toward the top
+  const FIELD = ['#A6B29C', '#B2B49C', '#9DAA9A', '#B5AE98', '#A2AE9F', '#AAA894'];
+  let off = 7;
+  for (let row = 0; row < 9; row++) {
+    const h = 4 + row * 1.15;
+    let x = 628 + rnd.range(0, 16);
+    while (x < 1000) {
+      const w = rnd.range(16, 34) * (1 + row * 0.06);
+      const ya = (xx: number) => skyY(xx) + off;
+      const yb = (xx: number) => skyY(xx) + off + h;
+      const blk = [x, ya(x), x + w, ya(x + w), x + w - 1.5, yb(x + w), x - 1.5, yb(x)];
+      if (rnd.chance(0.75)) wash(ctx, blk, rnd.pick(FIELD), rnd.range(0.16, 0.3), rnd, 2, 0.02);
+      // a hedge down its side now and then
+      if (rnd.chance(0.5)) pen(ctx, [[x + w, ya(x + w)], [x + w - 1.5, yb(x + w)]], rnd, { color: '#66787C', alpha: 0.14, w: 0.3, dash: [3, 6], gap: [0.5, 2] });
+      x += w;
+    }
+    // the hedge along the row's foot, broken
+    const line: Pt[] = [];
+    for (let xx = 624; xx < 1000; xx += 12) line.push([xx, skyY(xx) + off + h]);
+    pen(ctx, line, rnd, { color: '#66787C', alpha: 0.15, w: 0.32, dash: [7, 16], gap: [2, 8], wob: 0.2 });
+    off += h + rnd.range(0.5, 1.5);
   }
-  // the cliff at its seaward end: a pale lit face with a cool shade and a few joints
+  // trees by the hedges, a farm or two: small dark dabs, pale specks of whitewash
+  for (let i = 0; i < 30; i++) {
+    const x = rnd.range(632, 990);
+    const y = skyY(x) + rnd.range(5, 52);
+    dab(ctx, x, y, rnd.range(1.4, 3.2), rnd.range(0.9, 1.6), rnd.pick(['#7C8C86', '#84928A', '#748480']), 0.32, rnd, 2);
+  }
+  for (const [fx, fd] of [[688, 22], [774, 34], [846, 16]] as [number, number][]) {
+    const fy = skyY(fx) + fd;
+    dab(ctx, fx, fy, 2.2, 0.9, '#E6E6DC', 0.75, rnd, 2);
+    dab(ctx, fx + 0.5, fy - 0.9, 2.2, 0.5, '#8C969A', 0.4, rnd, 1);
+    dab(ctx, fx - 3.2, fy - 0.2, 1.8, 1.4, '#6E807C', 0.38, rnd, 2);
+  }
+  // the cliff at its seaward end: a pale lit face, a cool shaded flank, joints, foam at its foot
   const cliff = [584, HORIZON, 588, 254, 593, 246, 598, 239, 604, 233, 611, 236, 616, 246, 620, 256, 622, HORIZON];
-  wash(ctx, cliff, '#B9BFBE', 0.7, rnd, 2, 0.02);
-  dab(ctx, 612, 250, 5, 10, '#8C979C', 0.35, rnd, 2);
-  for (let i = 0; i < 4; i++) {
-    const x = rnd.range(590, 616);
-    pen(ctx, [[x, yOn(FAR_S, x) + 3], [x + rnd.range(-1, 1), HORIZON - 1]], rnd, { color: '#76848A', alpha: 0.22, w: 0.3, dash: [3, 6], gap: [1, 3] });
+  wash(ctx, cliff, '#BEC3C0', 0.72, rnd, 2, 0.02);
+  wash(ctx, [604, 233, 611, 236, 616, 246, 620, 256, 622, HORIZON, 609, HORIZON, 607, 246], '#8E9AA0', 0.32, rnd, 2, 0.03);
+  dab(ctx, 593, 247, 4, 6, '#E2E2DA', 0.35, rnd, 2);
+  for (let i = 0; i < 5; i++) {
+    const x = rnd.range(589, 618);
+    pen(ctx, [[x, skyY(x) + 3], [x + rnd.range(-1.5, 1), HORIZON - 1]], rnd, { color: '#748288', alpha: 0.2, w: 0.3, dash: [3, 6], gap: [1, 3] });
   }
-  // the mist lying at its foot, and the haze over the whole
-  const m = ctx.createLinearGradient(0, HORIZON - 26, 0, HORIZON);
+  brushBand(ctx, [[580, HORIZON - 0.6], [600, HORIZON - 1.2], [624, HORIZON - 0.8], [660, HORIZON - 0.5]], () => 1.1, '#F4F4EE', 0.55, rnd, { layers: 2, amp: 0.05 });
+  // the mist lying at its foot
+  const m = ctx.createLinearGradient(0, HORIZON - 30, 0, HORIZON);
   m.addColorStop(0, 'rgba(226,229,222,0)');
-  m.addColorStop(1, 'rgba(226,229,222,0.75)');
+  m.addColorStop(1, 'rgba(226,229,222,0.78)');
   ctx.fillStyle = m;
-  ctx.fillRect(560, HORIZON - 26, 500, 26);
+  ctx.fillRect(560, HORIZON - 30, 520, 30);
+  // and in the valley where it runs back behind the main hill: soft layers lying along the main hill's skyline
+  const valley = RIDGE_S.filter(([x]) => x < 1020).map(([x, y]) => [x, y - 5] as Pt);
+  brushBand(ctx, valley, () => 22, '#DDE0D8', 0.1, rnd, { layers: 3, amp: 0.05 });
+  brushBand(ctx, valley.map(([a, b]) => [a, b + 3] as Pt), () => 11, '#E2E4DC', 0.15, rnd, { layers: 3, amp: 0.05 });
   ctx.restore();
 }
 
@@ -333,17 +390,130 @@ function paintMoor(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: Vi
     const L = rnd.range(2, 5);
     brush(ctx, [[x, y], [x + L * 0.5, y - L]], rnd.range(0.6, 1.3), mix(c, HAZE, 0.35), rnd.range(0.25, 0.5), 0.85);
   }
-  // tors: stacked granite slabs, rounded by weather, lit on the left
-  for (const [tx, s] of [[1166, 1], [1490, 1.15], [1018, 0.6]] as [number, number][]) {
-    const by = ridgeY(tx) + 4;
-    for (let k = 0; k < 6; k++) {
-      const w = (14 - k * 1.6) * s * rnd.range(0.8, 1.2);
-      const h = 3.2 * s * rnd.range(0.8, 1.2);
-      const x = tx + rnd.range(-5, 5) * s - w / 2;
-      const y = by - k * h * 0.92;
-      const slab = [x, y, x + w * 0.1, y - h, x + w * 0.9, y - h * 1.05, x + w, y - h * 0.3, x + w * 0.95, y];
-      paintForm(ctx, slab, mix('#A8A69C', HAZE, 0.3), rnd, { alpha: 0.95, layers: 2, lite: true, speck: 6, ink: '#3A3A36', inkA: 0.4, inkW: 0.3, light: '#E8E4D6', shade: '#5C6066' });
+  // (the tors stand on the skyline: see paintTors)
+}
+
+/**
+ * the moor's own colour between the top fields and the skyline (on its own generators, so nothing planned before it
+ * moves): broad drifts of heather, dead bracken and bleached grass along the contour, hazed with distance and fading
+ * down over the top fields; old walls tumbled into the heath; a few small flocks on the top fields; and the very
+ * top edge paled, so the hill melts into the sky rather than being cut out of it
+ */
+function paintMoorland(ctx: CanvasRenderingContext2D, seed: number, view: ViewRect): void {
+  const pos = new Rand(seed + 11);
+  const rnd = new Rand(seed + 12);
+  const X0 = 700;
+  const X1 = genX1();
+  const DRIFT = ['#8E7470', '#9A7E6A', '#A87848', '#B9B286', '#7E7A5A', '#6F6458', '#A9A070'];
+  for (let i = 0; i < 190; i++) {
+    const x = pos.range(X0, X1);
+    const t = Math.pow(pos.next(), 1.4);
+    const y = ridgeY(x) + 3 + t * 46;
+    const col = pos.pick(DRIFT);
+    const rx = pos.range(14, 46) * (0.7 + 0.6 * t);
+    const ry = pos.range(2.4, 5.5) * (0.7 + 0.6 * t);
+    if (x + rx < view.x0 || x - rx > view.x1) continue;
+    dab(ctx, x, y, rx, ry, mix(col, HAZE, 0.36 - 0.16 * t), 0.34 * (1 - 0.55 * t), rnd, 3, -0.14);
+  }
+  // old walls, tumbled: lines of loose stones along the contour that come and go
+  for (let i = 0; i < 11; i++) {
+    const x = pos.range(880, X1 - 80);
+    const len = pos.range(30, 100);
+    const dy = pos.range(7, 22);
+    if (x > view.x1 + 20 || x + len < view.x0 - 20) continue;
+    const wl: Pt[] = [];
+    for (let u = x; u <= x + len; u += 8) wl.push([u, ridgeY(u) * 0.6 + ridgeY(u - 40) * 0.2 + ridgeY(u + 40) * 0.2 + dy]);
+    pen(ctx, wl.map(([a, b]) => [a + 0.4, b + 0.8] as Pt), rnd, { color: '#3E4636', alpha: 0.2, w: 0.45, dash: [3, 8], gap: [1.5, 7], wob: 0.25 });
+    pen(ctx, wl, rnd, { color: '#B8B4A4', alpha: 0.5, w: 0.6, dash: [3, 8], gap: [1.5, 7], wob: 0.25 });
+  }
+  // small flocks grazing the top fields, each sheep a pale fleck with a dark head and a shadow
+  for (let g = 0; g < 6; g++) {
+    const gx = pos.range(1000, Math.min(X1, 1880));
+    const gy = ridgeY(gx) + pos.range(16, 64);
+    const n = pos.int(3, 8);
+    const sc = 0.55 + 1.3 * depthAt(gy);
+    for (let k = 0; k < n; k++) {
+      const sx = gx + pos.gauss() * 9 * sc;
+      const sy = gy + pos.gauss() * 2.2 * sc;
+      const dir = pos.chance(0.5) ? 1 : -1;
+      if (sx < view.x0 || sx > view.x1) continue;
+      dab(ctx, sx + 0.5 * sc, sy + 0.55 * sc, 1.3 * sc, 0.32 * sc, '#36402E', 0.28, rnd, 1);
+      dab(ctx, sx, sy, 1.05 * sc, 0.62 * sc, '#ECE8DA', 0.92, rnd, 2);
+      dab(ctx, sx + dir * 1.05 * sc, sy - 0.05 * sc, 0.34 * sc, 0.3 * sc, '#4A4640', 0.8, rnd, 1);
     }
+  }
+  // the top edge paled: the last few units of the hill take on the sky's haze
+  const edge: Pt[] = [];
+  for (let x = 690; x <= X1; x += 12) edge.push([x, ridgeY(x) + 2.2]);
+  brushBand(ctx, edge, () => 4.4, HAZE, 0.26, rnd, { layers: 3, amp: 0.04 });
+}
+
+/** the tors: piles of granite slabs weathered round, standing up off the skyline (over the sky, on their own generator) */
+function paintTors(ctx: CanvasRenderingContext2D, seed: number): void {
+  const rnd = new Rand(seed + 16);
+  // tors: low piles of granite slabs weathered round, bedded into the top of the knoll, lit on the left, a loose
+  // block or two fallen at their foot (hazed like everything at that distance)
+  for (const [tx, s] of [[1166, 0.8], [1490, 0.9], [1018, 0.5]] as [number, number][]) {
+    const by = ridgeY(tx) + 2.4;
+    const piles = s > 0.7 ? 3 : 2;
+    for (let p = 0; p < piles; p++) {
+      const px = tx + (p - (piles - 1) / 2) * 8.5 * s + rnd.range(-1.5, 1.5) * s;
+      const tall = p === 1 ? rnd.int(4, 5) : rnd.int(2, 4);
+      let y = by + rnd.range(0, 1) * s;
+      for (let k = 0; k < tall; k++) {
+        const w = (10.5 - k * 1.6) * s * rnd.range(0.8, 1.15);
+        const h = 2.9 * s * rnd.range(0.8, 1.2);
+        const x = px + rnd.range(-1.6, 1.6) * s - w / 2;
+        const slab = [x, y, x - w * 0.04, y - h * 0.55, x + w * 0.12, y - h, x + w * 0.85, y - h * 1.04, x + w * 1.02, y - h * 0.4, x + w * 0.95, y];
+        paintForm(ctx, slab, mix(rnd.pick(['#9C9A90', '#949288', '#A49E90']), HAZE, 0.38), rnd, { alpha: 0.96, layers: 2, lite: true, speck: 4, ink: '#3A3A36', inkA: 0.34, inkW: 0.26, light: '#E2DED0', shade: '#62666A' });
+        y -= h * 0.9;
+      }
+    }
+    for (let k = 0; k < 2; k++) {
+      const bx = tx + rnd.range(10, 18) * s * (k ? -1 : 1);
+      const bw = rnd.range(3, 5) * s;
+      const bb = ridgeY(bx) + rnd.range(2, 4) * s;
+      paintForm(ctx, [bx - bw / 2, bb, bx - bw * 0.4, bb - bw * 0.45, bx + bw * 0.3, bb - bw * 0.5, bx + bw / 2, bb], mix('#A4A296', HAZE, 0.35), rnd, { alpha: 0.9, layers: 2, lite: true, speck: 3, ink: '#3A3A36', inkA: 0.35, inkW: 0.25, light: '#E8E4D6', shade: '#5C6066' });
+    }
+  }
+}
+
+/**
+ * the skyline itself, over the sky: heather and grass standing a hair above it in clumps, and a few thorns bent by
+ * the wind off the sea, so the edge is a living line rather than a cut (on its own generators)
+ */
+function paintSkyline(ctx: CanvasRenderingContext2D, seed: number, view: ViewRect): void {
+  const pos = new Rand(seed + 13);
+  const rnd = new Rand(seed + 14);
+  const nz = makeNoise2D(seed + 15);
+  paintTors(ctx, seed);
+  const TUFT = ['#7E7A5A', '#8E7470', '#9A8A5E', '#6F6458'];
+  for (let x = 700; x < genX1(); x += pos.range(1.4, 3.6)) {
+    const dens = nz(x * 0.02, 0.5);
+    const keep = pos.next() < dens * dens * 1.3;
+    const L = pos.range(0.8, 2.3);
+    const lean = pos.range(0.1, 0.55);
+    const col = pos.pick(TUFT);
+    if (!keep || x < view.x0 - 10 || x > view.x1 + 10) continue;
+    const y = ridgeY(x) + 1.1;
+    brush(ctx, [[x, y], [x + lean * L, y - L]], rnd.range(0.4, 0.75), mix(col, HAZE, 0.42), rnd.range(0.35, 0.6), 0.85);
+  }
+  // thorns on the skyline, the house thorn painted small and leaning with the wind, the sky's haze over it
+  const S = Math.hypot(ctx.getTransform().a, ctx.getTransform().b) || 1;
+  for (const [tx, ts] of [[972, 0.8], [1064, 1], [1238, 0.9], [1334, 1.1], [1626, 1], [1752, 1.2]] as [number, number][]) {
+    if (tx < view.x0 - 20 || tx > view.x1 + 20) continue;
+    const sc = 0.34 * ts;
+    const W = 46 * sc;
+    const H = 30 * sc;
+    const ox = 14 * sc;
+    const oy = 25 * sc;
+    const { cv, ctx: g } = spriteCtx(W, H, S, ox, oy);
+    paintTree(g, 0, 0, sc, new Rand(seed * 31 + tx), 'thorn');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = rgba(HAZE, 0.46);
+    g.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(cv, tx - ox, ridgeY(tx) + 1.2 - oy, W, H);
   }
 }
 
@@ -673,6 +843,7 @@ export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tic
   paintFields(ctx, pos, rnd, view);
   await tick();
   paintMoor(ctx, pos, rnd, view);
+  paintMoorland(ctx, seed, view);
   // the rough ground behind the headland: heath and rough grazing (the headland's own colours, a little greener) up
   // to the field wall, so the headland and the fields grade into each other instead of meeting at a seam
   for (let i = 0; i < 70; i++) {
@@ -738,8 +909,9 @@ export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tic
   ctx.fillStyle = hz;
   ctx.fillRect(PAINT.x0, 40, PAINT.x1 - PAINT.x0, 270);
   ctx.restore();
-  // the skyline: a faint broken pen line
+  // the skyline: a faint broken pen line, then the heath and thorns standing on it
   pen(ctx, RIDGE_S.filter(([x]) => x > 860), rnd, { alpha: 0.2, w: 0.4, dash: [10, 30], gap: [3, 12] });
+  paintSkyline(ctx, seed, view);
   ctx.restore();
 }
 
