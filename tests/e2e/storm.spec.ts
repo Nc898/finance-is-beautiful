@@ -382,6 +382,19 @@ test.describe('Weather the Storm: the labels never overlap', () => {
             const dock = await page.evaluate(() => document.getElementById('dock')!.getBoundingClientRect().left);
             for (const p of [r.a, r.b, r.c]) expect(p.right, `clear of the open panel, ${where}`).toBeLessThanOrEqual(dock + 1);
           }
+          // no boat's name is hidden under a box (a low boat's name goes above its mast instead)
+          await page.waitForTimeout(300);
+          const under = await page.evaluate(() => {
+            const cards = [...document.querySelectorAll('.label')].map((e) => e.getBoundingClientRect());
+            const hit: string[] = [];
+            for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
+              if (e.hidden) continue;
+              const q = e.getBoundingClientRect();
+              if (cards.some((c) => q.left < c.right && c.left < q.right && q.top < c.bottom && c.top < q.bottom)) hit.push(e.textContent ?? '');
+            }
+            return hit;
+          });
+          expect(under, `names under a box, ${where}`).toEqual([]);
         }
       }
     });

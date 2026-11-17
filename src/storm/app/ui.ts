@@ -361,11 +361,14 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   }
 
   const lastTransform: Record<string, string> = {};
+  /** where each box sits this frame (the boats' names keep clear of them) */
+  const cardBoxes: Partial<Record<StormLabel, { x0: number; x1: number; y0: number; y1: number }>> = {};
 
   /** Sit a box with its top-centre at (cx, top), clamped inside the range. */
   function put(label: StormLabel, cx: number, top: number, range: { lo: number; hi: number }): void {
-    const { root, w } = labels[label];
+    const { root, w, h } = labels[label];
     const x = Math.max(range.lo, Math.min(range.hi - w, cx - w / 2));
+    cardBoxes[label] = { x0: x, x1: x + w, y0: top, y1: top + h };
     const tf = `translate(${Math.round(x)}px, ${Math.round(top)}px)`;
     if (tf !== lastTransform[label]) {
       lastTransform[label] = tf;
@@ -708,9 +711,12 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     // tries above its mast, then a step further down or up (the closest free place to its own boat)
     items.sort((a, b) => b.at.height - a.at.height);
     const range = labelRange();
-    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
-    const free = (x: number, y: number, w: number, h: number) =>
-      !placed.some((r) => x < r.x1 + NAME_GAP && x + w > r.x0 - NAME_GAP && y < r.y1 + NAME_GAP && y + h > r.y0 - NAME_GAP);
+    // the boxes at the foot of the picture are laid over the names: a name never sits under one
+    const cards = Object.values(cardBoxes);
+    const placed: { x0: number; x1: number; y0: number; y1: number }[] = [...cards];
+    const hits = (list: typeof placed, x: number, y: number, w: number, h: number) =>
+      list.some((r) => x < r.x1 + NAME_GAP && x + w > r.x0 - NAME_GAP && y < r.y1 + NAME_GAP && y + h > r.y0 - NAME_GAP);
+    const free = (x: number, y: number, w: number, h: number) => !hits(placed, x, y, w, h);
     for (const { n, at } of items) {
       // centred under its boat; near the picture's edge it may shift inward to stay readable, but never off its own
       // hull (it always reaches past the boat's middle by a share of the hull), so it sails in and out with its boat
@@ -719,7 +725,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       const below = at.y + at.height * 0.17;
       const above = at.top + at.height * 0.25 - n.h;
       const tries = [below, above, below + n.h + NAME_GAP, above - n.h - NAME_GAP, below + 2 * (n.h + NAME_GAP)];
-      const y = tries.find((t) => free(x, t, n.w, n.h)) ?? below;
+      // with nowhere wholly free, the nearest place clear of the boxes at least (two names may touch, but a box never
+      // hides one)
+      const y = tries.find((t) => free(x, t, n.w, n.h)) ?? tries.find((t) => !hits(cards, x, t, n.w, n.h)) ?? below;
       placed.push({ x0: x, x1: x + n.w, y0: y, y1: y + n.h });
       const tf = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       if (tf !== n.tf) {
