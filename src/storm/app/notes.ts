@@ -36,7 +36,7 @@ import {
   yearOf,
 } from '../engine';
 import type { Storm } from '../engine';
-import { behindSentence, boatsPhrase, rangeSentence } from './text';
+import { behindSentence, industriesPhrase, rangeSentence } from './text';
 
 export type NoteKind = 'start' | 'oil' | 'climb' | 'black' | 'nineties' | 'dotcom' | 'middle' | 'crisis' | 'tens' | 'covid' | 'rebound' | 'inflation' | 'recent' | 'latest' | 'end';
 
@@ -102,17 +102,17 @@ function stormIn(from: number, to: number): Storm | undefined {
   return storms(0.2).find((s) => s.low >= from && s.low <= to);
 }
 
-/** "The whole fleet fell 55%, May 1972 to Sep 1974." */
+/** "The whole market fell 55%, May 1972 to Sep 1974." */
 function stormLine(s: Storm | undefined, fallback: string): string {
   if (!s) return fallback;
-  return `The whole fleet fell ${formatFall(s.depth).slice(1)}, ${monthShortLabel(s.peak)} to ${monthShortLabel(s.low)}.`;
+  return `The whole market fell ${formatFall(s.depth).slice(1)}, ${monthShortLabel(s.peak)} to ${monthShortLabel(s.low)}.`;
 }
 
-/** The line that follows the clock: how far the whole fleet is below its best, or what it is worth when it is at its best. */
+/** The line that follows the clock: how far the whole market is below its peak, or what it is worth when it is at its peak. */
 function liveLine(m: number): string {
   const w = weather(m);
-  if (w.drawdown >= 0.02) return `The whole fleet is ${formatFall(w.drawdown).slice(1)} below its best.`;
-  return `The whole fleet: ${formatCurrency(wholeValue(m))}.`;
+  if (w.drawdown >= 0.02) return `The whole market is ${formatFall(w.drawdown).slice(1)} below its peak.`;
+  return `The whole market: ${formatCurrency(wholeValue(m))}.`;
 }
 
 /** Caption text for a note, using live values from the engine (never hard-coded figures). */
@@ -124,14 +124,14 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
     case 'oil':
       return { kind, primary: '1973 to 1974: the oil shock and a long bear market.', secondary: stormLine(stormIn(ERA_START.oil, ERA_START.climb - 1), liveLine(m)) };
     case 'climb':
-      return { kind, primary: 'The fleet climbs back, with a rough patch from 1980 to 1982.', secondary: liveLine(m), live: true };
+      return { kind, primary: 'The market climbs back, with a rough patch from 1980 to 1982.', secondary: liveLine(m), live: true };
     case 'black': {
       const oct = monthIndex(1987, 9);
       const fall = monthFall(oct);
       return {
         kind,
         primary: 'October 1987: Black Monday.',
-        secondary: `Lightning struck ${strikeCount(oct)} of the ${FLEET_MAX} industries. The whole fleet lost ${formatFall(fall).slice(1)}.`,
+        secondary: `Lightning struck ${strikeCount(oct)} of the ${FLEET_MAX} industries. The whole market lost ${formatFall(fall).slice(1)}.`,
       };
     }
     case 'nineties':
@@ -156,8 +156,8 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
       const row = monthRow(n, draw, m);
       return {
         kind,
-        primary: `${monthShortLabel(m)}: your ${boatsPhrase(n)} ${n === 1 ? 'is' : 'are'} worth ${formatCurrency(row.fleetValue)}.`,
-        secondary: `The whole fleet: ${formatCurrency(row.wholeValue)}.`,
+        primary: `${monthShortLabel(m)}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}.`,
+        secondary: `The whole market: ${formatCurrency(row.wholeValue)}.`,
         live: true,
       };
     }
@@ -165,9 +165,9 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
       const row = monthRow(n, draw, m);
       const sp = row.spread;
       if (n === FLEET_MAX) {
-        return { kind, primary: `All ${FLEET_MAX} boats: ${formatCurrency(row.wholeValue)}.`, secondary: 'Every fleet of this size ends in the same place.' };
+        return { kind, primary: `All ${FLEET_MAX} industries: ${formatCurrency(row.wholeValue)}.`, secondary: 'Every portfolio this size ends in the same place.' };
       }
-      const lead = n === 1 ? 'One boat' : `${n} boats`;
+      const lead = n === 1 ? 'One industry' : `${n} industries`;
       return { kind, primary: `${lead}: ${rangeSentence(sp)}.`, secondary: `${behindSentence(sp)}.` };
     }
   }

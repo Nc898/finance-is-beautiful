@@ -23,6 +23,8 @@ export const boatName = (industry: number): string => INDUSTRIES[industry]?.name
 
 /** "1 boat", "10 boats" */
 export const boatsPhrase = (n: number): string => `${n} boat${n === 1 ? '' : 's'}`;
+/** "1 industry", "10 industries": the labels and captions speak of the portfolio, the picture of boats */
+export const industriesPhrase = (n: number): string => `${n} industr${n === 1 ? 'y' : 'ies'}`;
 
 /** the best and worst of a fleet's boats at a month, by how far each has grown */
 export function bestAndWorst(boats: readonly BoatState[]): { best: BoatState; worst: BoatState } {
@@ -35,34 +37,34 @@ export function bestAndWorst(boats: readonly BoatState[]): { best: BoatState; wo
   return { best, worst };
 }
 
-/** "from $10,545 to $4,778,869, typically $260,303" (or, when every fleet ends in the same place, that place) */
+/** "from $10,545 to $4,778,869, median $260,303" (or, when every portfolio ends in the same place, that place) */
 export function rangeSentence(sp: Spread): string {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
-  if (lo === hi) return `only one fleet of ${sp.n}, at ${lo}`;
-  return `from ${lo} to ${hi}, typically ${formatCurrency(sp.median)}`;
+  if (lo === hi) return `only one portfolio of ${sp.n}, at ${lo}`;
+  return `from ${lo} to ${hi}, median ${formatCurrency(sp.median)}`;
 }
 
-/** The range in two lines for the label: "from $10,545 to $4,778,869," and "typically $260,303" (read together, the sentence above). */
+/** The range in two lines for the label: "from $10,545 to $4,778,869," and "median $260,303" (read together, the sentence above). */
 export function rangeParts(sp: Spread): [string, string] {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
-  // at 49 boats there is only one possible fleet (every boat), so there is no spread left to show
-  if (lo === hi) return ['Only one: every boat.', ''];
-  return [`from ${lo} to ${hi}, `, `typically ${formatCurrency(sp.median)}`];
+  // at 49 industries there is only one possible portfolio (all of them), so there is no spread left to show
+  if (lo === hi) return [`Only one: all ${FLEET_MAX} industries.`, ''];
+  return [`from ${lo} to ${hi}, `, `median ${formatCurrency(sp.median)}`];
 }
 
-/** "36 of 49 are behind the whole fleet", "69% are behind the whole fleet" */
+/** "36 of 49 are below the market", "69% are below the market" (the whole market: all 49 industries, equal shares) */
 export function behindSentence(sp: Spread): string {
-  if (sp.n === FLEET_MAX) return 'No spread left';
+  if (sp.n === FLEET_MAX) return 'It is the whole market';
   const share = sp.behindWhole;
   if (sp.exact) {
     const k = Math.round(share * 49);
-    return `${k} of 49 are behind the whole fleet`;
+    return `${k} of 49 are below the market`;
   }
-  if (share <= 0) return 'None are behind the whole fleet';
-  if (share >= 1) return 'All are behind the whole fleet';
-  return `${formatShare(share)} are behind the whole fleet`;
+  if (share <= 0) return 'None are below the market';
+  if (share >= 1) return 'All are below the market';
+  return `${formatShare(share)} are below the market`;
 }
 
 export interface LabelText {
@@ -72,7 +74,7 @@ export interface LabelText {
   /** "Best: Aircraft" and "Worst: Steel" (a single boat has just its name in the first line) */
   fleetBest: string;
   fleetWorst: string;
-  /** "Fleets of 10 boats" */
+  /** "Portfolios of 10 industries" */
   spreadHead: string;
   spreadRange: [string, string];
   spreadBehind: string;
@@ -90,26 +92,26 @@ export function labelText(n: number, row: MonthRow): LabelText {
   const single = n === 1;
   const sp = row.spread;
   return {
-    fleetCount: boatsPhrase(n),
+    fleetCount: industriesPhrase(n),
     fleetValue: formatCurrency(row.fleetValue),
     fleetBest: single ? boatName(best.industry) : `Best: ${boatName(best.industry)}`,
     fleetWorst: single ? '' : `Worst: ${boatName(worst.industry)}`,
-    spreadHead: single ? 'Single boats' : `Fleets of ${n} boats`,
+    spreadHead: single ? 'Single industries' : `Portfolios of ${n} industries`,
     spreadRange: rangeParts(sp),
     spreadBehind: behindSentence(sp),
     wholeValue: formatCurrency(row.wholeValue),
-    wholeSub: `${FLEET_MAX} boats, one of each`,
+    wholeSub: `All ${FLEET_MAX} industries, equal shares`,
     date: row.shortLabel,
-    sentence: `${row.label}: your ${boatsPhrase(n)} ${n === 1 ? 'is' : 'are'} worth ${formatCurrency(row.fleetValue)}. ${
-      single ? `The boat is ${boatName(best.industry)}.` : `The best boat is ${boatName(best.industry)}, the worst ${boatName(worst.industry)}.`
-    } Fleets of ${boatsPhrase(n)} range ${rangeSentence(sp)}. ${behindSentence(sp)}. The whole fleet is worth ${formatCurrency(row.wholeValue)}.`,
+    sentence: `${row.label}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}. ${
+      single ? `Its industry is ${boatName(best.industry)}.` : `Its best industry is ${boatName(best.industry)}, its worst ${boatName(worst.industry)}.`
+    } Portfolios of ${industriesPhrase(n)} range ${rangeSentence(sp)}. ${behindSentence(sp)}. The whole market is worth ${formatCurrency(row.wholeValue)}.`,
   };
 }
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(n: number, draw: number, month: number): string {
   const t = labelText(n, monthRow(n, draw, statementMonth(month)));
-  return `A harbor on a windswept coast. ${boatsPhrase(n)} are out on the water, each one a real US industry; the sea turns rough when the whole fleet falls. ${t.sentence}`;
+  return `A harbor on a windswept coast. ${boatsPhrase(n)} are out on the water, each one a real US industry; the sea turns rough when the whole market falls. ${t.sentence}`;
 }
 
 /** Spoken after a scrub: "March 1974. Your 10 boats are worth ..." */
@@ -121,7 +123,7 @@ export function scrubSentence(n: number, draw: number, month: number): string {
 export function fleetSentence(n: number, draw: number, month: number, anotherFleet: boolean): string {
   const row = monthRow(n, draw, statementMonth(month));
   const lead = anotherFleet ? `Another fleet of ${boatsPhrase(n)}.` : `${boatsPhrase(n)}.`;
-  return `${lead} ${row.label}: worth ${formatCurrency(row.fleetValue)}. ${rangeSentence(row.spread)[0].toUpperCase()}${rangeSentence(row.spread).slice(1)} across fleets this size.`;
+  return `${lead} ${row.label}: worth ${formatCurrency(row.fleetValue)}. ${rangeSentence(row.spread)[0].toUpperCase()}${rangeSentence(row.spread).slice(1)} across portfolios this size.`;
 }
 
 /* ---------------------------------------------------------------- how this is calculated */

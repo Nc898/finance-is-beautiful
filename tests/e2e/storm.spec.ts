@@ -93,11 +93,11 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('#scene')).toHaveAttribute('aria-label', /harbor/);
     const row = monthRow(10, 0, 0);
     const l = await labels(page);
-    expect(l.count).toBe('(10 boats)');
+    expect(l.count).toBe('(10 industries)');
     expect(l.fleet).toBe(formatCurrency(row.fleetValue));
     expect(l.whole).toBe(formatCurrency(row.wholeValue));
-    expect(l.head).toBe('Fleets of 10 boats');
-    expect(l.range).toBe(`from ${formatCurrency(row.spread.worst)} to ${formatCurrency(row.spread.best)}, typically ${formatCurrency(row.spread.median)}`);
+    expect(l.head).toBe('Portfolios of 10 industries');
+    expect(l.range).toBe(`from ${formatCurrency(row.spread.worst)} to ${formatCurrency(row.spread.best)}, median ${formatCurrency(row.spread.median)}`);
     expect(l.best).toMatch(/^Best: \S/);
     expect(l.worst).toMatch(/^Worst: \S/);
     await expect(page.locator('#age-readout')).toHaveText('Jul 1969');
@@ -139,18 +139,18 @@ test.describe('Weather the Storm', () => {
     await setBoats(page, 1);
     await scrub(page, LAST);
     const l = await labels(page);
-    expect(l.count).toBe('(1 boat)');
-    expect(l.head).toBe('Single boats');
-    expect(l.range).toBe('from $10,545 to $4,778,869, typically $260,303');
-    expect(l.behind).toBe('36 of 49 are behind the whole fleet');
+    expect(l.count).toBe('(1 industry)');
+    expect(l.head).toBe('Single industries');
+    expect(l.range).toBe('from $10,545 to $4,778,869, median $260,303');
+    expect(l.behind).toBe('36 of 49 are below the market');
     expect(l.whole).toBe('$417,119');
     expect(l.worst).toBe('');
     await expect(page.locator('#age-readout')).toHaveText('Sep 2026');
     await setBoats(page, 49);
     const w = await labels(page);
     expect(w.fleet).toBe('$417,119');
-    expect(w.range).toBe('Only one: every boat.');
-    expect(w.behind).toBe('No spread left');
+    expect(w.range).toBe('Only one: all 49 industries.');
+    expect(w.behind).toBe('It is the whole market');
   });
 
   test('the scene frame carries the fleet, the weather and a one-frame scrub flag', async ({ page }) => {
@@ -193,7 +193,7 @@ test.describe('Weather the Storm', () => {
     expect((await state(page)).n).toBe(20);
     await expect(page.locator('#boats-readout')).toHaveText('20');
     await expect(page.locator('#boats')).toHaveAttribute('aria-valuetext', '20 boats');
-    expect((await labels(page)).head).toBe('Fleets of 20 boats');
+    expect((await labels(page)).head).toBe('Portfolios of 20 industries');
     const after = (await page.evaluate(() => window.__storm.frame()))!;
     expect(after.n).toBe(20);
     expect(after.boats).toHaveLength(20);
@@ -221,7 +221,7 @@ test.describe('Weather the Storm', () => {
     expect(second.draw).toBe(1);
     expect(second.boats.map((b) => b.industry)).not.toEqual(first.boats.map((b) => b.industry));
     // the spread is about all fleets of that size, so it is the same for both
-    expect((await labels(page)).head).toBe('Fleets of 10 boats');
+    expect((await labels(page)).head).toBe('Portfolios of 10 industries');
     // the clock did not move
     expect(s.month).toBe(0);
   });
@@ -255,7 +255,7 @@ test.describe('Weather the Storm', () => {
     await expect(cap(page).locator('.cap-1')).toHaveText('July 1969: $10,000 goes to sea.');
     await scrub(page, at(1974, 6));
     await expect(cap(page).locator('.cap-1')).toHaveText('1973 to 1974: the oil shock and a long bear market.');
-    await expect(cap(page).locator('.cap-2')).toHaveText('The whole fleet fell 55%, May 1972 to Sep 1974.');
+    await expect(cap(page).locator('.cap-2')).toHaveText('The whole market fell 55%, May 1972 to Sep 1974.');
     await scrub(page, at(1987, 10));
     await expect(cap(page).locator('.cap-1')).toHaveText('October 1987: Black Monday.');
     await scrub(page, at(2008, 10));
@@ -264,8 +264,8 @@ test.describe('Weather the Storm', () => {
     await expect(cap(page).locator('.cap-1')).toHaveText('March 2020: the pandemic crash.');
     await setBoats(page, 1);
     await scrub(page, LAST);
-    await expect(cap(page).locator('.cap-1')).toHaveText('One boat: from $10,545 to $4,778,869, typically $260,303.');
-    await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 are behind the whole fleet.');
+    await expect(cap(page).locator('.cap-1')).toHaveText('One industry: from $10,545 to $4,778,869, median $260,303.');
+    await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 are below the market.');
   });
 
   test('play, pause and speed work; Play at the end starts again from July 1969', async ({ page }) => {
@@ -331,7 +331,7 @@ test.describe('Weather the Storm', () => {
     expect(s.playing).toBe(false);
     await scrub(page, LAST);
     await setBoats(page, 1);
-    expect((await labels(page)).range).toBe('from $10,545 to $4,778,869, typically $260,303');
+    expect((await labels(page)).range).toBe('from $10,545 to $4,778,869, median $260,303');
   });
 });
 

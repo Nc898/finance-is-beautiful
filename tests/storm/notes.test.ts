@@ -32,20 +32,20 @@ describe('the notes follow the month', () => {
   });
 
   it('the storm notes carry the real depths and months', () => {
-    expect(noteAt(at(1974, 6), 10, 0).secondary).toBe('The whole fleet fell 55%, May 1972 to Sep 1974.');
-    expect(noteAt(at(1987, 10), 10, 0).secondary).toBe('Lightning struck 40 of the 49 industries. The whole fleet lost 25%.');
-    expect(noteAt(at(2008, 10), 10, 0).secondary).toBe('The whole fleet fell 49%, Oct 2007 to Feb 2009.');
-    expect(noteAt(at(2020, 3), 10, 0).secondary).toBe('The whole fleet fell 21%, Dec 2019 to Mar 2020.');
-    expect(noteAt(at(2022, 6), 10, 0).secondary).toBe('The whole fleet fell 23%, Dec 2021 to Sep 2022.');
+    expect(noteAt(at(1974, 6), 10, 0).secondary).toBe('The whole market fell 55%, May 1972 to Sep 1974.');
+    expect(noteAt(at(1987, 10), 10, 0).secondary).toBe('Lightning struck 40 of the 49 industries. The whole market lost 25%.');
+    expect(noteAt(at(2008, 10), 10, 0).secondary).toBe('The whole market fell 49%, Oct 2007 to Feb 2009.');
+    expect(noteAt(at(2020, 3), 10, 0).secondary).toBe('The whole market fell 21%, Dec 2019 to Mar 2020.');
+    expect(noteAt(at(2022, 6), 10, 0).secondary).toBe('The whole market fell 23%, Dec 2021 to Sep 2022.');
   });
 
   it('the start and the end say the stake and the spread by fleet size', () => {
     expect(noteAt(0, 10, 0).primary).toBe('July 1969: $10,000 goes to sea.');
     const one = noteAt(LAST, 1, 0);
-    expect(one.primary).toBe('One boat: from $10,545 to $4,778,869, typically $260,303.');
-    expect(one.secondary).toBe('36 of 49 are behind the whole fleet.');
-    expect(noteAt(LAST, 49, 0).primary).toBe('All 49 boats: $417,119.');
-    expect(noteAt(LAST, 10, 0).secondary).toMatch(/^\d+% are behind the whole fleet\.$/);
+    expect(one.primary).toBe('One industry: from $10,545 to $4,778,869, median $260,303.');
+    expect(one.secondary).toBe('36 of 49 are below the market.');
+    expect(noteAt(LAST, 49, 0).primary).toBe('All 49 industries: $417,119.');
+    expect(noteAt(LAST, 10, 0).secondary).toMatch(/^\d+% are below the market\.$/);
   });
 
   it('no note uses an em-dash, and the live ones follow the month', () => {
@@ -67,19 +67,19 @@ describe('the labels\' words', () => {
   it('say real figures for the first month and the last', () => {
     const row = monthRow(1, 0, LAST);
     const t = labelText(1, row);
-    expect(t.fleetCount).toBe('1 boat');
+    expect(t.fleetCount).toBe('1 industry');
     expect(t.fleetWorst).toBe('');
-    expect(t.spreadHead).toBe('Single boats');
-    expect(t.spreadRange.join('')).toBe('from $10,545 to $4,778,869, typically $260,303');
-    expect(t.spreadBehind).toBe('36 of 49 are behind the whole fleet');
+    expect(t.spreadHead).toBe('Single industries');
+    expect(t.spreadRange.join('')).toBe('from $10,545 to $4,778,869, median $260,303');
+    expect(t.spreadBehind).toBe('36 of 49 are below the market');
     expect(t.wholeValue).toBe('$417,119');
     const t10 = labelText(10, monthRow(10, 0, LAST));
-    expect(t10.spreadHead).toBe('Fleets of 10 boats');
+    expect(t10.spreadHead).toBe('Portfolios of 10 industries');
     expect(t10.fleetBest).toMatch(/^Best: \S/);
     expect(t10.fleetWorst).toMatch(/^Worst: \S/);
   });
 
-  it('the best and worst are by growth, and a fleet of 49 is the whole fleet', () => {
+  it('the best and worst are by growth, and a portfolio of all 49 is the whole market', () => {
     const row = monthRow(10, 0, LAST);
     const { best, worst } = bestAndWorst(row.boats);
     for (const b of row.boats) {
@@ -87,9 +87,9 @@ describe('the labels\' words', () => {
       expect(b.multiple).toBeGreaterThanOrEqual(worst.multiple);
     }
     const sp = spread(49, LAST);
-    expect(rangeParts(sp)).toEqual(['Only one: every boat.', '']);
-    expect(rangeSentence(sp)).toBe('only one fleet of 49, at $417,119');
-    expect(behindSentence(sp)).toBe('No spread left');
+    expect(rangeParts(sp)).toEqual(['Only one: all 49 industries.', '']);
+    expect(rangeSentence(sp)).toBe('only one portfolio of 49, at $417,119');
+    expect(behindSentence(sp)).toBe('It is the whole market');
   });
 
   it('the formula shows the fleet\'s own numbers', () => {
