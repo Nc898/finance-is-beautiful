@@ -192,7 +192,7 @@ test.describe('Weather the Storm', () => {
     await frames(page, 3);
     expect((await state(page)).n).toBe(20);
     await expect(page.locator('#boats-readout')).toHaveText('20');
-    await expect(page.locator('#boats')).toHaveAttribute('aria-valuetext', '20 boats');
+    await expect(page.locator('#boats')).toHaveAttribute('aria-valuetext', '20 industries');
     expect((await labels(page)).head).toBe('Portfolios of 20 industries');
     const after = (await page.evaluate(() => window.__storm.frame()))!;
     expect(after.n).toBe(20);
@@ -209,10 +209,10 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('#boat-ticks .tick-label')).toHaveText(['1', '5', '10', '20', '49']);
   });
 
-  test('"Another fleet" draws a different fleet of the same size', async ({ page }) => {
+  test('"Another portfolio" draws a different portfolio of the same size', async ({ page }) => {
     await gotoStorm(page);
     const first = (await page.evaluate(() => window.__storm.frame()))!;
-    await page.getByRole('button', { name: 'Another fleet' }).click();
+    await page.getByRole('button', { name: 'Another portfolio' }).click();
     await frames(page, 3);
     const s = await state(page);
     expect(s.draw).toBe(1);
@@ -228,7 +228,7 @@ test.describe('Weather the Storm', () => {
 
   test("a boat's name is only on screen with its boat, and goes with it as the fleet sails in", async ({ page }) => {
     await gotoStorm(page);
-    await page.getByRole('button', { name: 'Another fleet' }).click();
+    await page.getByRole('button', { name: 'Another portfolio' }).click();
     // over the new fleet's arrival (boats waiting their turn, sailing in past the edge): every name shown is under a
     // boat drawn that frame, and every boat drawn has its name
     for (let i = 0; i < 24; i++) {
@@ -442,8 +442,8 @@ test.describe('Weather the Storm: accessibility', () => {
   test('a change of fleet is said, politely', async ({ page }) => {
     await gotoStorm(page);
     await setBoats(page, 5);
-    await expect(page.locator('#announcer')).toContainText('5 boats.');
-    await page.getByRole('button', { name: 'Another fleet' }).click();
-    await expect(page.locator('#announcer')).toContainText('Another fleet of 5 boats.');
+    await expect(page.locator('#announcer')).toContainText('5 industries.');
+    await page.getByRole('button', { name: 'Another portfolio' }).click();
+    await expect(page.locator('#announcer')).toContainText('Another portfolio of 5 industries.');
   });
 });

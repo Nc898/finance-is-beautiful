@@ -119,10 +119,10 @@ export function scrubSentence(n: number, draw: number, month: number): string {
   return labelText(n, monthRow(n, draw, statementMonth(month))).sentence;
 }
 
-/** Spoken when the fleet changes. */
+/** Spoken when the portfolio changes. */
 export function fleetSentence(n: number, draw: number, month: number, anotherFleet: boolean): string {
   const row = monthRow(n, draw, statementMonth(month));
-  const lead = anotherFleet ? `Another fleet of ${boatsPhrase(n)}.` : `${boatsPhrase(n)}.`;
+  const lead = anotherFleet ? `Another portfolio of ${industriesPhrase(n)}.` : `${industriesPhrase(n)}.`;
   return `${lead} ${row.label}: worth ${formatCurrency(row.fleetValue)}. ${rangeSentence(row.spread)[0].toUpperCase()}${rangeSentence(row.spread).slice(1)} across portfolios this size.`;
 }
 

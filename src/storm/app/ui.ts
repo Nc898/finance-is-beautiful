@@ -22,7 +22,7 @@ import {
   boatMarks,
   boatName,
   boatRows,
-  boatsPhrase,
+  industriesPhrase,
   fetchedText,
   filledText,
   fleetFormula,
@@ -807,7 +807,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const n = state.n;
     if (Number(boatsSlider.value) !== n) boatsSlider.value = String(n);
     boatsSlider.style.setProperty('--frac', String((n - BOATS_MIN) / (BOATS_MAX - BOATS_MIN)));
-    boatsSlider.setAttribute('aria-valuetext', boatsPhrase(n));
+    boatsSlider.setAttribute('aria-valuetext', industriesPhrase(n));
     setText(boatsReadout, String(n));
   }
 

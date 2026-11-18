@@ -91,17 +91,17 @@
         </div>
 
         <fieldset class="set fleet-set" id="fleet-set">
-          <legend>Your fleet</legend>
+          <legend>Your portfolio</legend>
           <div class="boats-head">
-            <label class="boats-label" for="boats">Boats</label>
+            <label class="boats-label" for="boats">Industries</label>
             <output class="boats-readout" id="boats-readout" for="boats">10</output>
             <button type="button" class="btn another" id="btn-another">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h10.6M12.4 5.3l3.4 3.2-3.4 3.2M19 15.5H8.4M11.6 12.3 8.2 15.5l3.4 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span>Another fleet</span>
+              <span>Another portfolio</span>
             </button>
           </div>
           <div class="scale boats-scale">
-            <input type="range" id="boats" min="1" max="49" step="1" value="10" aria-label="Boats in your fleet" aria-valuetext="10 boats" />
+            <input type="range" id="boats" min="1" max="49" step="1" value="10" aria-label="Industries in your portfolio" aria-valuetext="10 industries" />
             <div class="scale-ticks" id="boat-ticks" aria-hidden="true"></div>
           </div>
         </fieldset>
@@ -192,7 +192,7 @@
         <li>Returns: Kenneth R. French Data Library. Prices: U.S. Bureau of Labor Statistics. It is history, not a forecast.</li>
       </ul>
       <div class="intro-foot">
-        <p class="intro-hint">Slide the boats, press Play, or drag the timeline to move through the years.</p>
+        <p class="intro-hint">Set how many industries, press Play, or drag the timeline to move through the years.</p>
         <button class="intro-go" type="submit" value="done" data-intro-close>Start exploring</button>
       </div>
     </form>
