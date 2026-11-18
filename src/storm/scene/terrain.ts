@@ -102,6 +102,30 @@ const HAZE = '#C9CDC6';
  */
 const genX1 = (): number => Math.max(2100, PAINT.x1);
 
+/** the far headland's skyline as painted: the plan's line with a little life in it (none at the cliff's top) */
+const FAR_SKY: Pt[] = (() => {
+  const nz = makeNoise2D(7313);
+  return FAR_S.map(([x, y]) => {
+    const k = clamp((x - 612) / 50, 0, 1);
+    return [x, y + k * ((nz(x * 0.011, 0.3) - 0.5) * 5.5 + (nz(x * 0.045, 1.7) - 0.5) * 1.6)] as Pt;
+  });
+})();
+
+/** the far headland's outline (world): its skyline, down to the horizon behind the main hill */
+export function farHeadPoly(): number[] {
+  const poly = flat(FAR_SKY);
+  poly.push(PAINT.x1, FAR_SKY[FAR_SKY.length - 1]![1], PAINT.x1, 330, 790, 330, 694, HORIZON);
+  return poly;
+}
+
+/** the main hill's outline (world): its ridge, the right edge, the harbor and the shore (it stands in front of the far headland) */
+export function hillPoly(): number[] {
+  const land = flat(RIDGE_S);
+  land.push(PAINT.x1, RIDGE_S[RIDGE_S.length - 1]![1], PAINT.x1, 760, 1004, 760, 998, 640);
+  for (const [x, y] of SHORE_J) land.push(x, y);
+  return land;
+}
+
 /**
  * the far headland, miles off: cool and pale, but still land. Its skyline rises and dips a little; its upper slope
  * catches the light; shallow combes run down its face; a patchwork of fields and hedges is only hinted, with a farm
@@ -109,15 +133,9 @@ const genX1 = (): number => Math.max(2100, PAINT.x1);
  * the valley where it runs back behind the main hill (so the two never meet at a seam).
  */
 function paintFarHead(ctx: CanvasRenderingContext2D, rnd: Rand): void {
-  const nz = makeNoise2D(7313);
-  // the skyline: the plan's line with a little life in it (none at the cliff's top, which is the plan's own)
-  const sky: Pt[] = FAR_S.map(([x, y]) => {
-    const k = clamp((x - 612) / 50, 0, 1);
-    return [x, y + k * ((nz(x * 0.011, 0.3) - 0.5) * 5.5 + (nz(x * 0.045, 1.7) - 0.5) * 1.6)] as Pt;
-  });
+  const sky = FAR_SKY;
   const skyY = (x: number): number => yOn(sky, x);
-  const poly = flat(sky);
-  poly.push(PAINT.x1, sky[sky.length - 1]![1], PAINT.x1, 330, 790, 330, 694, HORIZON);
+  const poly = farHeadPoly();
   gradeFill(ctx, poly, 0, 110, 0, HORIZON, [
     [0, '#9EACA8', 0.96],
     [0.45, '#A9B5AE', 0.96],
@@ -818,9 +836,7 @@ export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tic
   ctx.save();
   paintFarHead(ctx, new Rand(seed + 2));
   await tick();
-  const land = flat(RIDGE_S);
-  land.push(PAINT.x1, RIDGE_S[RIDGE_S.length - 1]![1], PAINT.x1, 760, 1004, 760, 998, 640);
-  for (const [x, y] of SHORE_J) land.push(x, y);
+  const land = hillPoly();
   gradeFill(ctx, land, 0, 70, 0, 620, [
     [0, '#B4B085', 0.97],
     [0.2, '#A39E6C', 0.97],

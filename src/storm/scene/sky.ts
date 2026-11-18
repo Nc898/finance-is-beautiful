@@ -435,6 +435,20 @@ export class Sky {
     this.shaft = sc;
   }
 
+  /** the sky's colour low down, near the horizon (where the far headland stands), for the rain's haze over it */
+  hazeColor(env: Env): string {
+    const { storm, overcast } = env;
+    const at = (k: 'mid' | 'low') => {
+      const a = SKY_STOPS.calm[k];
+      const b = SKY_STOPS.over[k];
+      const c = SKY_STOPS.storm[k];
+      return [a[0] + (b[0] - a[0]) * overcast, a[1] + (b[1] - a[1]) * overcast, a[2] + (b[2] - a[2]) * overcast].map((v, i) => v + (c[i]! - v) * storm);
+    };
+    const lo = at('low');
+    const mid = at('mid');
+    return mixRgb(lo, mid, 0.12);
+  }
+
   /** the sky wash, the sun's glow, the clouds and the veil; `phase` is the wind's integral (never jumps) */
   draw(ctx: CanvasRenderingContext2D, env: Env, phase: number, view: { x0: number; x1: number; y0: number; y1: number }): void {
     const { storm, overcast } = env;

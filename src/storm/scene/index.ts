@@ -13,8 +13,8 @@
  */
 import type { StormFrame, StormLabel, StormSceneAPI, StormScreenPoint, StormBoatPoint } from '../types';
 import { ensurePaperTile } from '../../scene/sprites';
-import { Rand } from '../../scene/prng';
-import { makeCanvas, paintPaperBackdrop } from '../../scene/watercolor';
+import { Rand, clamp } from '../../scene/prng';
+import { makeCanvas, paintPaperBackdrop, tracePoly } from '../../scene/watercolor';
 import { yieldTask } from '../../shared/yieldTask';
 import { settledLayout } from '../../shared/settledLayout';
 import { LABEL_X, VIEW, fitPaint } from './geom';
@@ -26,7 +26,7 @@ import { envFrom, type Env } from './env';
 import { Sky } from './sky';
 import { SeaMarks, paintSeaWash, type Coast } from './sea';
 import { granulate } from './boatInk';
-import { headlandPoly, paintHeadland, paintHill } from './terrain';
+import { farHeadPoly, headlandPoly, hillPoly, paintHeadland, paintHill } from './terrain';
 import { eraseGlow, paintTown, paneGlow, type Chimney, type Glow } from './buildings';
 import { paintLighthouse, paintMole } from './mole';
 import { QUAY_LANTERN, paintQuay } from './quay';
@@ -49,6 +49,10 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
   let paper: HTMLCanvasElement | null = null;
   let back: HTMLCanvasElement | null = null;
   let land: HTMLCanvasElement | null = null;
+  /** the far headland where it can be seen (device px, cropped to it), and the rain's haze tinted over it */
+  let farMask: { cv: HTMLCanvasElement; x: number; y: number } | null = null;
+  let farTint: HTMLCanvasElement | null = null;
+  let farTintKey = '';
   let chimneys: Chimney[] = [];
   let quay: HTMLCanvasElement | null = null;
   let lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement; x: number; y: number } | null = null;
@@ -121,6 +125,33 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const wv = { x0: -c.ox / c.s, x1: (c.cssW - c.ox) / c.s, y0: -c.oy / c.s, y1: (c.cssH - c.oy) / c.s };
       const ld = layer();
       await paintHill(ld.g, 2203, tick, wv);
+      // the far headland as seen past the main hill and the headland spur: in a storm the rain hazes it into the sky
+      const farNext = (() => {
+        const x0 = Math.floor((c.ox + 560 * c.s) * c.dpr);
+        const y0 = Math.max(0, Math.floor((c.oy + 90 * c.s) * c.dpr));
+        const x1 = Math.ceil((c.ox + 1200 * c.s) * c.dpr);
+        const y1 = Math.ceil((c.oy + 340 * c.s) * c.dpr);
+        if (x1 <= x0 || y1 <= y0) return null;
+        // its outline softened (the rain's haze reaches a little past its skyline), then the nearer land cut out crisp
+        const raw = makeCanvas(x1 - x0, y1 - y0);
+        const rg = raw.getContext('2d')!;
+        rg.setTransform(S, 0, 0, S, c.ox * c.dpr - x0, c.oy * c.dpr - y0);
+        tracePoly(rg, farHeadPoly());
+        rg.fillStyle = '#000';
+        rg.fill();
+        const cv = makeCanvas(x1 - x0, y1 - y0);
+        const g = cv.getContext('2d')!;
+        g.filter = `blur(${Math.max(1, 2.2 * S).toFixed(1)}px)`;
+        g.drawImage(raw, 0, 0);
+        g.filter = 'none';
+        g.setTransform(S, 0, 0, S, c.ox * c.dpr - x0, c.oy * c.dpr - y0);
+        g.globalCompositeOperation = 'destination-out';
+        tracePoly(g, hillPoly());
+        g.fill();
+        tracePoly(g, headlandPoly());
+        g.fill();
+        return { cv, x: x0, y: y0 };
+      })();
       if (!alive()) return;
       lap('hill');
       // the lamps behind the windows are painted with the town, and taken out wherever something nearer stands
@@ -256,6 +287,9 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       paper = pp;
       back = bk.cv;
       land = ld.cv;
+      farMask = farNext;
+      farTint = null;
+      farTintKey = '';
       chimneys = chim;
       quay = qy.cv;
       lamps = lampsNext;
@@ -315,6 +349,24 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       sky.drawShafts(ctx, env, windPhase);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (land) ctx.drawImage(land, 0, 0);
+      // the far headland fading into the rain as the weather closes in (the sky's own colour low down, over it)
+      const haze = clamp(env.storm * 0.86 + env.overcast * 0.18, 0, 0.88);
+      if (farMask && sky && haze > 0.02) {
+        const col = sky.hazeColor(env);
+        if (!farTint || col !== farTintKey) {
+          if (!farTint) farTint = makeCanvas(farMask.cv.width, farMask.cv.height);
+          const g = farTint.getContext('2d')!;
+          g.globalCompositeOperation = 'copy';
+          g.drawImage(farMask.cv, 0, 0);
+          g.globalCompositeOperation = 'source-in';
+          g.fillStyle = col;
+          g.fillRect(0, 0, farTint.width, farTint.height);
+          farTintKey = col;
+        }
+        ctx.globalAlpha = haze;
+        ctx.drawImage(farTint, farMask.x, farMask.y);
+        ctx.globalAlpha = 1;
+      }
       ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
       // the waves crashing on the cliffs and walls throw their spray up over them
       marks.drawCrashes(ctx);
