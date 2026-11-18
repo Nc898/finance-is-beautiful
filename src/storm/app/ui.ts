@@ -192,6 +192,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const spreadRangeA = $('spread-range-a');
   const spreadRangeB = $('spread-range-b');
   const spreadBehind = $('spread-behind');
+  const spreadMin = $('spread-min');
+  const spreadMax = $('spread-max');
   const wholeValueEl = $('whole-value');
   const wholeSub = $('whole-sub');
   const chart = createRangeChart($('spread-chart') as unknown as SVGElement);
@@ -357,6 +359,10 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     setText(wholeValueEl, t.wholeValue);
     setText(wholeSub, t.wholeSub);
     chart.draw(row.spread, row.month, row.fleetValue, row.wholeValue, state.n * 0.37);
+    // the ends of the scale: the least and the most any single industry is worth this month
+    const ends = industryRange(row.month);
+    setText(spreadMin, formatCurrency(ends.min));
+    setText(spreadMax, formatCurrency(ends.max));
     // (the sizes are fixed by the stylesheet; they are measured when the layout changes, never per month)
   }
 

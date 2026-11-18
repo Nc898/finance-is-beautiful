@@ -43,9 +43,9 @@ describe('the notes follow the month', () => {
     expect(noteAt(0, 10, 0).primary).toBe('July 1969: $10,000 goes to sea.');
     const one = noteAt(LAST, 1, 0);
     expect(one.primary).toBe('One industry: from $10,545 to $4,778,869, median $260,303.');
-    expect(one.secondary).toBe('36 of 49 are below the market.');
+    expect(one.secondary).toBe('36 of 49 industries are below the market.');
     expect(noteAt(LAST, 49, 0).primary).toBe('All 49 industries: $417,119.');
-    expect(noteAt(LAST, 10, 0).secondary).toMatch(/^\d+% are below the market\.$/);
+    expect(noteAt(LAST, 10, 0).secondary).toMatch(/^\d+% of these portfolios are below the market\.$/);
   });
 
   it('no note uses an em-dash, and the live ones follow the month', () => {
@@ -71,7 +71,7 @@ describe('the labels\' words', () => {
     expect(t.fleetWorst).toBe('');
     expect(t.spreadHead).toBe('Single industries');
     expect(t.spreadRange.join('')).toBe('from $10,545 to $4,778,869, median $260,303');
-    expect(t.spreadBehind).toBe('36 of 49 are below the market');
+    expect(t.spreadBehind).toBe('36 of 49 industries are below the market');
     expect(t.wholeValue).toBe('$417,119');
     const t10 = labelText(10, monthRow(10, 0, LAST));
     expect(t10.spreadHead).toBe('Portfolios of 10 industries');

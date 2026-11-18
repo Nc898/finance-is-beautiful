@@ -54,17 +54,20 @@ export function rangeParts(sp: Spread): [string, string] {
   return [`from ${lo} to ${hi}, `, `median ${formatCurrency(sp.median)}`];
 }
 
-/** "36 of 49 are below the market", "69% are below the market" (the whole market: all 49 industries, equal shares) */
+/**
+ * "36 of 49 industries are below the market", "69% of these portfolios are below the market" (the whole market: all 49
+ * industries, equal shares). It says what is counted: single industries, or the portfolios of this size.
+ */
 export function behindSentence(sp: Spread): string {
   if (sp.n === FLEET_MAX) return 'It is the whole market';
   const share = sp.behindWhole;
   if (sp.exact) {
     const k = Math.round(share * 49);
-    return `${k} of 49 are below the market`;
+    return `${k} of 49 ${sp.n === 1 ? 'industries' : 'portfolios'} are below the market`;
   }
-  if (share <= 0) return 'None are below the market';
-  if (share >= 1) return 'All are below the market';
-  return `${formatShare(share)} are below the market`;
+  if (share <= 0) return 'None of these portfolios are below the market';
+  if (share >= 1) return 'All of these portfolios are below the market';
+  return `${formatShare(share)} of these portfolios are below the market`;
 }
 
 export interface LabelText {

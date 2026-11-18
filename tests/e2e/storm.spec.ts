@@ -142,7 +142,7 @@ test.describe('Weather the Storm', () => {
     expect(l.count).toBe('(1 industry)');
     expect(l.head).toBe('Single industries');
     expect(l.range).toBe('from $10,545 to $4,778,869, median $260,303');
-    expect(l.behind).toBe('36 of 49 are below the market');
+    expect(l.behind).toBe('36 of 49 industries are below the market');
     expect(l.whole).toBe('$417,119');
     expect(l.worst).toBe('');
     await expect(page.locator('#age-readout')).toHaveText('Sep 2026');
@@ -265,7 +265,7 @@ test.describe('Weather the Storm', () => {
     await setBoats(page, 1);
     await scrub(page, LAST);
     await expect(cap(page).locator('.cap-1')).toHaveText('One industry: from $10,545 to $4,778,869, median $260,303.');
-    await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 are below the market.');
+    await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 industries are below the market.');
   });
 
   test('play, pause and speed work; Play at the end starts again from July 1969', async ({ page }) => {
