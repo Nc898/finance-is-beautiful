@@ -75,8 +75,8 @@ describe('the labels\' words', () => {
     expect(t.wholeValue).toBe('$417,119');
     const t10 = labelText(10, monthRow(10, 0, LAST));
     expect(t10.spreadHead).toBe('Portfolios of 10 industries');
-    expect(t10.fleetBest).toMatch(/^Best: \S/);
-    expect(t10.fleetWorst).toMatch(/^Worst: \S/);
+    expect(t10.fleetBest).toMatch(/^Best industry: \S/);
+    expect(t10.fleetWorst).toMatch(/^Worst industry: \S/);
   });
 
   it('the best and worst are by growth, and a portfolio of all 49 is the whole market', () => {

@@ -74,7 +74,7 @@ export interface LabelText {
   /** "Your fleet" and how many boats */
   fleetCount: string;
   fleetValue: string;
-  /** "Best: Aircraft" and "Worst: Steel" (a single boat has just its name in the first line) */
+  /** "Best industry: Aircraft" and "Worst industry: Steel" (a single boat has just its name in the first line) */
   fleetBest: string;
   fleetWorst: string;
   /** "Portfolios of 10 industries" */
@@ -97,8 +97,8 @@ export function labelText(n: number, row: MonthRow): LabelText {
   return {
     fleetCount: industriesPhrase(n),
     fleetValue: formatCurrency(row.fleetValue),
-    fleetBest: single ? boatName(best.industry) : `Best: ${boatName(best.industry)}`,
-    fleetWorst: single ? '' : `Worst: ${boatName(worst.industry)}`,
+    fleetBest: single ? boatName(best.industry) : `Best industry: ${boatName(best.industry)}`,
+    fleetWorst: single ? '' : `Worst industry: ${boatName(worst.industry)}`,
     spreadHead: single ? 'Single industries' : `Portfolios of ${n} industries`,
     spreadRange: rangeParts(sp),
     spreadBehind: behindSentence(sp),

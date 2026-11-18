@@ -81,6 +81,23 @@ function setText(el: HTMLElement, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
 
+/** "Best industry: Coal" as its key and its name, so narrow slips can put the name on a line of its own */
+function setKeyed(el: HTMLElement, text: string): void {
+  if (el.textContent === text) return;
+  const i = text.indexOf(': ');
+  if (i < 0) {
+    el.textContent = text;
+    return;
+  }
+  el.replaceChildren(el_('span', text.slice(0, i + 1), 'slip-k'), ' ', el_('span', text.slice(i + 2), 'slip-v'));
+}
+const el_ = (tag: 'span', text: string, cls: string): HTMLSpanElement => {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  e.className = cls;
+  return e;
+};
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (text !== undefined) e.textContent = text;
@@ -350,8 +367,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     labelsKey = key;
     setText(fleetCount, `(${t.fleetCount})`);
     setText(fleetValue, t.fleetValue);
-    setText(fleetBest, t.fleetBest);
-    setText(fleetWorst, t.fleetWorst);
+    setKeyed(fleetBest, t.fleetBest);
+    setKeyed(fleetWorst, t.fleetWorst);
     setText(spreadHead, t.spreadHead);
     setText(spreadRangeA, t.spreadRange[0]);
     setText(spreadRangeB, t.spreadRange[1]);

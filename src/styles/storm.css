@@ -1008,7 +1008,8 @@ body[data-ready] .panel-toggle {
 /* ---------- Weather the Storm: the labels in the bottom band ---------- */
 
 .overlay {
-  --label-w: 200px;
+  /* wide enough for "Worst industry: Restaurants and hotels" on one line */
+  --label-w: 248px;
   --range-w: 300px;
 }
 
@@ -1394,6 +1395,28 @@ body[data-ready] .panel-toggle {
 
   .slip-line {
     font-size: 11.5px;
+  }
+
+  /* too narrow for "Best industry: Restaurants and hotels": the name goes on a line of its own (two lines kept for
+     the fleet's best and worst always, so the slip keeps its height from month to month) */
+  .slip.fleet .slip-line {
+    min-height: 2.8em;
+  }
+
+  .slip.fleet .slip-v {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* the count on a line of its own, whatever the number, so the slip's height never changes with it */
+  .slip.fleet .slip-count {
+    display: block;
+  }
+
+  /* "All 49 industries, equal shares" in two lines rather than cut short */
+  .slip.whole .slip-line {
+    white-space: normal;
   }
 
   .range-paper {

@@ -98,8 +98,8 @@ test.describe('Weather the Storm', () => {
     expect(l.whole).toBe(formatCurrency(row.wholeValue));
     expect(l.head).toBe('Portfolios of 10 industries');
     expect(l.range).toBe(`from ${formatCurrency(row.spread.worst)} to ${formatCurrency(row.spread.best)}, median ${formatCurrency(row.spread.median)}`);
-    expect(l.best).toMatch(/^Best: \S/);
-    expect(l.worst).toMatch(/^Worst: \S/);
+    expect(l.best).toMatch(/^Best industry: \S/);
+    expect(l.worst).toMatch(/^Worst industry: \S/);
     await expect(page.locator('#age-readout')).toHaveText('Jul 1969');
     await page.waitForTimeout(800);
     expect(errors).toEqual([]);
