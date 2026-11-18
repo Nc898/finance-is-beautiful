@@ -11,6 +11,8 @@ come home rich or barely afloat; a fleet of many comes home steadier, and usuall
 - **Control:** the number of boats in the fleet, 1 to 49, with the real spread of outcomes across fleets of that size.
 - **Start:** July 1969, when all 49 industries have data. **Amounts:** in today's dollars (after inflation).
 - **Title:** "Weather the Storm".
+- **Choosing industries** (2026-11-18, the owner's request): the reader can also pick the portfolio's industries by
+  hand, from a list in the panel.
 
 ## The lesson (one sentence)
 Spread across many boats, the catch comes home steadier, and most single boats bring back less than the whole fleet.
@@ -41,8 +43,13 @@ boat here (and can sink outright, which no industry did). The figures are real h
 - **The spread for a fleet size n** at month m: across fleets of n boats drawn at random (a fixed seed, K = 2,000
   draws; for n = 1, 48 and 49, every possible fleet exactly), the worst, the 10th percentile, the median, the 90th
   percentile and the best, and the share of those fleets behind the whole fleet. Computed lazily per n and cached.
-- **The reader's fleet:** one particular fleet of n boats (a fixed seed per n; "Another fleet" draws the next one),
-  shown in the harbor with each boat's name, so the abstract spread has a concrete example.
+- **The reader's fleet:** one particular fleet of n boats (a fixed seed per n; "Another portfolio" draws the next
+  one), shown in the harbor with each boat's name, so the abstract spread has a concrete example. The reader can also
+  tick and untick industries by hand: a ticked one joins as the last boat, an unticked one leaves, and the rest stay.
+  A hand-picked fleet is registered in the engine as a draw of its own, below zero (`pickDraw`: the picks first, then
+  the other industries in the order they had), so the slider still adds and drops boats from the end and everything
+  keyed by (n, draw) is unchanged. The spread stays the spread of random portfolios of that size: the reader's picks
+  are the dot on it.
 - **Weather** (what the sea does at month m): from the whole fleet's value, its drawdown from its running peak (0 is
   calm; the 1973-74 low, -55%, is the roughest) and squalls from single months of the whole fleet as defined (buy and
   hold, today's dollars): October 1987 -25.3% (squall 1), October 2008 -17.0%, August 1998 -15.3%, March 2020 -13.0%. Each boat's own condition: its drawdown from its own peak
@@ -103,7 +110,9 @@ from $X to $Y. Most single boats end behind the whole fleet.").
 
 ## Controls (right panel, the sister demos' look)
 Play/pause, speed (0.1× to 5×; 1× = a year every 6 s, about 6 minutes end to end), the timeline (July 1969 to the last
-month), the boats slider (1 to 49, with 1, 5, 10, 20, 49 marked), "Another fleet", reduced motion, "How this is
+month), the industries slider (1 to 49, with 1, 5, 10, 20, 49 marked), "Another portfolio", "Choose industries" (a
+disclosure opening onto the 49 industries A to Z, each a checkbox ticked while it is in the portfolio; the last one
+left cannot be unticked; a change is announced, "Coal added: 11 industries."), reduced motion, "How this is
 calculated" (the formulas, the data sources and dates, the CPI month filled, the honesty line).
 
 ## Files

@@ -2,7 +2,7 @@
  * The single application state object plus small action functions.
  * No DOM access: everything here is unit-testable.
  */
-import { DATA_MONTHS, FLEET_MAX, FLEET_MIN } from '../engine';
+import { DATA_MONTHS, FLEET_MAX, FLEET_MIN, fleet, pickDraw } from '../engine';
 
 /** Playback speed, a multiple of the normal pace: anywhere from SPEED_MIN to SPEED_MAX, in tenths. */
 export type Speed = number;
@@ -23,14 +23,19 @@ export const clampBoats = (n: number): number => Math.min(BOATS_MAX, Math.max(BO
 /** The last month on the timeline. */
 export const LAST_MONTH = DATA_MONTHS - 1;
 
+/** What last changed the fleet: the slider, "Another portfolio", or an industry ticked or unticked in the list. */
+export type FleetChange = { kind: 'size' } | { kind: 'another' } | { kind: 'pick'; industry: number; added: boolean };
+
 /** Why subscribers were notified; discrete events only, never per frame. */
 export type Reason = 'fleet' | 'play' | 'pause' | 'speed' | 'scrub' | 'play-end' | 'reduced';
 
 export interface AppState {
   /** boats in the reader's fleet, 1 … 49 */
   n: number;
-  /** which fleet of that size (0 first; "Another fleet" counts up) */
+  /** which fleet of that size (0 first; "Another portfolio" counts up; below 0, one the reader picked by hand) */
   draw: number;
+  /** what last changed the fleet (for the announcement) */
+  change: FleetChange;
   /** THE clock, in months (float, 0 … LAST_MONTH). It starts at 0 (July 1969), paused: the viewer plays or drags it. */
   month: number;
   playing: boolean;
@@ -56,6 +61,8 @@ export interface Actions {
   setBoats(n: number): void;
   /** The next fleet of the same size. */
   anotherFleet(): void;
+  /** Add the industry to the fleet, or take it out (never the last one): the reader's own pick. */
+  toggleIndustry(industry: number): void;
   /** Play from where the clock is (from July 1969 again if it is at the end). */
   play(): void;
   pause(): void;
@@ -78,6 +85,7 @@ export function createStore(opts: { reducedMotion?: boolean; n?: number } = {}):
   const state: AppState = {
     n: clampBoats(opts.n ?? DEFAULT_BOATS),
     draw: 0,
+    change: { kind: 'size' },
     month: 0,
     playing: false,
     speed: 1,
@@ -87,17 +95,34 @@ export function createStore(opts: { reducedMotion?: boolean; n?: number } = {}):
   };
   const listeners = new Set<(r: Reason) => void>();
   const emit = (r: Reason) => listeners.forEach((fn) => fn(r));
+  /** the last random draw (a hand-picked fleet has a draw of its own, below zero) */
+  let random = 0;
 
   const actions: Actions = {
     setBoats(n) {
       const next = clampBoats(n);
       if (next === state.n) return;
       state.n = next;
+      state.change = { kind: 'size' };
       emit('fleet');
     },
 
     anotherFleet() {
-      state.draw += 1;
+      random += 1;
+      state.draw = random;
+      state.change = { kind: 'another' };
+      emit('fleet');
+    },
+
+    toggleIndustry(industry) {
+      const boats = fleet(state.n, state.draw);
+      const has = boats.includes(industry);
+      if (has && boats.length <= BOATS_MIN) return;
+      if (!has && (!Number.isInteger(industry) || industry < 0 || industry >= BOATS_MAX)) return;
+      const next = has ? boats.filter((i) => i !== industry) : [...boats, industry];
+      state.draw = pickDraw(next, state.draw);
+      state.n = next.length;
+      state.change = { kind: 'pick', industry, added: !has };
       emit('fleet');
     },
 

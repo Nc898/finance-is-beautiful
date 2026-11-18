@@ -1312,6 +1312,87 @@ body[data-ready] .panel-toggle {
   margin-top: 2px;
 }
 
+/* choosing the industries by hand: a disclosure under the slider, opening onto a short scrolling list of ticks */
+.pick > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 8px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pick > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pick > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.pick[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+@media (hover: hover) {
+  .pick > summary:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--rule-strong);
+    text-underline-offset: 3px;
+  }
+
+  .pick-item:hover {
+    background: var(--wash);
+  }
+}
+
+.pick-list {
+  max-height: 264px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.pick-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.pick-item input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+
+.pick-item:has(input:disabled) {
+  cursor: default;
+}
+
 .formula-lead {
   margin: 0 0 8px;
   font-size: 13px;

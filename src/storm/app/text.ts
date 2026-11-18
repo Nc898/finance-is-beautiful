@@ -1,4 +1,5 @@
 /** Pure text helpers shared by the UI, the loop and tests. No DOM access. */
+import type { FleetChange } from './store';
 import {
   CPI_FILLED,
   DATA_MONTHS,
@@ -122,10 +123,15 @@ export function scrubSentence(n: number, draw: number, month: number): string {
   return labelText(n, monthRow(n, draw, statementMonth(month))).sentence;
 }
 
-/** Spoken when the portfolio changes. */
-export function fleetSentence(n: number, draw: number, month: number, anotherFleet: boolean): string {
+/** Spoken when the portfolio changes: "Coal added: 11 industries. ...", "Another portfolio of 10 industries. ..." */
+export function fleetSentence(n: number, draw: number, month: number, change: FleetChange): string {
   const row = monthRow(n, draw, statementMonth(month));
-  const lead = anotherFleet ? `Another portfolio of ${industriesPhrase(n)}.` : `${industriesPhrase(n)}.`;
+  const lead =
+    change.kind === 'another'
+      ? `Another portfolio of ${industriesPhrase(n)}.`
+      : change.kind === 'pick'
+        ? `${boatName(change.industry)} ${change.added ? 'added' : 'taken out'}: ${industriesPhrase(n)}.`
+        : `${industriesPhrase(n)}.`;
   return `${lead} ${row.label}: worth ${formatCurrency(row.fleetValue)}. ${rangeSentence(row.spread)[0].toUpperCase()}${rangeSentence(row.spread).slice(1)} across portfolios this size.`;
 }
 

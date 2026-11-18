@@ -167,6 +167,7 @@ export const DRAW_SEED = 4;
  *  sailing in and one fewer is one sailing out (the fleet never reshuffles while the slider moves). */
 const orderCache = new Map<number, number[]>();
 function order(draw: number): number[] {
+  if (draw < 0) return picks.get(Math.floor(draw)) ?? order(0);
   const d = Math.max(0, Math.floor(draw));
   let o = orderCache.get(d);
   if (!o) {
@@ -181,6 +182,35 @@ function order(draw: number): number[] {
   }
   return o;
 }
+
+/**
+ * The reader's own choices. A fleet the reader picks by hand is registered as an order of all 49 (the picked boats
+ * first, then the rest in the order they had) under a draw of its own, below zero, so that everything keyed by (n, draw)
+ * keeps working: the slider still adds boats from the rest, and a new pick is a new draw (the caches never mix them).
+ */
+const picks = new Map<number, number[]>();
+let nextPick = -1;
+
+/** Register `boats` (distinct industry indexes, in the fleet's order) and return the draw that sails them. */
+export function pickDraw(boats: readonly number[], after: number): number {
+  const seen = new Set<number>();
+  const head: number[] = [];
+  for (const i of boats) {
+    if (Number.isInteger(i) && i >= 0 && i < N && !seen.has(i)) {
+      seen.add(i);
+      head.push(i);
+    }
+  }
+  const o = head.concat(order(after).filter((i) => !seen.has(i)));
+  const d = nextPick--;
+  picks.set(d, o);
+  // keep the last few (the page only ever asks for the newest, and the tests for a handful)
+  if (picks.size > 64) picks.delete(picks.keys().next().value as number);
+  return d;
+}
+
+/** true when `draw` is a fleet the reader picked by hand */
+export const isPicked = (draw: number): boolean => draw < 0;
 
 const clampN = (n: number): number => Math.min(FLEET_MAX, Math.max(FLEET_MIN, Math.round(Number.isFinite(n) ? n : 1)));
 

@@ -7,6 +7,7 @@ import {
   DATA_LAST,
   FLEET_MARKS,
   SOURCES,
+  fleet,
   formatCurrency,
   formatFall,
   formatMultiple,
@@ -185,6 +186,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const boatsReadout = $('boats-readout');
   const boatTicks = $('boat-ticks');
   const anotherBtn = $<HTMLButtonElement>('btn-another');
+  const pickList = $('pick-list');
   const boatTag = $('boat-tag');
   // the speed slider runs on a log scale (0..1000), so slow speeds get as much travel as fast ones and 1x sits a
   // little past the middle; near 1x it settles on 1x exactly
@@ -834,6 +836,47 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     setText(boatsReadout, String(n));
   }
 
+  /* ---------------- choosing industries by hand ---------------- */
+
+  // one checkbox per industry, A to Z (the list keeps its order whatever the fleet: only the ticks change)
+  const pickBoxes: HTMLInputElement[] = [];
+  {
+    const byName = Array.from({ length: BOATS_MAX }, (_, i) => i).sort((a, b) => boatName(a).localeCompare(boatName(b)));
+    const frag = document.createDocumentFragment();
+    for (const i of byName) {
+      const li = document.createElement('li');
+      const label = document.createElement('label');
+      label.className = 'pick-item';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = String(i);
+      const name = document.createElement('span');
+      name.textContent = boatName(i);
+      label.append(box, name);
+      li.append(label);
+      frag.append(li);
+      pickBoxes[i] = box;
+    }
+    pickList.append(frag);
+  }
+  pickList.addEventListener('change', (e) => {
+    const box = e.target as HTMLInputElement;
+    if (box.type !== 'checkbox') return;
+    actions.toggleIndustry(Number(box.value));
+    syncPicks(); // a refused change (the last industry) puts the tick back
+  });
+
+  /** tick the industries in the fleet; the last one left cannot be unticked */
+  function syncPicks(): void {
+    const inFleet = new Set(fleet(state.n, state.draw));
+    pickBoxes.forEach((box, i) => {
+      const on = inFleet.has(i);
+      if (box.checked !== on) box.checked = on;
+      box.disabled = on && inFleet.size <= BOATS_MIN;
+    });
+  }
+  syncPicks();
+
   function applyReduced(): void {
     document.documentElement.classList.toggle('reduce-motion', state.reducedMotion);
     reduceBox.checked = state.reducedMotion;
@@ -913,19 +956,17 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     invalidate();
   }
 
-  let lastDraw = state.draw;
   store.subscribe((reason: Reason) => {
     switch (reason) {
       case 'fleet': {
-        const another = state.draw !== lastDraw;
-        lastDraw = state.draw;
         syncBoats();
+        syncPicks();
         syncPlay();
         applyInsets();
         resetKeys();
         refreshSummary();
         // (the panel's tables are rebuilt by the next frame's update: the snapshot in hand is of the old fleet)
-        announce(fleetSentence(state.n, state.draw, state.month, another), FLEET_ANNOUNCE_MS);
+        announce(fleetSentence(state.n, state.draw, state.month, state.change), FLEET_ANNOUNCE_MS);
         break;
       }
       case 'play':

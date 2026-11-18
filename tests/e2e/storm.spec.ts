@@ -226,6 +226,44 @@ test.describe('Weather the Storm', () => {
     expect(s.month).toBe(0);
   });
 
+  test('"Choose industries" ticks the portfolio, and a tick or an untick sails that one boat in or out', async ({ page }) => {
+    await gotoStorm(page);
+    await page.getByText('Choose industries').click();
+    const list = page.locator('#pick-list');
+    await expect(list.locator('input')).toHaveCount(49);
+    // A to Z, and exactly the fleet's industries ticked
+    const names = await list.locator('label').allTextContents();
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    const fleetNow = async () => (await page.evaluate(() => window.__storm.frame()))!.boats.map((b) => b.industry);
+    const ticked = async () => (await list.locator('input:checked').evaluateAll((els) => els.map((e) => Number((e as HTMLInputElement).value)))).sort((a, b) => a - b);
+    expect(await ticked()).toEqual([...(await fleetNow())].sort((a, b) => a - b));
+
+    // tick one that is not in the fleet: it joins, the others stay
+    const before = await fleetNow();
+    const add = Number(await list.locator('input:not(:checked)').first().getAttribute('value'));
+    await list.locator(`input[value="${add}"]`).check();
+    await frames(page, 3);
+    expect((await state(page)).n).toBe(11);
+    expect(await fleetNow()).toEqual([...before, add]);
+    await expect(page.locator('#boats-readout')).toHaveText('11');
+    expect((await labels(page)).head).toBe('Portfolios of 11 industries');
+    await expect(page.locator('#announcer')).toContainText(' added: 11 industries.');
+
+    // untick it again: it sails out
+    await list.locator(`input[value="${add}"]`).uncheck();
+    await frames(page, 3);
+    expect(await fleetNow()).toEqual(before);
+    await expect(page.locator('#announcer')).toContainText(' taken out: 10 industries.');
+
+    // down to one industry: its tick cannot be taken away
+    await page.locator('#boats').focus();
+    await page.keyboard.press('Home');
+    await frames(page, 2);
+    await expect(list.locator('input:checked')).toHaveCount(1);
+    await expect(list.locator('input:checked')).toBeDisabled();
+    expect(await page.evaluate(() => document.querySelectorAll('#pick-list input:disabled').length)).toBe(1);
+  });
+
   test("a boat's name is only on screen with its boat, and goes with it as the fleet sails in", async ({ page }) => {
     await gotoStorm(page);
     await page.getByRole('button', { name: 'Another portfolio' }).click();
