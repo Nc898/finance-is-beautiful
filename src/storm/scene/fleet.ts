@@ -379,7 +379,7 @@ export class Fleet {
       const near = a.mode === 'at' || (a.mode === 'in' && dist < 46 * s) || (a.mode === 'out' && a.delay > 0);
       const goal = near ? REST : wantSp > 4 ? Math.atan2(uy, ux) : a.hd;
       const way = Math.max(0, a.vx * Math.cos(a.hd) + (a.vy / DEPTH) * Math.sin(a.hd));
-      const rate = near ? 1.0 : 0.55 + 0.85 * clamp(way / 70, 0, 1);
+      const rate = near ? 2.2 : 1.2 + 1.4 * clamp(way / 70, 0, 1);
       a.hd = wrapPi(a.hd + clamp(turnTo(a.hd, goal), -rate * dt, rate * dt));
       let tvx: number;
       let tvy: number;
