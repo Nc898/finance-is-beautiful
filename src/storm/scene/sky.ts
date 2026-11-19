@@ -3,6 +3,8 @@
  * heavy set, cross-faded), low banks of veil that thicken as it clouds over, slanted rain shafts near the horizon, and
  * the silver glow of a low sun behind the cloud at the upper left. Each cloud is painted once as a volume (see
  * paintCloud for the calm sky's rafts of stratocumulus, paintMass for the storm's deck); per frame the clouds only drift with the wind and fade between the sets.
+ * The rain falls from the clouds themselves (see drawRain): none in fair weather, a drizzle as it clouds over, a downpour
+ * from the storm's deck.
  */
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { makeCanvas, rgba } from '../../scene/watercolor';
@@ -44,6 +46,26 @@ interface CloudInst {
   a: number;
   sp: number;
   thr: number;
+  /** how near it is: 0 over the horizon … 1 high overhead (its rain lands that much nearer) */
+  depth: number;
+  /** its raindrops, RAIN_DROPS of them, four numbers each: across its base (0 … 1), where in its fall, speed, length */
+  rain: Float32Array;
+}
+
+/** the most drops a cloud of ordinary width carries, in the worst of the storm */
+const RAIN_DROPS = 90;
+
+/** a cloud's raindrops (see CloudInst.rain), from its own seed so they never move the clouds' own painting */
+function rainFor(seed: number): Float32Array {
+  const r = new Rand(7700 + seed * 13);
+  const a = new Float32Array(RAIN_DROPS * 4);
+  for (let j = 0; j < RAIN_DROPS; j++) {
+    a[j * 4] = r.next();
+    a[j * 4 + 1] = r.next();
+    a[j * 4 + 2] = r.range(0.8, 1.2);
+    a[j * 4 + 3] = r.range(0.7, 1.3);
+  }
+  return a;
 }
 
 const smooth = (t: number): number => {
@@ -369,6 +391,8 @@ export class Sky {
           a: rnd.range(0.55, 1),
           sp: 0.2 + 0.8 * k * 0.7,
           thr: rnd.next(),
+          depth,
+          rain: rainFor(this.insts.length + (tone === 'heavy' ? 1000 : 0)),
         });
       }
     };
@@ -519,6 +543,74 @@ export class Sky {
       } else ctx.drawImage(img, x, c.y, w, h);
     }
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * The rain, falling from the clouds' bases. Each cloud carries its own drops, drifting with it, as many as the weather
+   * gives: none in fair weather, a drizzle from the grey rafts as it clouds over, a downpour from the storm's deck, slanted
+   * by the wind. A cloud rains down to the ground under it: one over the horizon on the far sea (short, thin, slow, and
+   * drawn before the land, `far`), one high overhead down to the foreground (long, fast, drawn over everything).
+   * `rainT` is the rain's own clock (an integral of time, so it never jumps).
+   */
+  drawRain(ctx: CanvasRenderingContext2D, env: Env, phase: number, rainT: number, view: { x0: number; x1: number; y0: number; y1: number }, far: boolean): void {
+    const wet = clamp(env.storm * 1.1 + env.squall * 0.3, 0, 1);
+    const drizzle = clamp((env.overcast - 0.3) / 0.7, 0, 1) * (1 - env.storm);
+    if (wet < 0.01 && drizzle < 0.01) return;
+    const heavyA = clamp(env.storm * 1.05 + env.overcast * 0.12, 0, 1);
+    const lightA = (1 - env.storm) * (0.66 + 0.3 * env.overcast);
+    const slant = 0.16 + 0.34 * env.wind;
+    const span = PAINT.x1 - PAINT.x0 + 800;
+    const bottom = view.y1 + 10;
+    // three strokes by nearness: the far rain thin and pale, the near bold
+    const paths = [new Path2D(), new Path2D(), new Path2D()];
+    const used = [false, false, false];
+    for (const c of this.insts) {
+      const u = c.depth;
+      if (far !== u < 0.3) continue;
+      const heavy = c.spr.tone === 'heavy';
+      // how much it rains from this cloud: the storm's deck as it gathers (each cloud as it comes in), the calm rafts
+      // only a drizzle, and only once it has clouded over
+      const dens = heavy
+        ? clamp((env.storm * 1.25 + 0.1 - c.thr * 0.9) / 0.25, 0, 1) * clamp(heavyA * c.a * 1.3, 0, 1) * (0.12 + 0.88 * wet)
+        : drizzle * 0.2 * clamp(lightA * c.a * 1.3, 0, 1);
+      const w = c.spr.w * c.k;
+      const n = Math.floor(RAIN_DROPS * dens * clamp(w / 900, 0.4, 1.4));
+      if (n < 1) continue;
+      const x = PAINT.x0 - 400 + (((c.x0 - (PAINT.x0 - 400) + phase * c.sp) % span) + span) % span;
+      if (x + w < view.x0 - 120 || x > view.x1 + 40) continue;
+      const h = c.spr.h * c.ky;
+      const yb = c.y + h * (heavy ? 0.79 : 0.75);
+      const yl = Math.min(bottom, HORIZON + 6 + (bottom - HORIZON) * Math.pow(u, 1.4));
+      const L = yl - yb;
+      if (L < 12) continue;
+      // nearer rain falls faster across the picture and draws longer streaks; a storm's falls harder still
+      const v = (240 + 900 * u) * (0.85 + 0.35 * wet);
+      const len0 = (4 + 17 * u) * (0.65 + 0.6 * wet);
+      const b = u < 0.3 ? 0 : u < 0.62 ? 1 : 2;
+      const p = paths[b]!;
+      const r = c.rain;
+      for (let j = 0; j < n; j++) {
+        const fall = (r[j * 4 + 1]! * L + rainT * v * r[j * 4 + 2]!) % L;
+        const y = yb + fall;
+        const len = Math.min(len0 * r[j * 4 + 3]!, yl - y);
+        if (len < 1) continue;
+        // under the body of the cloud (its sprite has a margin), drifting with the wind as it falls
+        const dx = x + w * (0.14 + 0.72 * r[j * 4]!) + fall * slant;
+        p.moveTo(dx, y);
+        p.lineTo(dx + slant * len, y + len);
+        used[b] = true;
+      }
+    }
+    ctx.save();
+    ctx.lineCap = 'round';
+    const looks: [string, number][] = [['rgba(204,215,222,0.3)', 0.5], ['rgba(214,226,232,0.38)', 0.8], ['rgba(228,238,244,0.46)', 1.15]];
+    for (let b = 0; b < 3; b++) {
+      if (!used[b]) continue;
+      ctx.strokeStyle = looks[b]![0];
+      ctx.lineWidth = looks[b]![1];
+      ctx.stroke(paths[b]!);
+    }
+    ctx.restore();
   }
 
   /** slanted rain shafts hanging from the cloud over the far sea (drawn after the sea, before the land) */

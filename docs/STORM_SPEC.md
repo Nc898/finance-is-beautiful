@@ -86,6 +86,10 @@ weathered white. Ink under watercolor as the collection.
   darkens, rain and spray, whitecaps, boats pitch and heel. Each boat's own drawdown shows as how battered it is
   (patched sail, a tilt, water shipped); it never sinks (no industry went to zero). Squall months (1987, 2008, 2020)
   bring a sudden gust and a wave over the harbor wall.
+- **The rain** falls from the clouds themselves, each cloud's rain drifting with it: none in fair weather, a light
+  drizzle from the grey rafts as it clouds over, a downpour from the storm's deck, slanted by the wind. A cloud rains
+  on the ground under it: one over the horizon on the far sea (short, thin streaks, behind the land), one high
+  overhead down to the foreground (long, fast streaks, in front of everything).
 - **The harbor life (figures):** fishermen on the quay mending nets in calm, hauling crates up from a boat come in,
   and a skipper watching from the harbor wall with a hand to his hat in a storm. Figures only where the metaphor calls
   for them (QUALITY_BAR): storybook register, the house figure rig and CMU-fitted walks for any steps.

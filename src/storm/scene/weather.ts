@@ -23,15 +23,6 @@ interface Spr {
   oy: number;
 }
 
-interface Drop {
-  x: number;
-  y: number;
-  len: number;
-  v: number;
-  thr: number;
-  far: boolean;
-}
-
 /** puffs in a chimney's plume, and the moments of its cycle painted ahead (see Weather.drawSmoke) */
 const PLUME_PUFFS = 5;
 const PLUME_FRAMES = 24;
@@ -39,7 +30,6 @@ const PLUME_FRAMES = 24;
 export class Weather {
   private plume: Spr[] = [];
   private foam: Spr[] = [];
-  private drops: Drop[] = [];
   private smoky: boolean[] = [];
   private puff: HTMLCanvasElement | null = null;
   /** a chimney's plume painted ahead at PLUME_FRAMES moments of its cycle, for the weather now (see drawSmoke) */
@@ -91,11 +81,9 @@ export class Weather {
       }
       this.foam.push({ cv, w, h, ox: -w / 2, oy: -h / 2 });
     }
-    // the rain: two depths of drops, each with a level of weather at which it begins to fall
-    for (let i = 0; i < 1100; i++) {
-      const far = rnd.chance(0.65);
-      this.drops.push({ x: rnd.next(), y: rnd.next(), len: far ? rnd.range(6, 10) : rnd.range(11, 19), v: far ? rnd.range(520, 700) : rnd.range(900, 1250), thr: rnd.next(), far });
-    }
+    // (the rain is the sky's now, falling from the clouds; the draws its drops took here are skipped, so the smoke
+    // below is painted as it was)
+    for (let i = 0; i < 1100 * 6; i++) rnd.next();
     for (let i = 0; i < 400; i++) this.smoky.push(rnd.chance(0.42));
     // a puff of chimney smoke: a soft, uneven bloom (several offset soft discs), paler at its lit upper left
     {
@@ -375,33 +363,6 @@ export class Weather {
     v.addColorStop(1, `rgb(${Math.round(c1[0]!)},${Math.round(c1[1]!)},${Math.round(c1[2]!)})`);
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-  }
-
-  /** the rain, in screen space: slanted with the wind, two depths of drops, falling at a fixed speed (an integral of time) */
-  drawRain(ctx: CanvasRenderingContext2D, env: Env, rainT: number, w: number, h: number, dpr: number): void {
-    const lvl = clamp(env.storm * 1.15 + env.overcast * 0.12 - 0.02, 0, 1);
-    if (lvl < 0.02) return;
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.lineCap = 'round';
-    const slant = 0.22 + 0.3 * env.wind;
-    for (const far of [true, false]) {
-      ctx.strokeStyle = far ? 'rgba(210,222,228,0.34)' : 'rgba(228,238,244,0.46)';
-      ctx.lineWidth = far ? 0.55 : 0.95;
-      ctx.beginPath();
-      for (const d of this.drops) {
-        if (d.far !== far) continue;
-        if (d.thr > lvl) continue;
-        const fade = clamp((lvl - d.thr) / 0.12, 0, 1);
-        if (fade < 0.5 && ((d.x * 977) | 0) % 2) continue;
-        const y = (((d.y * h + rainT * d.v) % (h + 60)) + h + 60) % (h + 60) - 30;
-        const x = ((d.x * (w + 120) + y * slant) % (w + 120)) - 60;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + slant * d.len, y + d.len);
-      }
-      ctx.stroke();
-    }
     ctx.restore();
   }
 }

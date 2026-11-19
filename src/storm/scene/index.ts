@@ -347,6 +347,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
       marks.draw(ctx, env, windPhase, tSec, view);
       sky.drawShafts(ctx, env, windPhase);
+      // the rain from the far clouds, landing on the far sea (behind the land)
+      sky.drawRain(ctx, env, windPhase, rainT, view, true);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (land) ctx.drawImage(land, 0, 0);
       // the far headland fading into the rain as the weather closes in (the sky's own colour low down, over it)
@@ -416,7 +418,9 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       drawFlashes(ctx, fleet.flashes, view);
       weather.drawLamps(ctx, lamps, env);
       weather.drawLamp(ctx, lampAt, env, tSec);
-      weather.drawRain(ctx, env, rainT, c.cssW, c.cssH, c.dpr);
+      // the rain from the near clouds, falling in front of everything
+      ctx.setTransform(S, 0, 0, S, c.dpr * c.ox, c.dpr * c.oy);
+      sky.drawRain(ctx, env, windPhase, rainT, view, false);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     },
     labelAnchor(label: StormLabel): StormScreenPoint {
