@@ -231,9 +231,24 @@ test.describe('Weather the Storm', () => {
     await page.getByText('Choose industries').click();
     const list = page.locator('#pick-list');
     await expect(list.locator('input')).toHaveCount(49);
-    // A to Z, and exactly the fleet's industries ticked
+    // A to Z, two to a row (read across), and exactly the fleet's industries ticked
     const names = await list.locator('label').allTextContents();
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    const tops = await list.locator('li').evaluateAll((els) => els.slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops[0]).toBe(tops[1]);
+    expect(tops[2]).toBeGreaterThan(tops[1]!);
+    // the search keeps the industries whose name holds what is typed, and says when none does
+    const search = page.getByRole('searchbox', { name: 'Search industries' });
+    await search.fill('gas');
+    await expect(list.locator('li:visible')).toHaveCount(1);
+    await expect(list.locator('li:visible')).toHaveText('Oil and gas');
+    await search.fill('zz');
+    await expect(list.locator('li:visible')).toHaveCount(0);
+    await expect(page.locator('#pick-empty')).toHaveText('No industry matches “zz”.');
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(list.locator('li:visible')).toHaveCount(49);
+    await expect(page.locator('#pick-empty')).toBeHidden();
     const fleetNow = async () => (await page.evaluate(() => window.__storm.frame()))!.boats.map((b) => b.industry);
     const ticked = async () => (await list.locator('input:checked').evaluateAll((els) => els.map((e) => Number((e as HTMLInputElement).value)))).sort((a, b) => a - b);
     expect(await ticked()).toEqual([...(await fleetNow())].sort((a, b) => a - b));

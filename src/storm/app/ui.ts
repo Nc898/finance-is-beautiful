@@ -187,6 +187,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const boatTicks = $('boat-ticks');
   const anotherBtn = $<HTMLButtonElement>('btn-another');
   const pickList = $('pick-list');
+  const pickSearch = $<HTMLInputElement>('pick-search');
+  const pickEmpty = $('pick-empty');
   const boatTag = $('boat-tag');
   // the speed slider runs on a log scale (0..1000), so slow speeds get as much travel as fast ones and 1x sits a
   // little past the middle; near 1x it settles on 1x exactly
@@ -809,8 +811,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
 
   /* ---------------- choosing industries by hand ---------------- */
 
-  // one checkbox per industry, A to Z (the list keeps its order whatever the fleet: only the ticks change)
+  // one checkbox per industry, A to Z, two to a row (the list keeps its order whatever the fleet: only the ticks change)
   const pickBoxes: HTMLInputElement[] = [];
+  const pickRows: { li: HTMLLIElement; name: string }[] = [];
   {
     const byName = Array.from({ length: BOATS_MAX }, (_, i) => i).sort((a, b) => boatName(a).localeCompare(boatName(b)));
     const frag = document.createDocumentFragment();
@@ -827,9 +830,30 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       li.append(label);
       frag.append(li);
       pickBoxes[i] = box;
+      pickRows.push({ li, name: boatName(i).toLowerCase() });
     }
     pickList.append(frag);
   }
+  // the search keeps the industries whose name holds what is typed (anywhere in it: "gas" finds Oil and gas)
+  const filterPicks = (): void => {
+    const q = pickSearch.value.trim().toLowerCase();
+    let shown = 0;
+    for (const r of pickRows) {
+      const on = !q || r.name.includes(q);
+      if (r.li.hidden === on) r.li.hidden = !on;
+      if (on) shown++;
+    }
+    setText(pickEmpty, shown ? '' : `No industry matches “${pickSearch.value.trim()}”.`);
+  };
+  pickSearch.addEventListener('input', filterPicks);
+  pickSearch.addEventListener('keydown', (e) => {
+    // Escape clears the search first (and only then, on a phone, closes the panel)
+    if (e.key === 'Escape' && pickSearch.value) {
+      e.stopPropagation();
+      pickSearch.value = '';
+      filterPicks();
+    }
+  });
   pickList.addEventListener('change', (e) => {
     const box = e.target as HTMLInputElement;
     if (box.type !== 'checkbox') return;

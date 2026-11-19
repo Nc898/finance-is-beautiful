@@ -107,7 +107,12 @@
           </div>
           <details class="pick" id="pick">
             <summary>Choose industries</summary>
+            <div class="pick-find">
+              <svg class="ico pick-find-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <input type="search" class="pick-search" id="pick-search" placeholder="Search industries" aria-label="Search industries" aria-controls="pick-list" autocomplete="off" spellcheck="false" />
+            </div>
             <ul class="pick-list" id="pick-list" aria-label="Industries in your portfolio"></ul>
+            <p class="pick-empty" id="pick-empty" role="status"></p>
           </details>
         </fieldset>
 

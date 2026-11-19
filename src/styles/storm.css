@@ -1364,8 +1364,56 @@ body[data-ready] .panel-toggle {
   }
 }
 
+/* the search above the list: a quiet field with a magnifier, the list filtering as you type */
+.pick-find {
+  position: relative;
+  margin: 2px 0 8px;
+}
+
+.pick-find-ico {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.pick-search {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.pick-search::placeholder {
+  color: var(--muted);
+}
+
+.pick-search:focus-visible {
+  outline-offset: 1px;
+}
+
+/* the browser's own clear button, in the panel's ink rather than its default blue */
+.pick-search::-webkit-search-cancel-button {
+  filter: grayscale(1) brightness(0.6);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+/* the industries, two to a row (A to Z, read across), in a short scrolling well */
 .pick-list {
-  max-height: 264px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 4px;
+  align-content: start;
+  max-height: 300px;
   margin: 0;
   padding: 4px 0;
   overflow-y: auto;
@@ -1375,16 +1423,31 @@ body[data-ready] .panel-toggle {
   border-bottom: 1px solid var(--rule);
 }
 
+.pick-list li[hidden] {
+  display: none;
+}
+
 .pick-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  padding: 0 8px;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 6px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 1.25;
   color: var(--ink);
   cursor: pointer;
+}
+
+.pick-empty {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.pick-empty:empty {
+  display: none;
 }
 
 .pick-item input {
