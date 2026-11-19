@@ -1,6 +1,7 @@
 /**
  * The quay, the foreground: a working granite quay, painted once over the boats' water.
- *  - the harbor-front road along the back: granite setts in rows, a gutter of long kerbstones;
+ *  - the harbor front along the back: a footway of pale flags at the house fronts, then the road of granite setts in
+ *    rows (seen from a little above: far wider than deep), puddles lying in it, a wet gutter, flush kerbstones;
  *  - the quay floor: big worn flags in courses that grow toward the viewer, each its own wash, wet and darker toward
  *    the edge, joints and moss, puddles holding the pale sky;
  *  - the edge: a coping of dressed blocks (each its own, chipped, lit on top), the wall's face in courses, wet and
@@ -62,36 +63,114 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   ctx.save();
   tracePoly(ctx, surface);
   ctx.clip();
-  // 2. the road's setts: small granite blocks in rows, a little uneven, lit on their upper left
+  // 2. the road: granite setts laid in rows across it, seen from a little above, so each looks far wider than it is
+  // deep (a road, not a wall). The rows grow toward the viewer, and the far ones, by the houses, lose a little
+  // contrast into the air. Under them, the dark of the joints.
   const kerbY = yb + 30;
-  let y = yb;
+  /** the footway's edge: pale flags along the house fronts, a kerb, then the road */
+  const footY = yb + 7.5;
+  /** across the road: 0 at the footway's kerb, 1 at the gutter */
+  const across = (yy: number): number => clamp((yy - footY) / (kerbY - footY), 0, 1);
+  ctx.fillStyle = rgba('#6C6E6C', 0.9);
+  ctx.fillRect(xEdge(yb) - 10, yb, x1 - xEdge(yb) + 10, kerbY - yb);
+  {
+    // the footway: one course of big pale flags, each its own wash, lit along the far edge
+    const fr = new Rand(seed + 4401);
+    for (let x = xEdge(yb) - fr.range(0, 8); x < x1; ) {
+      const w = fr.range(7, 15) * k(yb);
+      const c = mix(fr.pick(GRANITE), '#D2CCBA', 0.32);
+      ctx.fillStyle = rgba(c, 0.94);
+      tracePoly(ctx, [x + 0.4, yb + 0.3, x + w - 0.4, yb + 0.3, x + w - 0.4, footY - 0.6, x + 0.4, footY - 0.6]);
+      ctx.fill();
+      ctx.fillStyle = rgba('#F4EEDC', 0.18);
+      ctx.fillRect(x + 0.8, yb + 0.6, w * fr.range(0.3, 0.7), 0.6);
+      x += w;
+    }
+    // its kerb: a lit top, then the kerb's face, in shadow, down to the road
+    const kl: Pt[] = [];
+    for (let x = xEdge(footY) - 4; x <= x1; x += 14) kl.push([x, footY - 0.5]);
+    brushBand(ctx, kl, () => 0.9, '#E6E0CE', 0.7, fr, { layers: 1, amp: 0.01 });
+    brushBand(ctx, kl.map(([x, yy]) => [x, yy + 1.1] as Pt), () => 1.1, '#2A3036', 0.45, fr, { layers: 1, amp: 0.01 });
+  }
+  let y = footY + 0.9;
   let row = 0;
-  while (y < kerbY) {
-    const rh = 2.5 * k(y);
-    let x = xEdge(y) - pos.range(0, 4);
+  while (y < kerbY - 1.2) {
+    const t = across(y);
+    const rh = (0.95 + 0.85 * t) * k(y);
+    let x = xEdge(y) - pos.range(0, 6);
     while (x < XG) {
-      const w = pos.range(3, 4.6) * k(y);
+      const w = pos.range(3.4, 5.2) * (1 + 0.45 * t) * k(y);
       const c = pos.pick(GRANITE);
       const dk = pos.range(0, 0.25);
       if (x > x1) {
         x += w;
         continue;
       }
-      ctx.fillStyle = rgba(mix(c, '#4A5058', dk), 0.95);
+      ctx.fillStyle = rgba(mix(mix(c, '#4A5058', dk), '#B6B6AE', 0.32 * (1 - t)), 0.96);
       ctx.beginPath();
-      ctx.ellipse(x + w / 2, y + rh / 2, w * 0.46, rh * 0.42, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + w / 2, y + rh / 2, w * 0.47, rh * 0.4, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = rgba('#F2ECDC', 0.22);
+      // the lit far edge of the sett's top (the light is up and to the left, beyond the houses)
+      ctx.fillStyle = rgba('#F2ECDC', 0.14 + 0.1 * t);
       ctx.beginPath();
-      ctx.ellipse(x + w * 0.4, y + rh * 0.34, w * 0.26, rh * 0.16, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + w * 0.42, y + rh * 0.3, w * 0.3, rh * 0.13, 0, 0, Math.PI * 2);
       ctx.fill();
       x += w;
     }
     y += rh;
-    if (++row % 4 === 0) await tick();
+    if (++row % 6 === 0) await tick();
+  }
+  // the street's light: the houses' feet in shadow on the footway, the footway's kerb throwing a little shade on the
+  // road, the camber's crown catching the sky, the gutter side wet and dark
+  {
+    const rx0 = xEdge(yb) - 10;
+    const rw = x1 - rx0;
+    const fg = ctx.createLinearGradient(0, yb, 0, footY);
+    fg.addColorStop(0, 'rgba(26,30,36,0.4)');
+    fg.addColorStop(0.45, 'rgba(26,30,36,0.08)');
+    fg.addColorStop(1, 'rgba(26,30,36,0)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(rx0, yb, rw, footY - yb);
+    const lg = ctx.createLinearGradient(0, footY, 0, kerbY);
+    lg.addColorStop(0, 'rgba(26,30,36,0.26)');
+    lg.addColorStop(0.14, 'rgba(26,30,36,0)');
+    lg.addColorStop(0.42, 'rgba(244,238,220,0.12)');
+    lg.addColorStop(0.66, 'rgba(244,238,220,0)');
+    lg.addColorStop(0.86, 'rgba(36,48,58,0.16)');
+    lg.addColorStop(1, 'rgba(36,48,58,0.34)');
+    ctx.fillStyle = lg;
+    ctx.fillRect(rx0, footY, rw, kerbY - footY);
+    // puddles lying in the road's hollows: wide and shallow (seen from above), holding the pale sky, a dark lip on
+    // their far side where the setts stand proud
+    const pr = new Rand(seed + 4402);
+    for (let i = 0; i < 9; i++) {
+      const px = pr.range(xEdge(kerbY) + 30, Math.max(xEdge(kerbY) + 40, x1 - 20));
+      const py = footY + 4 + pr.next() * (kerbY - footY - 8);
+      const sc = k(py);
+      const rx = pr.range(6, 15) * sc;
+      const ry = rx * pr.range(0.12, 0.17);
+      dab(ctx, px, py + ry * 0.2, rx * 1.3, ry * 1.6, '#3A4652', 0.2, pr, 3);
+      const pg = ctx.createLinearGradient(0, py - ry, 0, py + ry);
+      pg.addColorStop(0, '#C9D0CE');
+      pg.addColorStop(1, '#8C989E');
+      ctx.fillStyle = pg;
+      ctx.globalAlpha = 0.78;
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      brush(ctx, [[px - rx * 0.8, py - ry * 0.45], [px, py - ry * 0.95], [px + rx * 0.8, py - ry * 0.45]], Math.max(0.35, ry * 0.3), '#2A323A', 0.42, 0.8);
+      brush(ctx, [[px - rx * 0.4, py], [px - rx * 0.05, py - ry * 0.08]], Math.max(0.3, ry * 0.12), '#F4F6F0', 0.32, 0.9);
+    }
   }
   section(2);
-  // the gutter: a run of long kerbstones
+  // the gutter: a wet channel along the road's edge, then a run of long kerbstones lying flush with the quay's flags
+  // (seen from above: only their tops, a thin band; no face, so no step)
+  {
+    const gl: Pt[] = [];
+    for (let x = xEdge(kerbY - 1); x <= x1; x += 12) gl.push([x, kerbY - 0.9]);
+    brushBand(ctx, gl, () => 1.5, '#2A3036', 0.42, rnd, { layers: 1, amp: 0.01 });
+  }
   for (let x = xEdge(kerbY) - 6; x < XG; ) {
     const w = pos.range(14, 26) * k(kerbY);
     const kc = pos.pick(GRANITE);
@@ -99,24 +178,20 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
       x += w;
       continue;
     }
-    paintForm(ctx, quad([x + 0.3, kerbY], [x + w - 0.3, kerbY], [x + w - 0.3, kerbY + 3], [x + 0.3, kerbY + 3]), mix(kc, '#C8C2B0', 0.25), rnd, { alpha: 0.95, layers: 1, lite: true, speck: 4, ink: '#2F2A22', inkA: 0.4, inkW: 0.3 });
+    paintForm(ctx, quad([x + 0.3, kerbY], [x + w - 0.3, kerbY], [x + w - 0.3, kerbY + 2.4], [x + 0.3, kerbY + 2.4]), mix(kc, '#C8C2B0', 0.3), rnd, { alpha: 0.95, layers: 1, lite: true, speck: 4, ink: '#2F2A22', inkA: 0.28, inkW: 0.25 });
     x += w;
   }
-  {
-    const gl: Pt[] = [];
-    for (let x = xEdge(kerbY + 3); x <= x1; x += 12) gl.push([x, kerbY + 3.6]);
-    brushBand(ctx, gl, () => 1.4, '#2A3036', 0.35, rnd, { layers: 1, amp: 0.01 });
-  }
-  // the harbor front mirrored in the wet road: soft vertical streaks of each building's colour, broken by the setts
+  // the harbor front mirrored faintly in the wet road: short, soft streaks of each building's colour just under it,
+  // fading out across the setts (faint enough that the road still reads as ground)
   for (const f of front) {
     if (f.x + f.w < view.x0 || f.x - f.w > view.x1) continue;
     const n = Math.max(3, Math.round(f.w / 7));
     for (let i = 0; i < n; i++) {
       const x = f.x - f.w * 0.45 + (f.w * 0.9 * (i + rnd.range(0.2, 0.8))) / n;
-      const L = rnd.range(14, 34);
-      brush(ctx, [[x, yb + 1], [x + rnd.range(-0.6, 0.6), yb + L]], rnd.range(2, 4.5), mix(f.wall, '#B8B4A8', 0.15), rnd.range(0.28, 0.42), 0.7);
+      const L = rnd.range(14, 34) * 0.55;
+      brush(ctx, [[x, yb + 1.5], [x + rnd.range(-0.6, 0.6), yb + L]], rnd.range(2, 4.5), mix(f.wall, '#B8B4A8', 0.15), rnd.range(0.28, 0.42) * 0.45, 0.7);
     }
-    brush(ctx, [[f.x + rnd.range(-f.w * 0.2, f.w * 0.2), yb + 2], [f.x, yb + rnd.range(10, 20)]], 2.2, f.door, 0.3, 0.7);
+    brush(ctx, [[f.x + rnd.range(-f.w * 0.2, f.w * 0.2), yb + 2], [f.x, yb + rnd.range(10, 20) * 0.6]], 2.2, f.door, 0.14, 0.7);
   }
   section(3);
   // 3. the flags: courses of big worn slabs, each its own wash, darker and wetter toward the edge
@@ -501,6 +576,11 @@ function props(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: ViewRe
     paintForm(ctx, [lx - 6.5, ly - 64, lx + 6.5, ly - 64, lx, ly - 71], '#24282C', rnd, { alpha: 0.95, layers: 1, lite: true, ink: '#1C1A18', inkA: 0.6, inkW: 0.35, speck: 0 });
     brush(ctx, [[lx - 4, ly - 4], [lx + 4, ly - 4]], 1.6, '#24282C', 0.9, 0.3);
   }
+  // what stands in the street throws a long low shade across it, to the right (its own generator: the rest unchanged)
+  const shade = new Rand(5151);
+  if (vis(1330)) dab(ctx, 1318 + 30, back + 1.6, 30, 2.6, '#1E2428', 0.3, shade, 2);
+  if (vis(1480)) dab(ctx, 1432 + 32, back + 3.4, 32, 2.8, '#1E2428', 0.3, shade, 2);
+  for (const bx of [1535, 1556]) dab(ctx, bx + 9, back + 8, 12, 1.8, '#1E2428', 0.22, shade, 2);
   // pots stacked against a loft, single pots, and a square wire pot
   if (vis(1330)) {
     const px = 1318;
