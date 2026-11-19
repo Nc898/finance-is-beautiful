@@ -1249,6 +1249,13 @@ body[data-ready] .panel-toggle {
 .boat-name[hidden] {
   display: none;
 }
+/* a name a nearer boat's name covers fades out (it never leaves its boat to make room) */
+.boat-name {
+  transition: opacity 0.25s ease;
+}
+.boat-name[data-hid='1'] {
+  opacity: 0;
+}
 
 .boat-tag {
   position: absolute;

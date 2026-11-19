@@ -288,6 +288,60 @@ test.describe('Weather the Storm', () => {
     }
   });
 
+  test('a new fleet comes into view at once, each name stays under its own boat, and a boat comes round through its painted views', async ({ page }, info) => {
+    test.skip(info.project.name === 'reduced-motion', 'with reduced motion the boats are placed, not sailed');
+    test.setTimeout(240_000);
+    await gotoStorm(page);
+    // (the turning views are painted while the page loads: each kind of boat's twelve angles)
+    expect(await page.evaluate(() => (window as unknown as { __stormFleet: { bases: Map<string, unknown[]> } }).__stormFleet.bases.size)).toBe(3);
+    const before = (await page.evaluate(() => window.__storm.frame()))!.boats.map((b) => b.industry);
+    await page.getByRole('button', { name: 'Another portfolio' }).click();
+    const t0 = Date.now();
+    // the first new boat is in the picture within a second and a half (it starts just past the edge, under way)
+    await expect
+      .poll(
+        () =>
+          page.evaluate((before) => {
+            type A = { industry: number; dx: number; vis: boolean };
+            const w = window as unknown as { __stormFleet: { agents: Map<number, A> }; __stormCam: { ox: number; s: number } };
+            return [...w.__stormFleet.agents.values()].some((a) => a.vis && !before.includes(a.industry) && w.__stormCam.ox + a.dx * w.__stormCam.s > 20);
+          }, before),
+        { timeout: 1500, intervals: [50] },
+      )
+      .toBe(true);
+    expect(Date.now() - t0).toBeLessThan(1500);
+    // over the arrival: every name shown sits under its own boat (its centre within a share of the hull of the boat's),
+    // just below it, and the headings seen include a boat coming round (not only broadside)
+    let turning = false;
+    for (let i = 0; i < 30; i++) {
+      await frames(page, 3);
+      const r = await page.evaluate(() => {
+        type A = { dx: number; dy: number; ds: number; hd: number; vis: boolean };
+        const w = window as unknown as { __stormFleet: { agents: Map<number, A> }; __stormCam: { ox: number; oy: number; s: number } };
+        const cam = w.__stormCam;
+        const layer = document.getElementById('boat-names')!.getBoundingClientRect();
+        const off: string[] = [];
+        for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
+          if (e.hidden || e.dataset.hid === '1') continue;
+          const a = w.__stormFleet.agents.get(Number(e.dataset.industry));
+          if (!a) continue;
+          const q = e.getBoundingClientRect();
+          const bx = layer.left + cam.ox + a.dx * cam.s;
+          const by = layer.top + cam.oy + a.dy * cam.s;
+          const hull = 84 * a.ds * cam.s;
+          // centred under its boat (near the picture's edge it may be held inside by at most a fifth of its width)
+          if (Math.abs(q.left + q.width / 2 - bx) > q.width * 0.22 + 1) off.push(`${e.textContent} x`);
+          if (q.top < by || q.top > by + hull * 0.6) off.push(`${e.textContent} y`);
+        }
+        const turning = [...w.__stormFleet.agents.values()].some((a) => a.vis && Math.abs(Math.abs(a.hd) - Math.PI / 2) < 0.5);
+        return { off, turning };
+      });
+      expect(r.off).toEqual([]);
+      turning ||= r.turning;
+    }
+    expect(turning, 'a boat seen bow- or stern-on as it comes round').toBe(true);
+  });
+
   test('the notes follow the month, played or dragged', async ({ page }) => {
     await gotoStorm(page);
     await expect(cap(page).locator('.cap-1')).toHaveText('July 1969: $10,000 goes to sea.');
@@ -430,7 +484,8 @@ test.describe('Weather the Storm: the labels never overlap', () => {
             const under: string[] = [];
             const above: string[] = [];
             for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
-              if (e.hidden) continue;
+              // (a name faded out behind a nearer boat's name or a box is not shown)
+              if (e.hidden || e.dataset.hid === '1') continue;
               const q = e.getBoundingClientRect();
               if (cards.some((c) => q.left < c.right && c.left < q.right && q.top < c.bottom && c.top < q.bottom)) under.push(e.textContent ?? '');
               const a = w.__stormFleet.agents.get(Number(e.dataset.industry));

@@ -2,7 +2,8 @@
  * The fishing boats, painted once per size. Every boat is its own painting (ink under watercolor, the house boat
  * technique of Against the Current: glazes, pooled edges, dry-brush grain, a broken sepia contour):
  *
- *   back    the far gunwale and the deck's interior, the mast
+ *   back    the far gunwale and the deck's interior
+ *   mastPart the mast (its own sprite, so a turning boat can carry it to where its foot is seen)
  *   front   the clinker hull's near side (two-tone, a boot-topping band at the waterline), the sheer stripe, the rail,
  *           the wheelhouse or gantry, and the lantern
  *   sail    the rig (a lugsail, or two, or none), whole; and `sailTorn`, the same sail with holes and torn edges cut
@@ -116,7 +117,7 @@ export const gun = (x: number): number => {
   const u = x / 50;
   return -6.5 - 10.5 * Math.pow(Math.max(0, -u), 2.2) - 2.2 * Math.pow(Math.max(0, u), 2.2);
 };
-const keel = (x: number): number => 6.5 - 8.5 * Math.pow(Math.abs(x / 50), 2.3);
+export const keel = (x: number): number => 6.5 - 8.5 * Math.pow(Math.abs(x / 50), 2.3);
 const farGun = (x: number): number => gun(x) - 5.5 * (1 - Math.pow(Math.min(1, Math.abs(x / 50)), 4)) - 1;
 
 /** the deck line, where cargo stands: just under the near gunwale's inner edge */
@@ -134,7 +135,7 @@ export interface Part {
   h: number;
 }
 
-function toPart(cv: HTMLCanvasElement, q: number, ox: number, oy: number, w: number, h: number): Part {
+export function toPart(cv: HTMLCanvasElement, q: number, ox: number, oy: number, w: number, h: number): Part {
   const lv = [cv];
   let cur = cv;
   while (lv.length < 3 && cur.width > 24) {
@@ -153,6 +154,7 @@ export interface BoatArt {
   spec: BoatSpec;
   q: number;
   back: Part;
+  mastPart: Part;
   front: Part;
   sail: Part | null;
   sailTorn: Part | null;
@@ -166,7 +168,7 @@ export interface BoatArt {
   slots: { x: number; tier: number; at: number; kind: number; flip: boolean; s: number }[];
 }
 
-const INK = '#33261C';
+export const INK = '#33261C';
 
 function hullPoly(): number[] {
   const pts: Pt[] = [];
@@ -249,23 +251,27 @@ export function paintBoat(spec: BoatSpec, q: number): BoatArt {
       ctx.lineTo(x + 0.6, gun(x) + 1);
       ctx.stroke();
     }
-    // the mast, stepped through the deck: pooled colour, a lit left edge, an iron band or two
-    if (spec.rig !== 'trawler' || true) {
-      const mh = spec.mastH;
-      const mw = 1.5 + mh * 0.011;
-      paintForm(ctx, [spec.mastX - mw, deckY(spec.mastX) + 2, spec.mastX + mw, deckY(spec.mastX) + 2, spec.mastX + mw * 0.6, -mh, spec.mastX - mw * 0.6, -mh], '#8E6C48', rnd, {
-        alpha: 0.95, layers: 3, grain: 3, ink: INK, inkA: 0.6, inkW: 0.4, speck: 6, light: '#D2B386',
-      });
-      ctx.fillStyle = rgba('#2C2A28', 0.7);
-      for (const f of [0.35, 0.7]) ctx.fillRect(spec.mastX - mw - 0.3, -mh * f, mw * 2 + 0.6, 0.9);
-      // a truck at the masthead
-      ctx.fillStyle = rgba('#5A3E26', 0.95);
-      ctx.beginPath();
-      ctx.arc(spec.mastX, -mh - 1, 1.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
     granulate(cv, spec.seed + 1, q, 0.6, rect(BB));
     return toPart(cv, q, BB.x0, BB.y0, BB.w, BB.h);
+  })();
+  /* ------------------------------------------------ the mast, stepped through the deck: pooled colour, a lit left
+     edge, an iron band or two, a truck at the masthead */
+  const mastPart = (() => {
+    const mh = spec.mastH;
+    const mw = 1.5 + mh * 0.011;
+    const MB = { x0: Math.floor(spec.mastX - 6), y0: Math.floor(-mh - 5), w: 12, h: Math.ceil(mh + deckY(spec.mastX) + 10) };
+    const { cv, ctx } = mk(MB);
+    paintForm(ctx, [spec.mastX - mw, deckY(spec.mastX) + 2, spec.mastX + mw, deckY(spec.mastX) + 2, spec.mastX + mw * 0.6, -mh, spec.mastX - mw * 0.6, -mh], '#8E6C48', rnd, {
+      alpha: 0.95, layers: 3, grain: 3, ink: INK, inkA: 0.6, inkW: 0.4, speck: 6, light: '#D2B386',
+    });
+    ctx.fillStyle = rgba('#2C2A28', 0.7);
+    for (const f of [0.35, 0.7]) ctx.fillRect(spec.mastX - mw - 0.3, -mh * f, mw * 2 + 0.6, 0.9);
+    ctx.fillStyle = rgba('#5A3E26', 0.95);
+    ctx.beginPath();
+    ctx.arc(spec.mastX, -mh - 1, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    granulate(cv, spec.seed + 5, q, 0.6, rect(MB));
+    return toPart(cv, q, MB.x0, MB.y0, MB.w, MB.h);
   })();
   /* ------------------------------------------------ front: hull, rail, wheelhouse */
   const front = (() => {
@@ -533,7 +539,7 @@ export function paintBoat(spec: BoatSpec, q: number): BoatArt {
       at += 0.8 / (nSlots * 3 - 3);
     }
   }
-  return { spec, q, back, front, sail, sailTorn, patches, marks: { bow, stern, bowX: -35, bowY: gun(-35) + 5.2, sternX: 33, sternY: gun(33) + 5.6 }, mast: [spec.mastX, deckY(spec.mastX)], flag, slots: slotsHead };
+  return { spec, q, back, mastPart, front, sail, sailTorn, patches, marks: { bow, stern, bowX: -35, bowY: gun(-35) + 5.2, sternX: 33, sternY: gun(33) + 5.6 }, mast: [spec.mastX, deckY(spec.mastX)], flag, slots: slotsHead };
 }
 
 /* ------------------------------------------------------------------ shared cargo sprites */

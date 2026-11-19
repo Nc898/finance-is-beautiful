@@ -91,6 +91,18 @@ weathered white. Ink under watercolor as the collection.
   for them (QUALITY_BAR): storybook register, the house figure rig and CMU-fitted walks for any steps.
 - **Changing n:** boats sail in from beyond the harbor mouth or out of it (never pop in or out); a new fleet ("another
   fleet") sails the old boats out and the new ones in. Scrubbing places everything settled.
+- **Sailing and turning:** a joining boat starts just past the picture's left edge, already under way, so it is in view
+  within a second. A boat sails along its heading and turns at a rate (faster with way on), never sliding sideways or
+  stern first; close to its place it comes round to lie bow to the wind (to the left). A big turn swings the bow toward
+  the viewer. The boats are painted from twelve more angles (every 15 degrees, bow or stern toward the viewer;
+  scene/boatViews.ts, from the same hull in three dimensions and in the same manner as the side painting), so a
+  turning boat shows its bow or its transom; the rig, the cargo and the marks are drawn turned with it. The angles are
+  painted once per kind of boat (open, with a wheelhouse, a trawler) while the page loads, in greys for the parts a
+  boat colours its own way, and a boat's views are those tinted with its colours as it turns through them (about a
+  millisecond each, let go once it has lain still a few seconds), so nothing is painted while the reader watches.
+- **The boats' names:** each name is fixed centred under its own boat (near the picture's edge it may shift inward by
+  at most a fifth of its width). It never moves aside: where a nearer boat's name or a box covers it, it fades out and
+  comes back once its boat is clear.
 - **Camera:** the whole harbor always; 1440×900 is the design size; the panel and the labels as the sister demos.
 
 **The labels** (DOM, the bottom band, as Bread and Butter's: they never overlap at any width):

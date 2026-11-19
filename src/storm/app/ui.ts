@@ -655,8 +655,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const namesLayer = $('boat-names');
   /** one name per boat in the fleet, made when the boat first appears, with that boat's money under it; measured
    *  again only when its size or the length of its amount changes (the digits are tabular) */
-  /** pick: which of its places under the boat the name took last frame (it keeps it while it stays free) */
-  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; pick: number };
+  /** hid: faded out behind a nearer boat's name */
+  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; hid: boolean };
   const names = new Map<number, BoatName>();
   const NAME_GAP = 2;
   /** past this many boats the farthest ones keep only their names (the hover tag still gives their money) */
@@ -685,7 +685,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         amt.className = 'boat-amount';
         el.append(label, amt);
         namesLayer.appendChild(el);
-        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '', pick: 0 };
+        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '', hid: false };
         names.set(b.industry, n);
       }
       // its share of the stake now, in today's dollars: cream while it is ahead of where it started, a muted red
@@ -709,8 +709,10 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         continue;
       }
       if (n.el.hidden) n.el.hidden = false;
-      // three sizes by how tall the boat stands, so near boats carry larger names than far ones
-      const size = at.height > 90 ? 'l' : at.height > 45 ? 'm' : 's';
+      // three sizes by how tall the boat stands, so near boats carry larger names than far ones (a boat near a
+      // threshold keeps its size, so a name does not flip back and forth as its boat bobs)
+      const band = (h: number) => (h > 90 ? 'l' : h > 45 ? 'm' : 's');
+      const size = band(at.height * 1.05) === band(at.height * 0.95) || !n.size ? band(at.height) : n.size;
       const quiet = crowded && size === 's';
       if (quiet !== (n.el.dataset.quiet === '1')) {
         n.el.dataset.quiet = quiet ? '1' : '';
@@ -733,75 +735,44 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         names.delete(k);
       }
     }
-    // each name sits under its own hull, the nearest boats first, always below its boat and never above. Where it
-    // would cover another name or another boat it takes the clearest of a few places under its boat: a little to one
-    // side, or a line or two lower (and it keeps last frame's place unless another is clearly better).
+    // each name sits just under its own hull, centred, always below its boat, and it never moves aside: it is fixed to its
+    // boat. Where a nearer boat's name (or a box) covers it, it fades out, as the farther boat is behind, and comes back
+    // once its boat is clear (a little later than it went, so it does not flicker as the boats bob).
     items.sort((a, b) => b.at.height - a.at.height);
     const range = labelRange();
-    // the boxes at the foot of the picture are laid over the names: a name never sits under one
     const cards = Object.values(cardBoxes);
     type Box = { x0: number; x1: number; y0: number; y1: number };
-    const hulls: Box[] = items.map(({ at }) => ({ x0: at.x - at.height * 0.4, x1: at.x + at.height * 0.4, y0: at.y - at.height * 0.25, y1: at.y + at.height * 0.05 }));
-    const placed: Box[] = [...cards];
-    // how much of a box a name at (x, y) would cover
-    const cover = (list: readonly Box[], x: number, y: number, w: number, h: number, skip?: Box): number => {
+    const placed: Box[] = [];
+    // how much of a list of boxes a name at (x, y) would cover
+    const cover = (list: readonly Box[], x: number, y: number, w: number, h: number): number => {
       let a = 0;
       for (const r of list) {
-        if (r === skip) continue;
         const ow = Math.min(x + w, r.x1 + NAME_GAP) - Math.max(x, r.x0 - NAME_GAP);
         const oh = Math.min(y + h, r.y1 + NAME_GAP) - Math.max(y, r.y0 - NAME_GAP);
         if (ow > 0 && oh > 0) a += ow * oh;
       }
       return a;
     };
-    const SHIFTS = [0, -0.3, 0.3];
-    const LINES = 3;
-    const count = SHIFTS.length * LINES;
-    items.forEach(({ n, at }, i) => {
-      // centred under its boat; near the picture's edge it may shift inward to stay readable, but never off its own
-      // hull (it always reaches past the boat's middle by a share of the hull), so it sails in and out with its boat
-      const reach = Math.min(n.w / 2, at.height * 0.3);
-      const xLo = Math.max(Math.min(range.lo, at.x - reach), at.x - n.w + reach);
-      const xHi = Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - reach);
-      const x0 = Math.max(Math.min(range.lo, at.x - reach), Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - n.w / 2));
-      const below = at.y + at.height * 0.17;
-      const step = n.h + NAME_GAP;
-      const spot = (k: number) => ({
-        x: Math.max(xLo, Math.min(xHi, x0 + SHIFTS[k % SHIFTS.length]! * n.w)),
-        y: below + Math.floor(k / SHIFTS.length) * step,
-      });
-      // the cost of a place: a box over it is never accepted while another place is clear of the boxes; then how
-      // much of other names it covers, then of other boats; and a little for each step away from just under the hull
+    for (const { n, at } of items) {
+      // centred under its boat; near the picture's edge it may shift inward a little to stay readable, never more than
+      // a fifth of its width (so it sails in and out with its boat, past the edge with it, rather than ahead of it)
+      const reach = n.w * 0.28;
+      const x = Math.max(Math.min(range.lo, at.x - reach), Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - n.w / 2));
+      const y = at.y + at.height * 0.17;
       const area = n.w * n.h;
-      const cost = (k: number): number => {
-        const p = spot(k);
-        return (
-          1e4 * cover(cards, p.x, p.y, n.w, n.h) +
-          3 * cover(placed, p.x, p.y, n.w, n.h) +
-          cover(hulls, p.x, p.y, n.w, n.h, hulls[i]) +
-          area * (0.12 * Math.floor(k / SHIFTS.length) + (k % SHIFTS.length ? 0.04 : 0))
-        );
-      };
-      let k = 0;
-      let best = Infinity;
-      for (let j = 0; j < count; j++) {
-        const c = cost(j);
-        if (c < best) {
-          best = c;
-          k = j;
-        }
+      const over = cover(placed, x, y, n.w, n.h);
+      const hid = cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.12 : 0.3);
+      if (hid !== n.hid) {
+        n.hid = hid;
+        n.el.dataset.hid = hid ? '1' : '';
       }
-      // last frame's place is kept unless another is clearly better, so a name does not flicker as the boats bob
-      if (n.pick !== k && n.pick < count && cost(n.pick) <= best + area * 0.08) k = n.pick;
-      n.pick = k;
-      const { x, y } = spot(k);
-      placed.push({ x0: x, x1: x + n.w, y0: y, y1: y + n.h });
+      if (!hid) placed.push({ x0: x, x1: x + n.w, y0: y, y1: y + n.h });
       const tf = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       if (tf !== n.tf) {
         n.tf = tf;
         n.el.style.transform = tf;
       }
-    });
+    }
   }
 
   function place(): void {
