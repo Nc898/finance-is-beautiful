@@ -331,7 +331,7 @@ test.describe('Weather the Storm', () => {
     for (let i = 0; i < 30; i++) {
       await frames(page, 3);
       const r = await page.evaluate(() => {
-        type A = { dx: number; dy: number; ds: number; hd: number; vis: boolean };
+        type A = { dx: number; dy: number; ds: number; hd: number; vis: boolean; mode: string };
         const w = window as unknown as { __stormFleet: { agents: Map<number, A> }; __stormCam: { ox: number; oy: number; s: number } };
         const cam = w.__stormCam;
         const layer = document.getElementById('boat-names')!.getBoundingClientRect();
@@ -344,8 +344,10 @@ test.describe('Weather the Storm', () => {
           const bx = layer.left + cam.ox + a.dx * cam.s;
           const by = layer.top + cam.oy + a.dy * cam.s;
           const hull = 84 * a.ds * cam.s;
-          // centred under its boat (near the picture's edge it may be held inside by at most a fifth of its width)
-          if (Math.abs(q.left + q.width / 2 - bx) > q.width * 0.22 + 1) off.push(`${e.textContent} x`);
+          // centred under its boat (near the picture's edge it may be held inside: by at most a fifth of its width while
+          // its boat sails, further once its boat lies at its place, but always over its hull)
+          const lim = a.mode === 'at' ? Math.max(q.width * 0.22, q.width / 2 - Math.min(q.width / 2, hull * 0.3)) : q.width * 0.22;
+          if (Math.abs(q.left + q.width / 2 - bx) > lim + 1) off.push(`${e.textContent} x`);
           if (q.top < by || q.top > by + hull * 0.6) off.push(`${e.textContent} y`);
         }
         const turning = [...w.__stormFleet.agents.values()].some((a) => a.vis && Math.abs(Math.abs(a.hd) - Math.PI / 2) < 0.5);

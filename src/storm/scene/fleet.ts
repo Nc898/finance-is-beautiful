@@ -201,10 +201,10 @@ export class Fleet {
   }
 
   /** is this boat in the picture (sailing, at its place), for the name tag's anchor */
-  position(industry: number): { x: number; y: number; s: number } | null {
+  position(industry: number): { x: number; y: number; s: number; still: boolean } | null {
     const a = this.agents.get(industry);
     if (!a || a.mode === 'out' || a.mode === 'wait' || !a.vis) return null;
-    return { x: a.dx, y: a.dy, s: a.ds };
+    return { x: a.dx, y: a.dy, s: a.ds, still: a.mode === 'at' };
   }
 
   /** the lowest a boat may lie (world y) on this screen: see fleetSlotsFor */

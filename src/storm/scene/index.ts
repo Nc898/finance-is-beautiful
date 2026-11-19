@@ -434,7 +434,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       // the tallest rig stands about 84 units (times the boat's scale) above the point the fleet reports
       const height = 84 * p.s * c.s;
       const y = c.oy + p.y * c.s;
-      return { x: c.ox + p.x * c.s, y, top: y - height, height };
+      return { x: c.ox + p.x * c.s, y, top: y - height, height, still: p.still };
     },
     destroy() {
       destroyed = true;

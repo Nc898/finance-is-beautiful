@@ -54,7 +54,7 @@ export interface UIHooks {
   labelAnchor(label: StormLabel): Point;
   /** A boat on the screen (CSS px): where it sits, just above its mast, and how tall it stands; null when it is not on
    *  the water (sailing in or out). */
-  boatAnchor(industry: number): (Point & { top: number; height: number }) | null;
+  boatAnchor(industry: number): (Point & { top: number; height: number; still?: boolean }) | null;
   setInsets(insets: { top: number; bottom: number; side: number }): void;
 }
 
@@ -657,17 +657,19 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const namesLayer = $('boat-names');
   /** one name per boat in the fleet, made when the boat first appears, with that boat's money under it; measured
    *  again only when its size or the length of its amount changes (the digits are tabular) */
-  /** hid: faded out behind a nearer boat's name */
-  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; hid: boolean };
+  /** hid: faded out behind a nearer boat's name; settle: 0 while its boat sails … 1 once it lies at its place (eased) */
+  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; hid: boolean; settle: number };
   const names = new Map<number, BoatName>();
   const NAME_GAP = 2;
+  /** when the names were last placed (for the easing at the edge) */
+  let namesAt = 0;
   /** past this many boats the farthest ones keep only their names (the hover tag still gives their money) */
   const FAR_AMOUNTS_UP_TO = 20;
 
   function updateNames(): void {
     if (!lastSnap) return;
     const on = new Set<number>();
-    const items: { n: BoatName; at: Point & { top: number; height: number } }[] = [];
+    const items: { n: BoatName; at: Point & { top: number; height: number; still?: boolean } }[] = [];
     const crowded = lastSnap.boats.length > FAR_AMOUNTS_UP_TO;
     // the amounts follow the whole month, like every other figure on the page (they change a few times a second
     // while playing, not every frame, so the names are not laid out and repainted each frame)
@@ -687,7 +689,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         amt.className = 'boat-amount';
         el.append(label, amt);
         namesLayer.appendChild(el);
-        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '', hid: false };
+        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '', hid: false, settle: 0 };
         names.set(b.industry, n);
       }
       // its share of the stake now, in today's dollars: cream while it is ahead of where it started, a muted red
@@ -755,15 +757,21 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       }
       return a;
     };
+    const now = performance.now();
+    const step = Math.min(1, (now - (namesAt || now)) / 1000 / 0.5);
+    namesAt = now;
     for (const { n, at } of items) {
-      // centred under its boat; near the picture's edge it may shift inward a little to stay readable, never more than
-      // a fifth of its width (so it sails in and out with its boat, past the edge with it, rather than ahead of it)
-      const reach = n.w * 0.28;
+      // centred under its boat. Near the picture's edge it may shift inward to stay readable: while its boat sails, by
+      // at most a fifth of its width (so it sails in and out with its boat, past the edge with it, rather than ahead of
+      // it); once its boat lies at its place, as far as it needs, keeping only a share of the hull under it (eased in
+      // over half a second, so it never jumps)
+      n.settle = at.still ? Math.min(1, n.settle + step) : 0;
+      const reach = n.w * 0.28 + (Math.min(n.w / 2, at.height * 0.3) - n.w * 0.28) * n.settle;
       const x = Math.max(Math.min(range.lo, at.x - reach), Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - n.w / 2));
       const y = at.y + at.height * 0.17;
       const area = n.w * n.h;
       const over = cover(placed, x, y, n.w, n.h);
-      const hid = cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.12 : 0.3);
+      const hid = cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.03 : 0.08);
       if (hid !== n.hid) {
         n.hid = hid;
         n.el.dataset.hid = hid ? '1' : '';

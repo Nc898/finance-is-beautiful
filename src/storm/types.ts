@@ -134,6 +134,8 @@ export interface StormBoatPoint extends StormScreenPoint {
   top: number;
   /** how tall the boat stands on the screen, waterline to masthead (CSS px) */
   height: number;
+  /** lying at its place (not sailing in, out or across) */
+  still?: boolean;
 }
 
 export type StormLabel = 'fleet' | 'spread' | 'whole';
