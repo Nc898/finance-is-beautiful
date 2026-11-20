@@ -77,6 +77,13 @@ A harbor on a windswept coast, the collection's first sea: a stone quay and harb
 lighthouse on the breakwater, cottages and net sheds stepping up the hill behind, the open sea beyond the harbor
 mouth. Its own season and palette: late autumn, slate and pewter sea, wet stone, ochre and red-oxide boat paint,
 weathered white. Ink under watercolor as the collection.
+- **The town** (2026-11-18, remade from aerial photos of Mousehole and Staithes at the owner's request): the old town
+  behind the harbor front is one dense mass, rows packed close up the slope so each row's roofs stand over the walls
+  of the row behind, houses joined wall to wall, a little out of line, many with a gable to the sea. Its lanes run
+  hidden among the houses (only the one up from the harbor front shows, as a gap between the lofts). Higher up the
+  houses come in clumps with gardens and trees between, then give way to the fields. Garden walls are low and grown
+  over, darker than the ground (pale ones read as frames standing off it). The harbor front, the church and its
+  churchyard, the schoolhouse, the shops and the farms up the track are as they were.
 - **The fleet:** the reader's fleet of n boats out on the water, small wooden fishing boats (no two alike: hull color,
   sail or wheelhouse, a number on the bow, the industry's name painted small on the stern), spread across the bay in a
   loose formation that holds 1 to 49 (one boat is large and near; many are smaller and spread to the horizon). Each

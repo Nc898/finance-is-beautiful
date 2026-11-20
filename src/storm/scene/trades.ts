@@ -528,8 +528,14 @@ export function paintChurchyard(ctx: CanvasRenderingContext2D, x0: number, x1: n
   brush(ctx, front.map(([x, y]) => [x, y + 1.2 * s] as Pt), 1.4 * s, '#2E3A2C', 0.3, 0.05);
   brush(ctx, front, 1.6 * s, wall, 0.95, 0.05);
   pen(ctx, front.map(([x, y]) => [x, y - 0.6 * s] as Pt), rnd, { alpha: 0.4, w: 0.25 * s, dash: [2 * s, 3 * s], gap: [0.3, 1] });
+  // its side walls run up the slope, seen end-on: low, grown over, darker than the grass (a pale line reads as a frame
+  // standing up off the ground)
   for (const xx of [x0, x1]) {
-    brush(ctx, [[xx, yBot], [xx + 2 * s * (xx === x0 ? 1 : -1), yTop]], 1.4 * s, wall, 0.9, 0.1);
+    const a: Pt = [xx, yBot];
+    const b: Pt = [xx + 2 * s * (xx === x0 ? 1 : -1), yTop];
+    brush(ctx, [[a[0] + 0.5 * s, a[1] + 0.6 * s], [b[0] + 0.5 * s, b[1] + 0.6 * s]], 1.1 * s, '#2E3A2C', 0.16, 0.3);
+    brush(ctx, [a, b], 1.1 * s, hz('#6C7060'), 0.55, 0.3);
+    brush(ctx, [[a[0] - 0.4 * s, a[1]], [b[0] - 0.4 * s, b[1]]], 0.6 * s, hz('#7E8E52'), 0.5, 0.4);
   }
   const gx = (x0 + x1) / 2 + 6 * s;
   const gw = 5 * s;
