@@ -81,6 +81,8 @@ Sep 1974 (-55%); Nov 1980 to Jul 1982 (-28%); Aug to Nov 1987 (-31%); Mar 2002 t
 2009 (-49%); Dec 2019 to Mar 2020 (-21%); Dec 2021 to Sep 2022 (-23%).
 
 ## Scene (src/storm/scene, Canvas 2D; contract StormSceneAPI in types.ts, geometry in scene/geom.ts)
+**Being replaced** (2026-11-23, the owner's choice): the voyage, `docs/STORM_VOYAGE_SPEC.md`, replaces this section,
+the labels and the notes below. This section is folded into it once the voyage is built.
 A harbor on a windswept coast, the collection's first sea: a stone quay and harbor wall in the foreground right, a
 lighthouse on the breakwater, cottages and net sheds stepping up the hill behind, the open sea beyond the harbor
 mouth. Its own season and palette: late autumn, slate and pewter sea, wet stone, ochre and red-oxide boat paint,

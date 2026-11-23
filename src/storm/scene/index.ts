@@ -428,6 +428,13 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const c = cam ?? fitCamera(Math.max(1, size.w), Math.max(1, size.h), 1, insets);
       return { x: c.ox + LABEL_X[label] * c.s, y: c.cssH - insets.bottom + 6 };
     },
+    // STUB until the coast builder (the camera) and the boats builder (the convoys)
+    convoyAnchor(): StormBoatPoint | null {
+      return null;
+    },
+    viewD() {
+      return { d0: -1, d1: 3 };
+    },
     boatAnchor(industry: number): StormBoatPoint | null {
       const c = cam;
       const p = fleet.position(industry);

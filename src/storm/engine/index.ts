@@ -17,6 +17,8 @@ import { monthName, monthShort } from './format';
 
 export { FLEET_MARKS, FLEET_MAX, FLEET_MIN, STAKE } from '../types';
 export type { BoatState, MonthRow, Spread, StormFrame, StormLabel, StormSceneAPI, StormSnapshot, Weather } from '../types';
+export type { Convoy, CourseBoat, Ghost, StormLane } from '../types';
+export { DAMAGE, SQUALL_FALL, TOW_AT, courseD, courseValue } from '../types';
 export { CPI_FILLED, DATA_FETCHED, DATA_LAST, DATA_MONTHS, DATA_START, INDUSTRIES, SOURCES } from './data';
 export * from './format';
 

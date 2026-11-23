@@ -200,3 +200,74 @@ export function fleetSlotsFor(floor: number): readonly Slot[] {
 
 /** the bottom band's label places (world x; the bottom band's top edge is y = VIEW.y1) */
 export const LABEL_X = { fleet: 330, spread: 720, whole: 1110 } as const;
+
+/* ================================================================== the voyage: the course along the coast
+ * CONTRACT (docs/STORM_VOYAGE_SPEC.md). Builders read these and never change them; tune only with the coordinator.
+ *
+ * The world becomes a long strip of coast seen from offshore, a little above the water: the land (the lee shore,
+ * home port, the coast ahead, the two harbors) runs along the back, from the horizon down to its shoreline; the two
+ * lanes run along the open water in front of it, the whole course long. Home port is seen from the sea: its
+ * breakwater and lighthouse face the viewer with the mouth opening to the right, and its quay and fishermen lie
+ * inside the breakwater (the harbor's own constants above are the coast builder's to move into that layout; the
+ * old foreground quay goes).
+ *
+ * x along the course: world x = courseX(d). y as before (HORIZON 262; the lanes in the near water).
+ */
+
+/** world x of d = 0 (home port's mouth) and world px per doubling */
+export const COURSE = {
+  homeX: 0,
+  league: 320,
+  /** the course's ends, in doublings: room for every start year (the data needs -6.5 … +8.9) */
+  dMin: -7,
+  dMax: 9.5,
+} as const;
+export const courseX = (d: number): number => COURSE.homeX + d * COURSE.league;
+export const courseDAt = (x: number): number => (x - COURSE.homeX) / COURSE.league;
+
+/** the land's foot along the whole course: no lane water above this y (the coast builder may vary it locally above
+ *  LANES.market.y0 - 30, never below) */
+export const SHORELINE_Y = 560;
+
+/**
+ * The two lanes, bands of open water the whole course long. A convoy's boats sit in depth rows inside its band (the
+ * formation is deep, not long, so the course's x stays the money). Both lanes draw their boats at ONE scale
+ * (BOAT_SCALE, not depthScale), so a boat is the same size in either lane and the comparison is fair.
+ */
+export const LANES = {
+  market: { y0: 586, y1: 650 },
+  yours: { y0: 676, y1: 768 },
+} as const;
+export const BOAT_SCALE = 0.7;
+/** a convoy's boats stay within this many doublings of its position (its flagship exactly at it, flying its flag) */
+export const FORMATION_HALF_D = 0.3;
+
+/** a buoy at every doubling ahead, a stake on the rocks at every halving behind (the amounts painted on them) */
+export const BUOYS_D: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+export const STAKES_D: readonly number[] = [-1, -2, -3, -4, -5, -6, -7];
+/** the two destinations: towns on the coast with a breakwater and a light, their mouths on the course */
+export const HARBORS = [
+  { id: '100k', value: 100_000, d: Math.log2(10) },
+  { id: '1m', value: 1_000_000, d: Math.log2(100) },
+] as const;
+
+/** the coast's stretches, behind the lanes, from the far end behind home to the far headland (doublings) */
+export const COAST: readonly { kind: 'leeShore' | 'home' | 'cliffs' | 'cove' | 'fields' | 'harbor' | 'headland'; d0: number; d1: number }[] = [
+  { kind: 'leeShore', d0: -9, d1: -1.6 },
+  { kind: 'home', d0: -1.6, d1: 1.2 },
+  { kind: 'cliffs', d0: 1.2, d1: 2.4 },
+  { kind: 'cove', d0: 2.4, d1: 2.85 },
+  { kind: 'harbor', d0: 2.85, d1: 3.8 },
+  { kind: 'fields', d0: 3.8, d1: 5.0 },
+  { kind: 'cliffs', d0: 5.0, d1: 6.15 },
+  { kind: 'harbor', d0: 6.15, d1: 7.2 },
+  { kind: 'cove', d0: 7.2, d1: 8.2 },
+  { kind: 'headland', d0: 8.2, d1: 11.5 },
+];
+
+/**
+ * The camera frames the comparison: both convoys and the middle 80% of the ghosts, with MARGIN_D on each side,
+ * eased (never cut). Scale between MIN_SCALE (spread far apart) and 1 (close together); the lanes keep their place on
+ * the screen as it zooms. Opens on home port. Scrubbing and reduced motion take that month's framing at once.
+ */
+export const CAMERA = { marginD: 0.6, minScale: 0.55, maxScale: 1, easeSeconds: 0.9 } as const;

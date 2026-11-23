@@ -104,6 +104,10 @@ const frame = (dt: number): void => {
     month: m,
     statementMonth: Math.floor(m) + bump,
     boats: inds.map((i) => boatAt(i, m)),
+    // STUB until the boats-on-the-course builder rewrites this harness
+    yours: null,
+    market: { value: 10_000, d: 0, drawdown: wk, squall: sq, dRate: 0, boats: [] },
+    ghosts: [],
     weather: { drawdown: wk, squall: sq },
     n,
     draw,
