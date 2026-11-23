@@ -70,7 +70,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
   let last: StormFrame | null = null;
   let lastMs = -1;
   /** the last statement month rendered (lightning strikes only on a forward step into a month) */
-  let lastSM = -1;
+  /** the last whole month played (-9: none yet; -1 is the moment the money goes to sea) */
+  let lastSM = -9;
   let destroyed = false;
   let gen = 0;
   let resolveReady: () => void = () => {};
@@ -385,7 +386,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       // places the month without them); a volley is staggered so it flickers across the fleet rather than whiting out
       const sm = frame.statementMonth;
       if (reduced || frame.scrubbed) fleet.clearStrikes();
-      else if (placed && lastSM >= 0 && sm > lastSM && frame.monthsPerSecond > 0) {
+      else if (placed && lastSM > -9 && sm > lastSM && frame.monthsPerSecond > 0) {
         // a slow frame at a high speed can carry the timeline over a month or two (5x is 30 months a second): the
         // months played through count too, so a crash is never skipped. A longer leap is not a play step.
         const list = frame.strikes.slice();

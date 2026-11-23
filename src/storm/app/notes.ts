@@ -26,10 +26,12 @@ import {
   formatFall,
   monthFall,
   monthIndex,
+  monthLabel,
   monthRow,
   monthShortLabel,
   strikeCount,
   statementMonth,
+  startMonth,
   storms,
   weather,
   wholeValue,
@@ -91,6 +93,9 @@ const KIND_START: Record<NoteKind, number> = { start: 0, ...ERA_START };
 /** Which note the month calls for (the month on the clock, whole). */
 export function noteKindAt(month: number): NoteKind {
   const m = statementMonth(month);
+  // a later start: its own note for the first year at sea (whatever the era), then the era's
+  const S = startMonth();
+  if (S > 0 && m >= S - 1 && m < S + 11 && m < ERA_START.end) return 'start';
   for (let i = NOTE_KINDS.length - 1; i > 0; i--) {
     if (m >= KIND_START[NOTE_KINDS[i]]) return NOTE_KINDS[i];
   }
@@ -120,7 +125,7 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
   const m = statementMonth(month ?? KIND_START[kind]);
   switch (kind) {
     case 'start':
-      return { kind, primary: 'July 1969: $10,000 goes to sea.', secondary: 'Each boat is a real US industry.' };
+      return { kind, primary: `${monthLabel(startMonth() - 1)}: $10,000 goes to sea.`, secondary: 'Each boat is a real US industry.' };
     case 'oil':
       return { kind, primary: '1973 to 1974: the oil shock and a long bear market.', secondary: stormLine(stormIn(ERA_START.oil, ERA_START.climb - 1), liveLine(m)) };
     case 'climb':
@@ -153,7 +158,8 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
     case 'recent':
       return { kind, primary: `${yearOf(m)}: the climb goes on.`, secondary: liveLine(m), live: true };
     case 'latest': {
-      const row = monthRow(n, draw, m);
+      const row = monthRow(Math.max(1, n), draw, m);
+      if (n === 0) return { kind, primary: `${monthShortLabel(m)}: your portfolio is empty.`, secondary: `The whole market: ${formatCurrency(row.wholeValue)}.`, live: true };
       return {
         kind,
         primary: `${monthShortLabel(m)}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}.`,
@@ -162,8 +168,9 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
       };
     }
     case 'end': {
-      const row = monthRow(n, draw, m);
+      const row = monthRow(Math.max(1, n), draw, m);
       const sp = row.spread;
+      if (n === 0) return { kind, primary: `The whole market: ${formatCurrency(row.wholeValue)}.`, secondary: 'Choose industries to see where yours would be.' };
       if (n === FLEET_MAX) {
         return { kind, primary: `All ${FLEET_MAX} industries: ${formatCurrency(row.wholeValue)}.`, secondary: 'Every portfolio this size ends in the same place.' };
       }

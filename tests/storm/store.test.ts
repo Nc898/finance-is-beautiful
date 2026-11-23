@@ -4,26 +4,26 @@ import type { Reason } from '../../src/storm/app/store';
 import { fleet, fleetValue, monthRow } from '../../src/storm/engine';
 
 describe('the clock', () => {
-  it('starts at July 1969, paused, and waits until played', () => {
+  it('starts at the end of June 1969 (the moment the money goes to sea), paused, and waits until played', () => {
     const s = createStore();
-    expect(s.state.month).toBe(0);
+    expect(s.state.month).toBe(-1);
     expect(s.state.playing).toBe(false);
     for (let i = 0; i < 30; i++) s.tick(0.1);
-    expect(s.state.month).toBe(0);
+    expect(s.state.month).toBe(-1);
   });
 
-  it('plays a year in six seconds at 1x, times speed; stops at the end and restarts from 0', () => {
+  it('plays a year in six seconds at 1x, times speed; stops at the end and restarts from the start', () => {
     expect(LAST_MONTH).toBe(686);
     expect(12 / PLAY_RATE).toBeCloseTo(6, 9);
     expect(PLAY_SECONDS).toBeCloseTo((686 / 12) * 6, 9);
     const s = createStore();
     s.actions.play();
     s.tick(0.1);
-    expect(s.state.month).toBeCloseTo(PLAY_RATE * 0.1, 9);
+    expect(s.state.month).toBeCloseTo(-1 + PLAY_RATE * 0.1, 9);
     expect(s.state.monthsPerSecond).toBeCloseTo(PLAY_RATE, 9);
     s.actions.setSpeed(4);
     s.tick(0.1);
-    expect(s.state.month).toBeCloseTo(PLAY_RATE * 0.5, 9);
+    expect(s.state.month).toBeCloseTo(-1 + PLAY_RATE * 0.5, 9);
     s.actions.scrubTo(LAST_MONTH - 0.2);
     s.actions.play();
     s.tick(0.1);
@@ -32,7 +32,7 @@ describe('the clock', () => {
     expect(s.state.playing).toBe(false);
     const jumps = s.state.jumps;
     s.actions.play();
-    expect(s.state.month).toBe(0);
+    expect(s.state.month).toBe(-1);
     expect(s.state.playing).toBe(true);
     expect(s.state.jumps).toBe(jumps + 1);
   });
@@ -53,7 +53,7 @@ describe('the clock', () => {
     const s = createStore();
     s.actions.play();
     s.tick(5);
-    expect(s.state.month).toBeCloseTo(PLAY_RATE * 0.1, 9);
+    expect(s.state.month).toBeCloseTo(-1 + PLAY_RATE * 0.1, 9);
   });
 
   it('scrubbing pauses, clamps and counts a jump; pausing stops the rate', () => {
@@ -63,10 +63,10 @@ describe('the clock', () => {
     expect(s.state.playing).toBe(false);
     expect(s.state.month).toBe(LAST_MONTH);
     s.actions.scrubTo(-3);
-    expect(s.state.month).toBe(0);
+    expect(s.state.month).toBe(-1);
     expect(s.state.jumps).toBe(2);
     s.actions.scrubTo(NaN);
-    expect(s.state.month).toBe(0);
+    expect(s.state.month).toBe(-1);
   });
 
   it('speed goes from 0.1x to 5x in tenths', () => {
@@ -160,6 +160,39 @@ describe('choosing industries by hand', () => {
     s.actions.toggleIndustry(-1);
     s.actions.toggleIndustry(2.5);
     expect(s.state.n).toBe(1);
+  });
+
+  it('"Clear selection" empties the portfolio; the ticks after it fill it one by one', () => {
+    const s = createStore();
+    const seen: Reason[] = [];
+    s.subscribe((r) => seen.push(r));
+    s.actions.clearIndustries();
+    expect(seen).toEqual(['fleet']);
+    expect(s.state.n).toBe(0);
+    expect(s.state.change).toEqual({ kind: 'clear' });
+    s.actions.clearIndustries();
+    expect(seen).toEqual(['fleet']);
+    // an untick of nothing, or nonsense, changes nothing
+    s.actions.toggleIndustry(49);
+    s.actions.toggleIndustry(-1);
+    expect(s.state.n).toBe(0);
+    s.actions.toggleIndustry(7);
+    expect(s.state.n).toBe(1);
+    expect(fleet(s.state.n, s.state.draw)).toEqual([7]);
+    expect(s.state.change).toEqual({ kind: 'pick', industry: 7, added: true });
+    s.actions.toggleIndustry(3);
+    expect(fleet(s.state.n, s.state.draw)).toEqual([7, 3]);
+  });
+
+  it('from empty, the slider and "Random portfolio" fill the portfolio again', () => {
+    const s = createStore();
+    s.actions.setBoats(6);
+    s.actions.clearIndustries();
+    s.actions.anotherFleet();
+    expect(s.state.n).toBe(6);
+    s.actions.clearIndustries();
+    s.actions.setBoats(3);
+    expect(s.state.n).toBe(3);
   });
 
   it('after a pick, the slider adds and drops boats from the end, keeping the picks', () => {

@@ -14,9 +14,10 @@ import {
   industryRange,
   monthLabel,
   monthShortLabel,
+  yearOf as monthYear,
 } from '../engine';
 import type { BoatState, Spread, StormLabel, StormSnapshot } from '../engine';
-import { BOATS_MAX, BOATS_MIN, LAST_MONTH, SPEED_MAX, SPEED_MIN, type Reason, type Store } from './store';
+import { BOATS_MAX, BOATS_MIN, LAST_MONTH, SPEED_MAX, SPEED_MIN, START_YEAR_MAX, START_YEAR_MIN, type Reason, type Store } from './store';
 import { NOTE_KINDS, noteFor, noteKindAt } from './notes';
 import type { Note, NoteKind } from './notes';
 import {
@@ -187,8 +188,12 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const boatTicks = $('boat-ticks');
   const anotherBtn = $<HTMLButtonElement>('btn-another');
   const pickList = $('pick-list');
+  const startSel = $<HTMLSelectElement>('start-year');
   const pickSearch = $<HTMLInputElement>('pick-search');
   const pickEmpty = $('pick-empty');
+  const pickClear = $<HTMLButtonElement>('pick-clear');
+  const pickNote = $('pick-note');
+  const spreadLabel = $('label-spread');
   const boatTag = $('boat-tag');
   // the speed slider runs on a log scale (0..1000), so slow speeds get as much travel as fast ones and 1x sits a
   // little past the middle; near 1x it settles on 1x exactly
@@ -262,13 +267,17 @@ export function createUI(store: Store, hooks: UIHooks): UI {
 
   /* ---------------- timeline scale bar and the boats' marks ---------------- */
 
+  /** where a month sits along the timeline, which runs from the moment the money goes to sea (the month before the
+   *  start) to the last month (0 … 1) */
+  const along = (m: number): number => (m - state.start + 1) / Math.max(1, LAST_MONTH - state.start + 1);
+
   function buildScale(): void {
-    timeline.min = '0';
+    timeline.min = String(state.start - 1);
     timeline.max = String(LAST_MONTH);
     ticksEl.textContent = '';
     const frag = document.createDocumentFragment();
-    for (const tick of timelineTicks()) {
-      const left = `${(tick.month / LAST_MONTH) * 100}%`;
+    for (const tick of timelineTicks(state.start)) {
+      const left = `${along(tick.month) * 100}%`;
       const t = el('span', undefined, tick.major ? 'tick major' : 'tick');
       t.style.left = left;
       frag.appendChild(t);
@@ -379,7 +388,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     setText(spreadBehind, t.spreadBehind);
     setText(wholeValueEl, t.wholeValue);
     setText(wholeSub, t.wholeSub);
-    chart.draw(row.spread, row.month, row.fleetValue, row.wholeValue, state.n * 0.37);
+    // (an empty portfolio has no spread to draw: the chart waits, keeping its room)
+    spreadLabel.classList.toggle('is-empty', state.n === 0);
+    if (state.n > 0) chart.draw(row.spread, row.month, row.fleetValue, row.wholeValue, state.n * 0.37);
     // the ends of the scale: the least and the most any single industry is worth this month
     const ends = industryRange(row.month);
     setText(spreadMin, formatCurrency(ends.min));
@@ -643,7 +654,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     if (String(m) !== timelineKey) {
       timelineKey = String(m);
       if (document.activeElement !== timeline || String(m) !== timeline.value) timeline.value = String(m);
-      timeline.style.setProperty('--frac', String(m / LAST_MONTH));
+      timeline.style.setProperty('--frac', String(along(m)));
       timeline.setAttribute('aria-valuetext', monthLabel(m));
       setText(ageReadout, monthShortLabel(m));
       setText(yearReadout, monthShortLabel(m));
@@ -813,7 +824,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const n = state.n;
     if (Number(boatsSlider.value) !== n) boatsSlider.value = String(n);
     boatsSlider.style.setProperty('--frac', String((n - BOATS_MIN) / (BOATS_MAX - BOATS_MIN)));
-    boatsSlider.setAttribute('aria-valuetext', industriesPhrase(n));
+    boatsSlider.setAttribute('aria-valuetext', n === 0 ? 'No industries' : industriesPhrase(n));
     setText(boatsReadout, String(n));
   }
 
@@ -862,6 +873,11 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       filterPicks();
     }
   });
+  // "Clear selection" empties the portfolio: every boat sails out and it is worth $0 until industries are ticked.
+  // (aria-disabled rather than disabled, so the button keeps the focus once there is nothing left to clear)
+  pickClear.addEventListener('click', () => {
+    if (state.n > 0) actions.clearIndustries();
+  });
   pickList.addEventListener('change', (e) => {
     const box = e.target as HTMLInputElement;
     if (box.type !== 'checkbox') return;
@@ -869,14 +885,16 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     syncPicks(); // a refused change (the last industry) puts the tick back
   });
 
-  /** tick the industries in the fleet; the last one left cannot be unticked */
+  /** tick the industries in the fleet (none when it is empty); the last one left cannot be unticked */
   function syncPicks(): void {
-    const inFleet = new Set(fleet(state.n, state.draw));
+    const inFleet = new Set(state.n === 0 ? [] : fleet(state.n, state.draw));
     pickBoxes.forEach((box, i) => {
       const on = inFleet.has(i);
       if (box.checked !== on) box.checked = on;
       box.disabled = on && inFleet.size <= BOATS_MIN;
     });
+    pickClear.setAttribute('aria-disabled', String(state.n === 0));
+    setText(pickNote, state.n === 0 ? 'Tick industries to set sail.' : '');
   }
   syncPicks();
 
@@ -936,6 +954,15 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   });
 
   boatsSlider.addEventListener('input', () => actions.setBoats(Number(boatsSlider.value)));
+  // the start year: every year the data allows (July in 1969, January after), latest first offered last
+  for (let y = START_YEAR_MIN; y <= START_YEAR_MAX; y++) {
+    const o = document.createElement('option');
+    o.value = String(y);
+    o.textContent = String(y);
+    startSel.append(o);
+  }
+  startSel.value = String(START_YEAR_MIN);
+  startSel.addEventListener('change', () => actions.setStartYear(Number(startSel.value)));
   anotherBtn.addEventListener('click', () => actions.anotherFleet());
 
   // Space toggles play only when focus is not in an interactive control.
@@ -988,6 +1015,16 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         break;
       case 'speed':
         syncSpeed();
+        break;
+      case 'start':
+        // a new start: the timeline runs from it, every figure is counted from it, and the clock waits there
+        if (startSel.value !== String(monthYear(state.start - 1))) startSel.value = String(monthYear(state.start - 1));
+        buildScale();
+        syncPlay();
+        applyInsets();
+        resetKeys();
+        refreshSummary();
+        announce(`${monthLabel(state.start - 1)}: $10,000 goes to sea. Every figure now counts from then.`);
         break;
       case 'scrub':
         syncPlay();

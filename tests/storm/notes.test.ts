@@ -40,7 +40,7 @@ describe('the notes follow the month', () => {
   });
 
   it('the start and the end say the stake and the spread by fleet size', () => {
-    expect(noteAt(0, 10, 0).primary).toBe('July 1969: $10,000 goes to sea.');
+    expect(noteAt(-1, 10, 0).primary).toBe('June 1969: $10,000 goes to sea.');
     const one = noteAt(LAST, 1, 0);
     expect(one.primary).toBe('One industry: from $10,545 to $4,778,869, median $260,303.');
     expect(one.secondary).toBe('36 of 49 industries are below the market.');

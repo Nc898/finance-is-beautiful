@@ -11,6 +11,14 @@ come home rich or barely afloat; a fleet of many comes home steadier, and usuall
 - **Control:** the number of boats in the fleet, 1 to 49, with the real spread of outcomes across fleets of that size.
 - **Start:** July 1969, when all 49 industries have data. **Amounts:** in today's dollars (after inflation).
 - **Title:** "Weather the Storm".
+- **Start year** (2026-11-23, the owner's request): the reader can put the $10,000 to sea in any year from 1969 to
+  2025. The money goes to sea at the end of that year's January (the end of June in 1969, where the data begins) and
+  grows from the month after. Every figure counts from then (the engine's setStart: $10,000 times each industry's real
+  growth since, prices taken out from then; each boat's peak since then). The timeline opens at that moment, where
+  every boat, every portfolio and the whole market are exactly $10,000 (the engine keeps a column for it, month -1 at
+  a 1969 start), and runs to the last month. The weather and the storms stay the market's own history, whenever the
+  reader starts. (2026-11-23: the owner asked why the portfolio opened above $10,000; it had opened after the first
+  month's returns.)
 - **Choosing industries** (2026-11-18, the owner's request): the reader can also pick the portfolio's industries by
   hand, from a list in the panel.
 
@@ -132,9 +140,9 @@ the dot-com bust; the 2008 financial crisis; the 2020 pandemic crash; 2022's inf
 from $X to $Y. Most single boats end behind the whole fleet.").
 
 ## Controls (right panel, the sister demos' look)
-Play/pause, speed (0.1× to 5×; 1× = a year every 6 s, about 6 minutes end to end), the timeline (July 1969 to the last
+Play/pause, speed (0.1× to 5×; 1× = a year every 6 s, about 6 minutes end to end), the timeline (the end of June 1969, when the money goes to sea, to the last
 month), the industries slider (1 to 49, with 1, 5, 10, 20, 49 marked), "Random portfolio", "Choose industries" (a
-disclosure opening onto a search field and the 49 industries A to Z, two to a row, each a checkbox ticked while it is in the portfolio; the last one
+disclosure opening onto a search field, a "Clear selection" button (2026-11-23, the owner's request: it unticks every industry and empties the portfolio, n = 0: every boat sails out, the portfolio reads $0 and the spread box waits, until industries are ticked again, each tick sailing one in; the slider or "Random portfolio" (at the size before the clear) fill it again too) and the 49 industries A to Z, two to a row, each a checkbox ticked while it is in the portfolio; the last one
 left cannot be unticked; a change is announced, "Coal added: 11 industries."), reduced motion, "How this is
 calculated" (the formulas, the data sources and dates, the CPI month filled, the honesty line).
 

@@ -91,21 +91,24 @@ test.describe('Weather the Storm', () => {
     const errors = await gotoStorm(page);
     await expect(page).toHaveTitle('Weather the Storm');
     await expect(page.locator('#scene')).toHaveAttribute('aria-label', /harbor/);
-    const row = monthRow(10, 0, 0);
+    // the timeline opens at the moment the money goes to sea: everything is exactly $10,000
+    const row = monthRow(10, 0, -1);
+    expect(row.fleetValue).toBe(10_000);
+    expect(row.wholeValue).toBe(10_000);
     const l = await labels(page);
     expect(l.count).toBe('(10 industries)');
     expect(l.fleet).toBe(formatCurrency(row.fleetValue));
     expect(l.whole).toBe(formatCurrency(row.wholeValue));
     expect(l.head).toBe('Portfolios of 10 industries');
-    expect(l.range).toBe(`from ${formatCurrency(row.spread.worst)} to ${formatCurrency(row.spread.best)}, median ${formatCurrency(row.spread.median)}`);
-    expect(l.best).toMatch(/^Best industry: \S/);
-    expect(l.worst).toMatch(/^Worst industry: \S/);
-    await expect(page.locator('#age-readout')).toHaveText('Jul 1969');
+    expect(l.fleet).toBe('$10,000');
+    expect(l.range).toBe('Every one starts at $10,000.');
+    expect(l.behind).toBe('All start level with the market');
+    await expect(page.locator('#age-readout')).toHaveText('Jun 1969');
     await page.waitForTimeout(800);
     expect(errors).toEqual([]);
   });
 
-  test('opens with the introduction; it closes to July 1969, paused, and stays closed', async ({ page }) => {
+  test('opens with the introduction; it closes to June 1969, paused, and stays closed', async ({ page }) => {
     const errors = await gotoStorm(page, { intro: true });
     const intro = page.locator('#intro');
     await expect(intro).toBeVisible();
@@ -118,7 +121,7 @@ test.describe('Weather the Storm', () => {
     await page.keyboard.press('Enter');
     await expect(intro).toBeHidden();
     let s = await state(page);
-    expect(s.month).toBe(0);
+    expect(s.month).toBe(-1);
     expect(s.playing).toBe(false);
     await expect.poll(() => page.evaluate(() => sessionStorage.getItem('fib-intro-seen:weather-the-storm'))).toBe('1');
     await page.reload();
@@ -130,7 +133,7 @@ test.describe('Weather the Storm', () => {
     await page.keyboard.press('Escape');
     await expect(intro).toBeHidden();
     s = await state(page);
-    expect(s.month).toBe(0);
+    expect(s.month).toBe(-1);
     expect(errors).toEqual([]);
   });
 
@@ -179,7 +182,7 @@ test.describe('Weather the Storm', () => {
     );
     expect(flags.filter(Boolean)).toHaveLength(1);
     // a storm and a calm month: the weather follows the whole fleet
-    await scrub(page, 0);
+    await scrub(page, -1);
     expect((await page.evaluate(() => window.__storm.frame()))!.weather.drawdown).toBe(0);
     await scrub(page, at(1987, 10));
     expect((await page.evaluate(() => window.__storm.frame()))!.weather.squall).toBe(1);
@@ -209,6 +212,34 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('#boat-ticks .tick-label')).toHaveText(['1', '5', '10', '20', '49']);
   });
 
+  test('a later start year puts the $10,000 to sea then: the timeline runs from it and every figure counts from it', async ({ page }) => {
+    await gotoStorm(page);
+    await page.getByLabel('Start year').selectOption('1995');
+    // the money goes to sea at the end of January 1995, worth exactly $10,000, and grows from February
+    const S = at(1995, 1);
+    await expect.poll(async () => (await state(page)).month).toBe(S);
+    await expect(page.locator('#timeline')).toHaveAttribute('min', String(S));
+    await expect(page.locator('#age-readout')).toHaveText('Jan 1995');
+    await expect(cap(page).locator('.cap-1')).toHaveText('January 1995: $10,000 goes to sea.');
+    await expect(page.locator('#fleet-value')).toHaveText('$10,000');
+    await expect(page.locator('#whole-value')).toHaveText('$10,000');
+    // a month in, still close to the stake
+    await scrub(page, S + 1);
+    const fleet = Number((await page.locator('#fleet-value').textContent())!.replace(/[$,]/g, ''));
+    expect(Math.abs(fleet - 10_000)).toBeLessThan(1_500);
+    // the clock never goes back before the start, and Play at the end begins again from it
+    await scrub(page, 0);
+    expect((await state(page)).month).toBe(S);
+    await scrub(page, LAST);
+    await page.locator('#btn-play').click();
+    await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeLessThan(S + 12);
+    await page.locator('#btn-play').click();
+    // and back to 1969 gives the original figures
+    await page.getByLabel('Start year').selectOption('1969');
+    await scrub(page, LAST);
+    await expect(page.locator('#fleet-value')).toHaveText(formatCurrency(monthRow(10, 0, LAST).fleetValue));
+  });
+
   test('"Random portfolio" draws a different portfolio of the same size', async ({ page }) => {
     await gotoStorm(page);
     const first = (await page.evaluate(() => window.__storm.frame()))!;
@@ -223,7 +254,46 @@ test.describe('Weather the Storm', () => {
     // the spread is about all fleets of that size, so it is the same for both
     expect((await labels(page)).head).toBe('Portfolios of 10 industries');
     // the clock did not move
-    expect(s.month).toBe(0);
+    expect(s.month).toBe(-1);
+  });
+
+  test('"Clear selection" empties the portfolio: every boat sails out and it is $0 until industries are ticked', async ({ page }) => {
+    await gotoStorm(page);
+    await scrub(page, LAST);
+    await page.getByText('Choose industries').click();
+    const list = page.locator('#pick-list');
+    const clear = page.getByRole('button', { name: 'Clear selection' });
+    await clear.click();
+    await frames(page, 3);
+    expect((await state(page)).n).toBe(0);
+    expect((await page.evaluate(() => window.__storm.frame()))!.boats).toEqual([]);
+    await expect(list.locator('input:checked')).toHaveCount(0);
+    await expect(list.locator('input:disabled')).toHaveCount(0);
+    await expect(page.locator('#pick-note')).toHaveText('Tick industries to set sail.');
+    await expect(clear).toHaveAttribute('aria-disabled', 'true');
+    await expect(clear).toBeFocused();
+    const l = await labels(page);
+    expect(l.count).toBe('(no industries)');
+    expect(l.fleet).toBe('$0');
+    expect(l.whole).toBe(formatCurrency(monthRow(10, 0, LAST).wholeValue));
+    await expect(page.locator('#boats-readout')).toHaveText('0');
+    await expect(page.locator('#announcer')).toContainText('Selection cleared.');
+    // the boats sail out, and their names go with them
+    await expect(page.locator('.boat-name')).toHaveCount(0);
+    // each tick sails one in
+    const a = list.locator('input').nth(0);
+    const b = list.locator('input').nth(5);
+    await a.check();
+    await frames(page, 3);
+    expect((await state(page)).n).toBe(1);
+    expect((await page.evaluate(() => window.__storm.frame()))!.boats.map((x) => x.industry)).toEqual([Number(await a.inputValue())]);
+    await expect(page.locator('#pick-note')).toHaveText('');
+    await expect(clear).toHaveAttribute('aria-disabled', 'false');
+    await b.check();
+    await frames(page, 3);
+    expect((await state(page)).n).toBe(2);
+    await expect(list.locator('input:checked')).toHaveCount(2);
+    expect((await labels(page)).fleet).not.toBe('$0');
   });
 
   test('"Choose industries" ticks the portfolio, and a tick or an untick sails that one boat in or out', async ({ page }) => {
@@ -327,8 +397,10 @@ test.describe('Weather the Storm', () => {
     expect(Date.now() - t0).toBeLessThan(1500);
     // over the arrival: every name shown sits under its own boat (its centre within a share of the hull of the boat's),
     // just below it, and the headings seen include a boat coming round (not only broadside)
+    // (sampled by frames, not seconds: a calm month draws quickly, so the boats cover less ground a frame; it samples
+    // at least 30 times, then on until a boat has been seen coming round)
     let turning = false;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 120 && (i < 30 || !turning); i++) {
       await frames(page, 3);
       const r = await page.evaluate(() => {
         type A = { dx: number; dy: number; ds: number; hd: number; vis: boolean; mode: string };
@@ -361,7 +433,7 @@ test.describe('Weather the Storm', () => {
 
   test('the notes follow the month, played or dragged', async ({ page }) => {
     await gotoStorm(page);
-    await expect(cap(page).locator('.cap-1')).toHaveText('July 1969: $10,000 goes to sea.');
+    await expect(cap(page).locator('.cap-1')).toHaveText('June 1969: $10,000 goes to sea.');
     await scrub(page, at(1974, 6));
     await expect(cap(page).locator('.cap-1')).toHaveText('1973 to 1974: the oil shock and a long bear market.');
     await expect(cap(page).locator('.cap-2')).toHaveText('The whole market fell 55%, May 1972 to Sep 1974.');
@@ -377,10 +449,11 @@ test.describe('Weather the Storm', () => {
     await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 industries are below the market.');
   });
 
-  test('play, pause and speed work; Play at the end starts again from July 1969', async ({ page }) => {
+  test('play, pause and speed work; Play at the end starts again from June 1969', async ({ page }) => {
     await gotoStorm(page);
     await page.locator('#btn-play').click();
-    await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeGreaterThan(5);
+    // (from -1, the moment the money goes to sea: five months played)
+    await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeGreaterThan(4);
     await page.locator('#btn-play').click();
     const m = (await state(page)).month;
     await page.waitForTimeout(300);
@@ -400,8 +473,8 @@ test.describe('Weather the Storm', () => {
     await tl.focus();
     await page.keyboard.press('PageUp');
     await frames(page, 2);
-    expect((await state(page)).month).toBe(12);
-    await expect(page.locator('#age-readout')).toHaveText('Jul 1970');
+    expect((await state(page)).month).toBe(11);
+    await expect(page.locator('#age-readout')).toHaveText('Jun 1970');
     await page.keyboard.press('End');
     await frames(page, 2);
     expect((await state(page)).month).toBe(LAST);
@@ -519,7 +592,7 @@ test.describe('Weather the Storm: the labels never overlap', () => {
 });
 
 test.describe('Weather the Storm: accessibility', () => {
-  test('axe: no violations with the introduction open, at July 1969, in a storm, with the panel explained, and at the end', async ({ page }) => {
+  test('axe: no violations with the introduction open, at June 1969, in a storm, with the panel explained, and at the end', async ({ page }) => {
     await gotoStorm(page, { intro: true });
     const run = async (label: string) => {
       const res = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

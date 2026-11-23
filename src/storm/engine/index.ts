@@ -2,12 +2,13 @@
  * Weather the Storm: the engine. Pure and deterministic, full float64 precision; nothing in here rounds (display
  * formatting lives in ./format.ts). See docs/STORM_SPEC.md and the contract in ../types.ts.
  *
- * Real industry returns (./data.ts, generated). $10,000 in today's money is put to sea at the end of June 1969.
- * Per industry i and month m (0 = July 1969):
- *   value_i(m) = 10,000 × Π_{k ≤ m} (1 + r_i(k)) × CPI[0] ÷ CPI[m + 1]        (the whole stake in that one industry)
- *   fleet S    = mean of value_i over the boats in S                             (stake split equally, then buy and hold)
+ * Real industry returns (./data.ts, generated). $10,000 in today's money is put to sea at the end of the month before
+ * the start (June 1969 unless the reader picks a later year: see setStart). Per industry i and month m (0 = July 1969):
+ *   value_i(m) = 10,000 × Π_{start ≤ k ≤ m} (1 + r_i(k)) × CPI[start] ÷ CPI[m + 1]   (the whole stake in that industry)
+ *   fleet S    = mean of value_i over the boats in S                                   (split equally, then buy and hold)
  *   whole      = the mean over all 49
- * Everything is in today's dollars: inflation is taken out month by month.
+ * Everything is in today's dollars: inflation is taken out month by month. The weather (the whole market's fall from
+ * its peak, the squalls) and the storms are the market's own history, whenever the reader starts.
  */
 import { FLEET_MAX, FLEET_MIN, STAKE } from '../types';
 import type { BoatState, MonthRow, Spread, StormSnapshot, Weather } from '../types';
@@ -26,7 +27,10 @@ const M = DATA_MONTHS;
 export const SPREAD_DRAWS = 2000;
 
 export const monthCount = (): number => M;
-const clampMonth = (m: number): number => Math.min(M - 1, Math.max(0, Number.isFinite(m) ? m : 0));
+/** The month before the first: the moment the money goes to sea at a July 1969 start (the end of June 1969), when
+ *  everything is worth the stake itself. The clock may stand there. */
+export const SEA = -1;
+const clampMonth = (m: number): number => Math.min(M - 1, Math.max(SEA, Number.isFinite(m) ? m : 0));
 
 /** The whole month the clock shows. */
 export function statementMonth(month: number): number {
@@ -42,53 +46,92 @@ export const monthShortLabel = (m: number): string => `${monthShort(monthOfYear(
 
 /* ---------------------------------------------------------------- the boats */
 
-/** value[i * M + m]: the whole stake in industry i at the end of month m, today's dollars. */
-const VALUE = new Float64Array(N * M);
-/** peak[i * M + m]: the best that industry has been since July 1969, up to month m (so month 0 is calm). */
-const PEAK = new Float64Array(N * M);
+/** the stake put to sea in June 1969, at the end of each month (today's dollars): the history every start is cut from */
+const VALUE0 = new Float64Array(N * M);
 for (let i = 0; i < N; i++) {
   let growth = 1;
-  let peak = 0;
   for (let m = 0; m < M; m++) {
     growth *= 1 + RETURNS_BP[i][m] / 10_000;
-    const v = (STAKE * growth * CPI[0]) / CPI[m + 1];
-    VALUE[i * M + m] = v;
-    if (v > peak) peak = v;
-    PEAK[i * M + m] = peak;
+    VALUE0[i * M + m] = (STAKE * growth * CPI[0]) / CPI[m + 1];
   }
+}
+
+/** the tables below have a column for every month and one before the first (SEA): month k is column k + 1 */
+const C = M + 1;
+/** value[i * C + k + 1]: the whole stake in industry i at the end of month k, put to sea at the start, today's dollars
+ *  (up to the start: the stake itself). */
+const VALUE = new Float64Array(N * C);
+/** peak[i * C + k + 1]: the best that industry has been since the start, up to month k (so the start is calm). */
+const PEAK = new Float64Array(N * C);
+/** all 49 (from the start), month k at k + 1 */
+const WHOLE = new Float64Array(C);
+/** all 49 from June 1969: the market's own history (the weather and the storms) */
+const WHOLE0 = new Float64Array(M);
+for (let m = 0; m < M; m++) {
+  let s = 0;
+  for (let i = 0; i < N; i++) s += VALUE0[i * M + m];
+  WHOLE0[m] = s / N;
+}
+
+/** the latest start the page offers: a year and more before the last month */
+export const START_LAST = M - 13;
+let START = 0;
+
+/** The month the money goes to sea at the start of (0 = July 1969). */
+export const startMonth = (): number => START;
+
+/**
+ * Put the stake to sea at the start of month `start` instead (the end of the month before it): every value from then
+ * on is $10,000 times that industry's real growth since. Recounts the boats, the whole market and the peaks (a few
+ * hundred thousand sums, well under a millisecond's worth of work per thousand) and forgets the spreads counted.
+ */
+export function setStart(start: number): void {
+  const S = Math.min(START_LAST, Math.max(0, Math.round(Number.isFinite(start) ? start : 0)));
+  START = S;
+  for (let i = 0; i < N; i++) {
+    const base = S === 0 ? STAKE : VALUE0[i * M + S - 1];
+    let peak = STAKE;
+    for (let k = SEA; k < M; k++) {
+      // up to the start the money is the stake itself; from then it grows with the industry
+      const v = k < S ? STAKE : (STAKE * VALUE0[i * M + k]) / base;
+      VALUE[i * C + k + 1] = v;
+      if (v > peak) peak = v;
+      PEAK[i * C + k + 1] = peak;
+    }
+  }
+  for (let k = SEA; k < M; k++) {
+    let s = 0;
+    for (let i = 0; i < N; i++) s += VALUE[i * C + k + 1];
+    WHOLE[k + 1] = s / N;
+  }
+  for (const c of sizeCache.values()) c.months = new Array<Spread | undefined>(C);
+  lastRow = null;
 }
 
 /** The whole stake in industry i at month m (a whole month), today's dollars. */
 export function industryValue(i: number, m: number): number {
-  return VALUE[i * M + statementMonth(m)];
+  return VALUE[i * C + statementMonth(m) + 1];
 }
 
 /** The stake in industry i at month m, against its own best so far: how far below it is, 0 … 1. */
 export function industryDrawdown(i: number, m: number): number {
-  const k = statementMonth(m);
-  return 1 - VALUE[i * M + k] / PEAK[i * M + k];
+  const k = statementMonth(m) + 1;
+  return 1 - VALUE[i * C + k] / PEAK[i * C + k];
 }
 
 /** The fleet's total: the mean of its boats' whole-stake values (today's dollars). */
 export function fleetValue(industries: readonly number[], m: number): number {
-  const k = statementMonth(m);
+  const k = statementMonth(m) + 1;
   let s = 0;
-  for (const i of industries) s += VALUE[i * M + k];
+  for (const i of industries) s += VALUE[i * C + k];
   return s / industries.length;
 }
 
-/** all 49 */
-const WHOLE = new Float64Array(M);
-for (let m = 0; m < M; m++) {
-  let s = 0;
-  for (let i = 0; i < N; i++) s += VALUE[i * M + m];
-  WHOLE[m] = s / N;
-}
-export const wholeValue = (m: number): number => WHOLE[statementMonth(m)];
+export const wholeValue = (m: number): number => WHOLE[statementMonth(m) + 1];
 
 /* ---------------------------------------------------------------- the weather */
 
-/** the whole fleet's drawdown from its running peak since July 1969 */
+/** the whole market's drawdown from its running peak since July 1969 (its history, whatever the start) */
 const WHOLE_DRAWDOWN = new Float64Array(M);
 /** how sharp each month's fall was for the whole fleet, 0 … 1 (October 1987 = 1) */
 const SQUALL = new Float64Array(M);
@@ -96,10 +139,10 @@ const SQUALL = new Float64Array(M);
   let peak = 0;
   const fall = new Float64Array(M);
   for (let m = 0; m < M; m++) {
-    peak = Math.max(peak, WHOLE[m]);
-    WHOLE_DRAWDOWN[m] = 1 - WHOLE[m] / peak;
-    const prev = m === 0 ? STAKE : WHOLE[m - 1];
-    fall[m] = Math.max(0, 1 - WHOLE[m] / prev);
+    peak = Math.max(peak, WHOLE0[m]);
+    WHOLE_DRAWDOWN[m] = 1 - WHOLE0[m] / peak;
+    const prev = m === 0 ? STAKE : WHOLE0[m - 1];
+    fall[m] = Math.max(0, 1 - WHOLE0[m] / prev);
   }
   // the scale is set by October 1987 itself, so it is 1 there whatever the other months do
   const worst = fall[monthIndex(1987, 9)];
@@ -108,7 +151,8 @@ const SQUALL = new Float64Array(M);
 
 export function weather(m: number): Weather {
   const k = statementMonth(m);
-  return { drawdown: WHOLE_DRAWDOWN[k], squall: SQUALL[k] };
+  // (before the first month: the calm of July 1969 itself)
+  return k < 0 ? { drawdown: 0, squall: 0 } : { drawdown: WHOLE_DRAWDOWN[k], squall: SQUALL[k] };
 }
 
 /* ---------------------------------------------------------------- lightning */
@@ -121,7 +165,8 @@ const STRIKE_BP = -STRIKE_FALL * 10_000;
 
 /** Was industry i struck by lightning in month m (a whole month)? */
 export function struck(i: number, m: number): boolean {
-  return RETURNS_BP[i]![statementMonth(m)]! <= STRIKE_BP;
+  const k = statementMonth(m);
+  return k >= 0 && RETURNS_BP[i]![k]! <= STRIKE_BP;
 }
 
 /** The industries among these struck in month m, in the order given. */
@@ -139,7 +184,8 @@ export function strikeCount(m: number): number {
 /** the whole fleet's month-on-month fall at month m (0.26 = it lost 26% that month), for the notes */
 export function monthFall(m: number): number {
   const k = statementMonth(m);
-  return 1 - WHOLE[k] / (k === 0 ? STAKE : WHOLE[k - 1]);
+  if (k < 0) return 0;
+  return 1 - WHOLE0[k] / (k === 0 ? STAKE : WHOLE0[k - 1]);
 }
 
 /* ---------------------------------------------------------------- the fleets */
@@ -266,7 +312,7 @@ function sizeFor(n: number): SizeCache {
     const { fleets, exact } = fleetsFor(n);
     const boats = new Int16Array(fleets.length * n);
     fleets.forEach((fl, f) => fl.forEach((i, k) => (boats[f * n + k] = i)));
-    c = { fleets, exact, boats, months: new Array<Spread | undefined>(M), column: new Float64Array(fleets.length) };
+    c = { fleets, exact, boats, months: new Array<Spread | undefined>(C), column: new Float64Array(fleets.length) };
     sizeCache.set(n, c);
   }
   return c;
@@ -279,7 +325,7 @@ function sizeFor(n: number): SizeCache {
  */
 export function spread(n: number, m: number): Spread {
   const size = clampN(n);
-  const k = statementMonth(m);
+  const k = statementMonth(m) + 1;
   const c = sizeFor(size);
   const hit = c.months[k];
   if (hit) return hit;
@@ -289,7 +335,7 @@ export function spread(n: number, m: number): Spread {
   let behind = 0;
   for (let f = 0; f < K; f++) {
     let sum = 0;
-    for (let j = f * size, end = j + size; j < end; j++) sum += VALUE[c.boats[j] * M + k];
+    for (let j = f * size, end = j + size; j < end; j++) sum += VALUE[c.boats[j] * C + k];
     const v = sum / size;
     col[f] = v;
     if (v < whole) behind++;
@@ -317,8 +363,8 @@ export function spreadAll(n: number): Spread[] {
 /* ---------------------------------------------------------------- rows and snapshots */
 
 function boatState(n: number, i: number, k: number): BoatState {
-  const whole = VALUE[i * M + k];
-  return { industry: i, value: whole / n, multiple: whole / STAKE, drawdown: 1 - whole / PEAK[i * M + k] };
+  const whole = VALUE[i * C + k + 1];
+  return { industry: i, value: whole / n, multiple: whole / STAKE, drawdown: 1 - whole / PEAK[i * C + k + 1] };
 }
 
 /** One whole month for the reader's fleet (the last one asked for is kept: the page asks every frame). */
@@ -326,7 +372,7 @@ let lastRow: { key: string; row: MonthRow } | null = null;
 export function monthRow(n: number, draw: number, m: number): MonthRow {
   const k = statementMonth(m);
   const size = clampN(n);
-  const key = `${size}|${Math.floor(draw)}|${k}`;
+  const key = `${size}|${Math.floor(draw)}|${k}|${START}`;
   if (lastRow?.key === key) return lastRow.row;
   const row = buildRow(size, draw, k);
   lastRow = { key, row };
@@ -342,7 +388,7 @@ function buildRow(size: number, draw: number, k: number): MonthRow {
     year: yearOf(k),
     boats: members.map((i) => boatState(size, i, k)),
     fleetValue: fleetValue(members, k),
-    wholeValue: WHOLE[k],
+    wholeValue: WHOLE[k + 1],
     spread: spread(size, k),
     weather: weather(k),
   };
@@ -372,11 +418,11 @@ export function snapshot(n: number, draw: number, month: number): StormSnapshot 
 
 /** The least and the most any single industry is worth at month m: every fleet's total sits between them. */
 export function industryRange(m: number): { min: number; max: number } {
-  const k = statementMonth(m);
+  const k = statementMonth(m) + 1;
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < N; i++) {
-    const v = VALUE[i * M + k];
+    const v = VALUE[i * C + k];
     if (v < min) min = v;
     if (v > max) max = v;
   }
@@ -385,15 +431,15 @@ export function industryRange(m: number): { min: number; max: number } {
 
 /** Industry indexes at a month, best first. */
 export function ranking(m: number): number[] {
-  const k = statementMonth(m);
-  return Array.from({ length: N }, (_, i) => i).sort((a, b) => VALUE[b * M + k] - VALUE[a * M + k]);
+  const k = statementMonth(m) + 1;
+  return Array.from({ length: N }, (_, i) => i).sort((a, b) => VALUE[b * C + k] - VALUE[a * C + k]);
 }
 
 /** How many of the 49 single boats are worth less than the whole fleet at month m. */
 export function boatsBehindWhole(m: number): number {
-  const k = statementMonth(m);
+  const k = statementMonth(m) + 1;
   let c = 0;
-  for (let i = 0; i < N; i++) if (VALUE[i * M + k] < WHOLE[k]) c++;
+  for (let i = 0; i < N; i++) if (VALUE[i * C + k] < WHOLE[k]) c++;
   return c;
 }
 
@@ -412,7 +458,7 @@ export function storms(threshold = 0.2): Storm[] {
   let peakVal = 0;
   let current: Storm | null = null;
   for (let m = 0; m < M; m++) {
-    const v = WHOLE[m];
+    const v = WHOLE0[m];
     if (v >= peakVal) {
       if (current) out.push(current);
       current = null;
@@ -426,5 +472,8 @@ export function storms(threshold = 0.2): Storm[] {
   if (current) out.push(current);
   return out;
 }
+
+// count from June 1969 to begin with
+setStart(0);
 
 export { N as INDUSTRY_COUNT };

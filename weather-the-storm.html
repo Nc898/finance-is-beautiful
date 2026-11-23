@@ -44,7 +44,7 @@
         <p class="boat-tag" id="boat-tag" hidden></p>
       </div>
 
-      <p class="year-readout" id="year-readout" aria-hidden="true">Jul 1969</p>
+      <p class="year-readout" id="year-readout" aria-hidden="true">Jun 1969</p>
 
       <div class="caption" id="caption">
         <div class="cap" data-layer="0"><p class="cap-1"></p><p class="cap-2"></p></div>
@@ -83,16 +83,20 @@
             <output class="speed-readout" id="speed-readout" for="speed">1×</output>
           </div>
 
-          <output class="age-readout" id="age-readout" for="timeline">Jul 1969</output>
+          <output class="age-readout" id="age-readout" for="timeline">Jun 1969</output>
 
           <div class="scale" id="scale">
-            <input type="range" id="timeline" min="0" max="686" step="1" value="0" aria-label="Timeline in months" />
+            <input type="range" id="timeline" min="-1" max="686" step="1" value="-1" aria-label="Timeline in months" />
             <div class="scale-ticks" id="scale-ticks" aria-hidden="true"></div>
           </div>
         </div>
 
         <fieldset class="set fleet-set" id="fleet-set">
           <legend>Your portfolio</legend>
+          <div class="start-row">
+            <label class="start-label" for="start-year">Start year</label>
+            <select class="start-select" id="start-year"></select>
+          </div>
           <div class="boats-head">
             <label class="boats-label" for="boats">Industries</label>
             <output class="boats-readout" id="boats-readout" for="boats">10</output>
@@ -111,6 +115,10 @@
               <svg class="ico pick-find-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15 15l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
               <input type="search" class="pick-search" id="pick-search" placeholder="Search industries" aria-label="Search industries" aria-controls="pick-list" autocomplete="off" spellcheck="false" />
             </div>
+            <div class="pick-bar">
+              <p class="pick-note" id="pick-note" role="status"></p>
+              <button type="button" class="pick-clear" id="pick-clear" aria-controls="pick-list">Clear selection</button>
+            </div>
             <ul class="pick-list" id="pick-list" aria-label="Industries in your portfolio"></ul>
             <p class="pick-empty" id="pick-empty" role="status"></p>
           </details>
@@ -122,9 +130,9 @@
         <details class="how" id="how">
           <summary>How this is calculated</summary>
           <div class="how-body">
-            <h2 class="how-h">At <span id="how-month">Jul 1969</span></h2>
+            <h2 class="how-h">At <span id="how-month">Jun 1969</span></h2>
             <p class="formula-lead">Each boat is an industry. It starts with its share of $10,000 and earns that industry's real return each month. Prices are taken out month by month, so everything is in today's dollars.</p>
-            <p class="formula"><span class="formula-k">Boat</span><span>$10,000 × the industry's growth since June 1969 × (prices then ÷ prices now)</span></p>
+            <p class="formula"><span class="formula-k">Boat</span><span>$10,000 × the industry's growth since the start × (prices then ÷ prices now)</span></p>
             <p class="formula"><span class="formula-k">Prices</span><span data-cell="pricesLine"></span></p>
             <p class="formula"><span class="formula-k">Fleet</span><span data-cell="fleetFormula"></span></p>
             <p class="formula-lead">A fleet's value is the average of its boats, each counted as if the whole $10,000 were in it. Boats are bought once and never swapped.</p>

@@ -236,7 +236,8 @@ describe('snapshots', () => {
   });
 
   it('clamps the month to the data', () => {
-    expect(snapshot(3, 0, -5).statementMonth).toBe(0);
+    // (the clock may stand at -1: the end of June 1969, the moment the money goes to sea)
+    expect(snapshot(3, 0, -5).statementMonth).toBe(-1);
     expect(snapshot(3, 0, 1e9).statementMonth).toBe(LAST);
     expect(statementMonth(NaN)).toBe(0);
   });

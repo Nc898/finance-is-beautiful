@@ -53,7 +53,9 @@ export function startLoop(store: Store, scene: StormSceneAPI, ui: UI): Loop {
     store.tick(dt);
 
     const { n, draw, month } = state;
-    const snap = snapshot(n, draw, month);
+    // (an empty portfolio: the market's month as ever, and no boats, so every one sails out)
+    const full = snapshot(Math.max(1, n), draw, month);
+    const snap = n > 0 ? full : { ...full, boats: [], row: { ...full.row, boats: [], fleetValue: 0 } };
 
     // Numbers and text (DOM touched only when displayed values change).
     ui.update(snap);

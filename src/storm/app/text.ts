@@ -13,6 +13,7 @@ import {
   monthLabel,
   monthRow,
   monthShortLabel,
+  startMonth,
   statementMonth,
   storms,
   yearOf,
@@ -42,7 +43,7 @@ export function bestAndWorst(boats: readonly BoatState[]): { best: BoatState; wo
 export function rangeSentence(sp: Spread): string {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
-  if (lo === hi) return `only one portfolio of ${sp.n}, at ${lo}`;
+  if (lo === hi) return sp.n === FLEET_MAX ? `only one portfolio of ${sp.n}, at ${lo}` : `every one at ${lo}`;
   return `from ${lo} to ${hi}, median ${formatCurrency(sp.median)}`;
 }
 
@@ -50,8 +51,9 @@ export function rangeSentence(sp: Spread): string {
 export function rangeParts(sp: Spread): [string, string] {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
-  // at 49 industries there is only one possible portfolio (all of them), so there is no spread left to show
-  if (lo === hi) return [`Only one: all ${FLEET_MAX} industries.`, ''];
+  // at 49 industries there is only one possible portfolio (all of them), so there is no spread left to show; and at
+  // the moment the money goes to sea every portfolio is the stake itself
+  if (lo === hi) return sp.n === FLEET_MAX ? [`Only one: all ${FLEET_MAX} industries.`, ''] : [`Every one starts at ${lo}.`, ''];
   return [`from ${lo} to ${hi}, `, `median ${formatCurrency(sp.median)}`];
 }
 
@@ -61,6 +63,7 @@ export function rangeParts(sp: Spread): [string, string] {
  */
 export function behindSentence(sp: Spread): string {
   if (sp.n === FLEET_MAX) return 'It is the whole market';
+  if (sp.worst === sp.best) return 'All start level with the market';
   const share = sp.behindWhole;
   if (sp.exact) {
     const k = Math.round(share * 49);
@@ -90,8 +93,29 @@ export interface LabelText {
   sentence: string;
 }
 
+/** The portfolio's row for a month: an empty portfolio (n = 0) has no boats and is worth $0 (the market as ever). */
+export function portfolioRow(n: number, draw: number, month: number): MonthRow {
+  const row = monthRow(Math.max(1, n), draw, month);
+  return n > 0 ? row : { ...row, boats: [], fleetValue: 0 };
+}
+
 /** The labels' words for a month's row. */
 export function labelText(n: number, row: MonthRow): LabelText {
+  if (n === 0) {
+    return {
+      fleetCount: 'no industries',
+      fleetValue: formatCurrency(0),
+      fleetBest: 'Choose industries to set sail.',
+      fleetWorst: '',
+      spreadHead: 'No portfolio yet',
+      spreadRange: ['Choose industries to see how', 'portfolios like yours spread.'],
+      spreadBehind: '',
+      wholeValue: formatCurrency(row.wholeValue),
+      wholeSub: `All ${FLEET_MAX} industries, equal shares`,
+      date: row.shortLabel,
+      sentence: `${row.label}: your portfolio has no industries and is worth ${formatCurrency(0)}. The whole market is worth ${formatCurrency(row.wholeValue)}.`,
+    };
+  }
   const { best, worst } = bestAndWorst(row.boats);
   const single = n === 1;
   const sp = row.spread;
@@ -114,18 +138,20 @@ export function labelText(n: number, row: MonthRow): LabelText {
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(n: number, draw: number, month: number): string {
-  const t = labelText(n, monthRow(n, draw, statementMonth(month)));
+  const t = labelText(n, portfolioRow(n, draw, statementMonth(month)));
+  if (n === 0) return `A harbor on a windswept coast, with no boats out on the water; the sea turns rough when the whole market falls. ${t.sentence}`;
   return `A harbor on a windswept coast. ${boatsPhrase(n)} are out on the water, each one a real US industry; the sea turns rough when the whole market falls. ${t.sentence}`;
 }
 
 /** Spoken after a scrub: "March 1974. Your 10 boats are worth ..." */
 export function scrubSentence(n: number, draw: number, month: number): string {
-  return labelText(n, monthRow(n, draw, statementMonth(month))).sentence;
+  return labelText(n, portfolioRow(n, draw, statementMonth(month))).sentence;
 }
 
 /** Spoken when the portfolio changes: "Coal added: 11 industries. ...", "A random portfolio of 10 industries. ..." */
 export function fleetSentence(n: number, draw: number, month: number, change: FleetChange): string {
-  const row = monthRow(n, draw, statementMonth(month));
+  if (change.kind === 'clear') return `Selection cleared. Every boat sails out and your portfolio is worth ${formatCurrency(0)} until you choose industries.`;
+  const row = portfolioRow(n, draw, statementMonth(month));
   const lead =
     change.kind === 'another'
       ? `A random portfolio of ${industriesPhrase(n)}.`
@@ -137,21 +163,24 @@ export function fleetSentence(n: number, draw: number, month: number, change: Fl
 
 /* ---------------------------------------------------------------- how this is calculated */
 
-/** "$1 in June 1969 buys what $9.29 buys in Sep 2026" */
+/** "$1 in June 1969 buys what $9.29 buys in Sep 2026" (from the month before the start: when the money went to sea) */
 export function pricesLine(m: number): string {
   const k = statementMonth(m);
-  const ratio = CPI[k + 1] / CPI[0];
-  return `${formatCurrency(1)} in June 1969 buys what $${ratio.toFixed(2)} buys in ${monthShortLabel(k)}.`;
+  const S = startMonth();
+  const ratio = CPI[k + 1] / CPI[S];
+  return `${formatCurrency(1)} in ${monthLabel(S - 1)} buys what $${ratio.toFixed(2)} buys in ${monthShortLabel(k)}.`;
 }
 
-/** The stake in today's money, and what it was in June 1969's. */
+/** The stake in today's money, and what it was in the money of the month it went to sea. */
 export function stakeLine(): string {
-  return `${formatCurrency(STAKE)} today is about ${formatCurrency(STAKE * (CPI[0] / CPI[CPI.length - 1]))} in June 1969.`;
+  const S = startMonth();
+  return `${formatCurrency(STAKE)} today is about ${formatCurrency(STAKE * (CPI[S] / CPI[CPI.length - 1]))} in ${monthLabel(S - 1)}.`;
 }
 
 /** "($48,203 + $12,010 + $77,311 + 7 more) ÷ 10 = $44,100" */
 export function fleetFormula(row: MonthRow): string {
   const n = row.boats.length;
+  if (n === 0) return `No industries: ${formatCurrency(0)}`;
   const shown = row.boats.slice(0, 3).map((b) => formatCurrency(b.multiple * STAKE));
   const rest = n - shown.length;
   const sum = rest > 0 ? `${shown.join(' + ')} + ${rest} more` : shown.join(' + ');
@@ -194,12 +223,15 @@ export interface ScaleTick {
 }
 
 /** Ticks for the timeline bar: one a year (each January), labelled with the year every ten years (a longer tick every five). */
-export function timelineTicks(): ScaleTick[] {
+export function timelineTicks(start = 0): ScaleTick[] {
   const out: ScaleTick[] = [];
-  for (let m = monthIndex(1970, 0); m < DATA_MONTHS; m += 12) {
+  // years labelled often enough to read whatever the span: every ten over decades, closer for a shorter run
+  const span = (DATA_MONTHS - 1 - start) / 12;
+  const every = span > 30 ? 10 : span > 14 ? 5 : span > 6 ? 2 : 1;
+  for (let m = Math.max(monthIndex(1970, 0), monthIndex(yearOf(start) + (start > monthIndex(yearOf(start), 0) ? 1 : 0), 0)); m < DATA_MONTHS; m += 12) {
     const year = yearOf(m);
-    const labelled = year % 10 === 0;
-    out.push({ month: m, major: year % 5 === 0, label: labelled ? String(year) : undefined });
+    const labelled = year % every === 0;
+    out.push({ month: m, major: labelled || year % 5 === 0, label: labelled ? String(year) : undefined });
   }
   return out;
 }

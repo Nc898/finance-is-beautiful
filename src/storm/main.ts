@@ -39,7 +39,7 @@ void loadScene().then((scene) => {
   const loop = startLoop(store, scene, ui);
   // Fill the labels before the first measure: the scene's bottom band is sized from them, and a build started while
   // they were still empty was thrown away and painted again once they filled.
-  ui.update(snapshot(store.state.n, store.state.draw, store.state.month));
+  ui.update(snapshot(Math.max(1, store.state.n), store.state.draw, store.state.month));
 
   // Size the canvas to its container.
   let fitW = -1;
@@ -103,6 +103,7 @@ void loadScene().then((scene) => {
         JSON.stringify({
           n: state.n,
           draw: state.draw,
+          start: state.start,
           month: state.month,
           playing: state.playing,
           speed: state.speed,
