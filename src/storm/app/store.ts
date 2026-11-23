@@ -23,7 +23,7 @@ export const clampBoats = (n: number): number => Math.min(BOATS_MAX, Math.max(BO
 /** The last month on the timeline. */
 export const LAST_MONTH = DATA_MONTHS - 1;
 
-/** What last changed the fleet: the slider, "Another portfolio", or an industry ticked or unticked in the list. */
+/** What last changed the fleet: the slider, "Random portfolio", or an industry ticked or unticked in the list. */
 export type FleetChange = { kind: 'size' } | { kind: 'another' } | { kind: 'pick'; industry: number; added: boolean };
 
 /** Why subscribers were notified; discrete events only, never per frame. */
@@ -32,7 +32,7 @@ export type Reason = 'fleet' | 'play' | 'pause' | 'speed' | 'scrub' | 'play-end'
 export interface AppState {
   /** boats in the reader's fleet, 1 … 49 */
   n: number;
-  /** which fleet of that size (0 first; "Another portfolio" counts up; below 0, one the reader picked by hand) */
+  /** which fleet of that size (0 first; "Random portfolio" counts up; below 0, one the reader picked by hand) */
   draw: number;
   /** what last changed the fleet (for the announcement) */
   change: FleetChange;

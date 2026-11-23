@@ -43,7 +43,7 @@ boat here (and can sink outright, which no industry did). The figures are real h
 - **The spread for a fleet size n** at month m: across fleets of n boats drawn at random (a fixed seed, K = 2,000
   draws; for n = 1, 48 and 49, every possible fleet exactly), the worst, the 10th percentile, the median, the 90th
   percentile and the best, and the share of those fleets behind the whole fleet. Computed lazily per n and cached.
-- **The reader's fleet:** one particular fleet of n boats (a fixed seed per n; "Another portfolio" draws the next
+- **The reader's fleet:** one particular fleet of n boats (a fixed seed per n; "Random portfolio" draws the next
   one), shown in the harbor with each boat's name, so the abstract spread has a concrete example. The reader can also
   tick and untick industries by hand: a ticked one joins as the last boat, an unticked one leaves, and the rest stay.
   A hand-picked fleet is registered in the engine as a draw of its own, below zero (`pickDraw`: the picks first, then
@@ -133,7 +133,7 @@ from $X to $Y. Most single boats end behind the whole fleet.").
 
 ## Controls (right panel, the sister demos' look)
 Play/pause, speed (0.1× to 5×; 1× = a year every 6 s, about 6 minutes end to end), the timeline (July 1969 to the last
-month), the industries slider (1 to 49, with 1, 5, 10, 20, 49 marked), "Another portfolio", "Choose industries" (a
+month), the industries slider (1 to 49, with 1, 5, 10, 20, 49 marked), "Random portfolio", "Choose industries" (a
 disclosure opening onto a search field and the 49 industries A to Z, two to a row, each a checkbox ticked while it is in the portfolio; the last one
 left cannot be unticked; a change is announced, "Coal added: 11 industries."), reduced motion, "How this is
 calculated" (the formulas, the data sources and dates, the CPI month filled, the honesty line).

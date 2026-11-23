@@ -174,7 +174,7 @@ describe('choosing industries by hand', () => {
     expect(fleet(11, s.state.draw)).toEqual(picked);
   });
 
-  it('"Another portfolio" after a pick goes back to the random draws, counting on from the last one', () => {
+  it('"Random portfolio" after a pick goes back to the random draws, counting on from the last one', () => {
     const s = createStore();
     s.actions.anotherFleet();
     s.actions.toggleIndustry(outside(s));

@@ -209,10 +209,10 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('#boat-ticks .tick-label')).toHaveText(['1', '5', '10', '20', '49']);
   });
 
-  test('"Another portfolio" draws a different portfolio of the same size', async ({ page }) => {
+  test('"Random portfolio" draws a different portfolio of the same size', async ({ page }) => {
     await gotoStorm(page);
     const first = (await page.evaluate(() => window.__storm.frame()))!;
-    await page.getByRole('button', { name: 'Another portfolio' }).click();
+    await page.getByRole('button', { name: 'Random portfolio' }).click();
     await frames(page, 3);
     const s = await state(page);
     expect(s.draw).toBe(1);
@@ -281,7 +281,7 @@ test.describe('Weather the Storm', () => {
 
   test("a boat's name is only on screen with its boat, and goes with it as the fleet sails in", async ({ page }) => {
     await gotoStorm(page);
-    await page.getByRole('button', { name: 'Another portfolio' }).click();
+    await page.getByRole('button', { name: 'Random portfolio' }).click();
     // over the new fleet's arrival (boats waiting their turn, sailing in past the edge): every name shown is under a
     // boat drawn that frame, and every boat drawn has its name
     for (let i = 0; i < 24; i++) {
@@ -310,7 +310,7 @@ test.describe('Weather the Storm', () => {
     // (the turning views are painted while the page loads: each kind of boat's twelve angles)
     expect(await page.evaluate(() => (window as unknown as { __stormFleet: { bases: Map<string, unknown[]> } }).__stormFleet.bases.size)).toBe(3);
     const before = (await page.evaluate(() => window.__storm.frame()))!.boats.map((b) => b.industry);
-    await page.getByRole('button', { name: 'Another portfolio' }).click();
+    await page.getByRole('button', { name: 'Random portfolio' }).click();
     const t0 = Date.now();
     // the first new boat is in the picture within a second and a half (it starts just past the edge, under way)
     await expect
@@ -553,7 +553,7 @@ test.describe('Weather the Storm: accessibility', () => {
     await gotoStorm(page);
     await setBoats(page, 5);
     await expect(page.locator('#announcer')).toContainText('5 industries.');
-    await page.getByRole('button', { name: 'Another portfolio' }).click();
-    await expect(page.locator('#announcer')).toContainText('Another portfolio of 5 industries.');
+    await page.getByRole('button', { name: 'Random portfolio' }).click();
+    await expect(page.locator('#announcer')).toContainText('A random portfolio of 5 industries.');
   });
 });
