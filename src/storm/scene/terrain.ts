@@ -13,11 +13,11 @@
  */
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { rgba, tracePoly } from '../../scene/watercolor';
-import { BASIN, HOME_PLAN, HORIZON, QUAY_FRONT, SHORE } from './geom';
+import { BASIN, HOME, HOME_PLAN, HORIZON, QUAY_FRONT, SHORE, homeY } from './geom';
 import { backrun, dab, gradeFill, pen, smoothPts, wash, xOn, yOn, type Pt } from './art';
 import { brushBand, paintStone } from './paintkit';
 import { paintFarmTrack } from './roads';
-import { brush, flat, mix, paintForm, speckle, spriteCtx } from './boatInk';
+import { brush, flat, mix, paintForm, spriteCtx } from './boatInk';
 
 export interface ViewRect {
   x0: number;
@@ -76,6 +76,12 @@ export function ridgeY(x: number): number {
 /** x of the shore at world y (the land is to its right), between the headland's tip and the mole's root */
 export function shoreX(y: number): number {
   return xOn(SHORE, y);
+}
+const SHORE_UP: Pt[] = SHORE.slice().reverse() as Pt[];
+/** the world y of the spur's shore (the hill's west flank's foot) at world x, from the spur's tip to the mole's root */
+export function spurShoreY(wx: number): number {
+  const hx = wx - HOME.x + HOME.hx;
+  return homeY(yOn(SHORE_UP, hx));
 }
 /** x of the spur's back edge at y (300 ... 566): the town is to its right; a house left of it is hidden */
 export function spurBackX(y: number): number {
@@ -720,98 +726,42 @@ function paintLookout(ctx: CanvasRenderingContext2D, x: number, y: number, s: nu
   ctx.restore();
 }
 
-/** the cliff: jointed granite facets between the shore and the cliff top, then boulders, weed and foam at the foot */
-/** the harbor frame's y below which the spur's cliff stands in the sea (on the coast) */
-const SEA_FROM = 600;
-
-function paintCliff(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
-  const shore = SHORE_J.slice().reverse(); // from the tip down to the mole's root
-  // the cliff stands tallest under the knolls and falls away to low rocks by the harbor
-  const hAt = (y: number): number => {
-    const t = clamp((y - 266) / (560 - 266), 0, 1);
-    // tall under the knolls, stepping down where a gully comes to the sea, low rocks by the harbor
-    const swell = 0.55 + 0.45 * Math.sin(y * 0.045 + 0.6) * Math.sin(y * 0.019 + 2);
-    return 5 + 46 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.25)), 0.6) * (1 - 0.55 * t) * clamp(swell + 0.25, 0.25, 1.1);
-  };
-  const top = (p: Pt): Pt => [p[0] + 6, p[1] - hAt(p[1]) * (0.88 + 0.12 * Math.sin(p[1] * 0.37) * Math.sin(p[1] * 0.11))];
-  // the face as a whole first (so no paper shows between the facets)
-  const face = flat(shore.map(top));
-  for (let i = shore.length - 1; i >= 0; i--) face.push(shore[i]![0], shore[i]![1] + 1);
-  gradeFill(ctx, face, 700, 260, 990, 566, [
-    [0, '#6C6E6A', 0.98],
-    [1, '#565C5E', 0.98],
-  ]);
+/**
+ * Where the spur's seaward slope meets the lee shore's land: its edge feathered away (the land beneath runs up under
+ * it), a broken wall and gorse along the join, a few granite stones, so one hillside runs down into the other.
+ */
+function paintSpurSeam(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
+  const edge = SHORE_J.slice().reverse().filter(([x]) => x < 984);
+  const w = (x: number): number => 1 - clamp((x - 900) / 60, 0, 1);
   ctx.save();
-  tracePoly(ctx, face);
-  ctx.clip();
-  // buttresses of granite standing out of the dark face: each its own irregular block, lit on its left, shaded on
-  // its right, some reaching the top and some stopping at a ledge, overlapping, with dark recesses between them
-  for (let k = 0; k < shore.length - 2; ) {
-    const span = pos.int(1, 7);
-    const j = Math.min(shore.length - 1, k + span);
-    // now and then a recess: the dark face left showing between two buttresses
-    if (pos.chance(0.12)) {
-      k += Math.max(1, Math.round(span / 2));
-      continue;
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const [lw, a] of [[22, 0.16], [16, 0.2], [11, 0.26], [7, 0.34], [3.5, 0.5]] as [number, number][]) {
+    for (let i = 0; i < edge.length - 1; i++) {
+      const [x, y] = edge[i]!;
+      const [x2, y2] = edge[i + 1]!;
+      ctx.strokeStyle = `rgba(0,0,0,${(a * w(x)).toFixed(3)})`;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.moveTo(x - 3, y + 2);
+      ctx.lineTo(x2 - 3, y2 + 2);
+      ctx.stroke();
     }
-    const a = shore[k]!;
-    const b = shore[j]!;
-    const ta = top(a);
-    const tb = top(b);
-    const reach = pos.chance(0.55) ? pos.range(0.9, 1) : pos.range(0.35, 0.8);
-    const lift = (p: Pt, t: Pt, f: number): Pt => [p[0] + (t[0] - p[0]) * f, p[1] + (t[1] - p[1]) * f];
-    const tl = lift(a, ta, reach * pos.range(0.92, 1.02));
-    const tr = lift(b, tb, reach * pos.range(0.85, 1));
-    const mid: Pt = [(tl[0] + tr[0]) / 2 + pos.range(-1, 1), Math.min(tl[1], tr[1]) - pos.range(0, 2.5)];
-    const block = [a[0] + 1, a[1] + 1.5, tl[0] + pos.range(-1, 1), tl[1] + pos.range(0, 2), mid[0], mid[1], tr[0], tr[1] + pos.range(0, 2), b[0] - 1, b[1] + 1.5];
-    const c = mix('#B4AC98', '#86827A', pos.range(0, 0.5));
-    paintForm(ctx, block, c, rnd, { alpha: 0.9, layers: 2, speck: 12, ink: '#2A2826', inkA: 0.18, inkW: 0.3, light: '#E2DAC4', shade: '#3A3E42', lightA: 0.26, shadeA: 0.36, dash: [2, 10] });
-    // a ledge across it
-    if (pos.chance(0.6)) {
-      const u = pos.range(0.3, 0.7);
-      const l0 = lift(a, tl, u);
-      const l1 = lift(b, tr, u + pos.range(-0.1, 0.1));
-      brush(ctx, [l0, l1], 0.8, '#F0EAD8', 0.45, 0.7);
-      brush(ctx, [[l0[0], l0[1] + 1.2], [l1[0], l1[1] + 1.2]], 0.7, '#2E3236', 0.35, 0.7);
-    }
-    if (pos.chance(0.6)) dab(ctx, tl[0] + 2, tl[1] + 3, rnd.range(1.5, 3.5), rnd.range(0.8, 1.5), rnd.pick(['#D8A043', '#E2DCC6', '#C98A3A', '#B8B494']), 0.6, rnd, 2);
-    k += Math.max(1, span - pos.int(0, 1));
   }
-  speckle(ctx, rnd, 690, 230, 310, 340, 1400, '#2A2A2A', 0.3, '#F2ECDA', 0.3, 0.45);
-  // the wet, weeded foot: dark where the sea washes it
-  // (on the coast the sea reaches only the spur's lowest reach: above it the spur stands over the lee shore's land)
-  const foot = shore.filter(([, y]) => y > SEA_FROM).map(([x, y]) => [x + 3, y - 2] as Pt);
-  if (foot.length > 1) brushBand(ctx, foot, (t) => 5 + 7 * t, '#26302E', 0.5, rnd, { layers: 2, bristles: 4, amp: 0.04 });
   ctx.restore();
-  // the turf lip along the cliff top: a dark ragged overhang with a lit edge
-  const lip = shore.map(top);
-  brushBand(ctx, lip.map(([x, y]) => [x, y + 1.4] as Pt), () => 2.2, '#3E4A30', 0.6, rnd, { layers: 2, bristles: 3, amp: 0.05 });
-  brushBand(ctx, lip.map(([x, y]) => [x - 0.6, y - 0.4] as Pt), () => 0.8, '#CDBF80', 0.25, rnd, { layers: 1, amp: 0.06 });
-  // boulders, in clusters of different sizes, weed on them, shingle between
-  for (let k = 0; k < shore.length; k += pos.int(2, 6)) {
-    const [x, y] = shore[k]!;
-    if (y < SEA_FROM - 30) continue;
-    const sc = 0.45 + depthAt(y) * 0.8;
-    const n = pos.chance(0.35) ? 0 : pos.int(1, 4);
-    dab(ctx, x - 1, y, rnd.range(4, 9) * sc, 1.5 * sc, rnd.pick(['#4F5A3A', '#5E6B3C', '#6B5A36']), 0.55, rnd, 2, -0.6);
-    for (let r = 0; r < n; r++) {
-      const bx = x + rnd.range(-9, 3);
-      const by = y + rnd.range(-2, 5);
-      const br = rnd.range(1.5, 8) * sc * (r === 0 ? 1 : 0.6);
-      // a wet boulder: dark, with a sheen on its lit shoulder and weed at its foot
-      const rock = [bx - br * 1.2, by + br * 0.2, bx - br, by - br * 0.6, bx - br * 0.2, by - br * 0.9, bx + br * 0.8, by - br * 0.6, bx + br * 1.2, by + br * 0.2];
-      paintForm(ctx, rock, rnd.pick(['#6E6A62', '#5E5E5A', '#7A746A']), rnd, { alpha: 0.95, layers: 2, lite: true, speck: 3, ink: '#24221E', inkA: 0.35, inkW: 0.3, light: '#C8C4B6', shade: '#2A2C2E' });
-      brush(ctx, [[bx - br * 0.7, by - br * 0.55], [bx, by - br * 0.82]], Math.max(0.4, br * 0.18), '#E8ECE6', 0.5, 0.8);
-      if (r === 0) dab(ctx, bx - br * 0.9, by + br * 0.4, br * 1.1, br * 0.25, '#F2F5F0', 0.45, rnd, 2);
-    }
-    for (let r = 0; r < 4; r++) dab(ctx, x + rnd.range(-6, 4), y + rnd.range(0, 4), 0.6 * sc, 0.4 * sc, rnd.pick(['#B8B0A0', '#7A7670']), 0.8, rnd, 1);
+  // a field wall along the join, in broken lengths, a little up the slope
+  for (let k = 0; k < edge.length - 4; ) {
+    const len = pos.int(3, 8);
+    const seg = edge.slice(k, k + len + 1).map(([x, y]) => [x + 9 + 2 * Math.sin(y * 0.2), y - 3] as Pt);
+    if (seg[0]![0] < 940) pen(ctx, seg, rnd, { color: '#D8CDB0', alpha: 0.5, w: 0.7 });
+    if (seg[0]![0] < 940) pen(ctx, seg.map(([x, y]) => [x + 0.5, y + 1] as Pt), rnd, { color: '#2E2A24', alpha: 0.3, w: 0.5 });
+    k += len + pos.int(1, 4);
   }
-  // foam lapping the rocks: broken, brighter where it breaks on a boulder; a fainter line out from it
-  for (let k = 0; k < shore.length - 1; ) {
-    const len = pos.int(2, 6);
-    const seg = shore.slice(k, Math.min(shore.length, k + len + 1)).map(([x, y]) => [x - 5, y + 4] as Pt);
-    if (seg.length > 1 && seg[0]![1] > SEA_FROM) brushBand(ctx, seg, (t) => (0.6 + 1.8 * Math.sin(Math.PI * t)) * (0.5 + depthAt(seg[0]![1])), '#F2F5F0', 0.6, rnd, { layers: 2, bristles: 3, bristleAlpha: 0.4, amp: 0.08 });
-    k += len + pos.int(2, 5);
+  for (let k = 0; k < edge.length; k += pos.int(2, 5)) {
+    const [x, y] = edge[k]!;
+    if (x > 950) break;
+    const sc = 0.55 + depthAt(y) * 0.95;
+    if (pos.chance(0.55)) gorse(ctx, x + 11 + pos.range(0, 8), y - 2, rnd.range(2.5, 5.5) * sc, rnd);
+    else paintStone(ctx, x + 8 + pos.range(0, 8), y - 1, rnd.range(1.8, 4) * sc, rnd, { alpha: 0.95 });
   }
 }
 
@@ -1005,7 +955,8 @@ export async function paintHeadland(ctx: CanvasRenderingContext2D, seed: number,
   ctx.save();
   paintSpur(ctx, pos, rnd);
   await tick();
-  paintCliff(ctx, pos, rnd);
+  // (on the coast the spur's seaward side is no cliff: the lee shore's land runs up to it, so its edge melts into that)
+  paintSpurSeam(ctx, pos, rnd);
   // the corner where the mole's root meets the land and the quay: a short wall of dressed stone
   const corner = [988, 566, 1000, 560, 1004, 640, 998, 646, 986, 640];
   paintForm(ctx, corner, '#7E8284', rnd, { alpha: 0.95, layers: 2, lite: true, speck: 20, ink: '#2E2A26', inkA: 0.45, inkW: 0.4, shade: '#2E3A40' });

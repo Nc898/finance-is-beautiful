@@ -108,7 +108,7 @@ export function facet(g: CanvasRenderingContext2D, line: Pt[], offL: (t: number)
  * left) and shaded in the fold on its right, gullies cut between them, broken crags and scree high up where it is
  * steep. Each spur is its own length, lean and width; none is repeated, and they overlap into one mass.
  */
-function relief(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: Rand, o: { lit: string; shade: string; fold: string; depth: number; step: [number, number]; k: number; litA: number; shadeA: number }): void {
+function relief(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: Rand, o: { lit: string; shade: string; fold: string; depth: number; step: [number, number]; k: number; litA: number; shadeA: number; soft?: boolean }): void {
   for (let x = LAND_X0; x < LAND_X1; x += rnd.range(o.step[0], o.step[1])) {
     const y0 = f(x);
     if (y0 > HORIZON - 3 || rnd.chance(0.28)) continue;
@@ -128,8 +128,8 @@ function relief(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: Rand
     const w = rnd.range(14, 44) * o.k * (0.5 + 0.5 * L / o.depth) * (big ? 2.6 : 1);
     const steep = clamp(Math.abs(sl) * 0.06, 0.25, 1);
     // the lit face to the spur's left, the shaded face to its right (the shade gathers in the fold below the summit)
-    facet(g, line, (t) => -w * (0.45 + 0.7 * t), () => w * 0.04, o.lit, o.litA * fa * (0.7 + 0.6 * steep), rnd);
-    facet(g, line, () => -w * 0.04, (t) => w * (0.35 + 0.8 * t), o.shade, o.shadeA * fa * (0.7 + 0.6 * steep), rnd);
+    facet(g, line, (t) => -w * (0.45 + 0.7 * t), () => w * 0.04, o.lit, o.litA * fa * (0.7 + 0.6 * steep), rnd, o.soft);
+    facet(g, line, () => -w * 0.04, (t) => w * (0.35 + 0.8 * t), o.shade, o.shadeA * fa * (0.7 + 0.6 * steep), rnd, o.soft);
     if (rnd.chance(0.3)) {
       // the gully between spurs: a narrow dark line wandering down, broken
       const gl = line.slice(0, 3 + rnd.int(2, 4)).map(([a, b], k) => [a + w * 0.95 + 2.5 * Math.sin(k * 1.7 + ph), b] as Pt);
@@ -156,28 +156,33 @@ function mist(g: CanvasRenderingContext2D, y0: number, y1: number, a: number): v
 
 /** fields hinted on a range: irregular patches in bands along its contours, finer toward its skyline, hedges as
  *  broken dashes, never a grid (each band its own widths and slants, many plots left as rough grazing) */
-function patchwork(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: Rand, pal: string[], haze: string, alpha: number, wet: number): void {
+function patchwork(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: Rand, pal: string[], haze: string, alpha: number, wet: number, reach = 170): void {
   const nz = makeNoise2D(rnd.int(1, 9999));
   const sm = (x: number): number => (f(x - 50) + f(x - 25) + f(x) + f(x + 25) + f(x + 50)) / 5;
   let off = 12;
   let gap = 7;
-  for (let band = 0; off < 170; band++) {
+  for (let band = 0; off < reach; band++) {
     const o0 = off;
     const o1 = off + gap * rnd.range(0.8, 1.3);
     const yA = (x: number): number => sm(x) + o0 + 6 * (nz(x * 0.006, band * 0.9) - 0.5) * (1 + o0 * 0.04);
     const yB = (x: number): number => sm(x) + o1 + 6 * (nz(x * 0.006, band * 0.9 + 0.45) - 0.5) * (1 + o1 * 0.04);
-    const t = clamp(o0 / 160, 0, 1);
+    const t = clamp(o0 / (reach * 0.94), 0, 1);
     for (let x = LAND_X0 + rnd.range(0, 30); x < LAND_X1; ) {
       const w = (14 + 46 * t) * rnd.range(0.5, 1.7);
       const sa = rnd.range(-0.5, 0.5);
       const sb = rnd.range(-0.5, 0.5);
       const h = yB(x) - yA(x);
-      if (rnd.chance(0.68) && lee(x) < 0.5 && f(x) < HORIZON + 40) {
-        const poly = [x + sa * h, yA(x), x + w + sb * h, yA(x + w), x + w + sb * h * 0.2, yB(x + w), x - sa * h * 0.3, yB(x)];
+      if (rnd.chance(0.68 - 0.3 * lee(x)) && f(x) < HORIZON + 40) {
+        // (an irregular close: its edges follow the contours with a little wander, its sides slanted, never a box)
+        const wv = (xx: number, k: number): number => 0.22 * h * Math.sin(xx * 0.043 + k * 1.7 + x * 0.9);
+        const m1 = x + w * rnd.range(0.3, 0.5);
+        const m2 = x + w * rnd.range(0.55, 0.8);
+        const poly = [x + sa * h, yA(x), m1, yA(m1) + wv(m1, 1), m2, yA(m2) + wv(m2, 2), x + w + sb * h, yA(x + w), x + w + sb * h * 0.2, yB(x + w), m2, yB(m2) + wv(m2, 3), m1, yB(m1) + wv(m1, 4), x - sa * h * 0.3, yB(x)];
         const c = mix(rnd.pick(pal), haze, 0.5 * (1 - t));
         g.fillStyle = rgba(c, alpha * rnd.range(0.6, 1.3));
         tracePoly(g, poly);
         g.fill();
+        if (rnd.chance(0.5)) pen(g, [[poly[0]!, poly[1]!], [poly[2]!, poly[3]!], [poly[4]!, poly[5]!], [poly[6]!, poly[7]!]], rnd, { color: '#4A5444', alpha: 0.12 + 0.14 * t, w: 0.4 + 0.3 * t, wob: 0.05 });
         if (rnd.chance(0.55)) {
           // a hedge along its foot, broken
           const hx0 = x + rnd.range(0, w * 0.3);
@@ -196,8 +201,8 @@ function patchwork(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: R
 function woods(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: Rand, col: string, haze: string, n: number): void {
   for (let i = 0; i < n; i++) {
     const x = rnd.range(LAND_X0, LAND_X1);
-    const y = f(x) + rnd.range(16, 120);
-    const k = clamp((y - f(x)) / 120, 0, 1);
+    const y = f(x) + rnd.range(16, 220);
+    const k = clamp((y - f(x)) / 220, 0, 1);
     const c = mix(col, haze, 0.55 * (1 - k));
     const m = rnd.int(4, 12);
     for (let j = 0; j < m; j++) dab(g, x + rnd.gauss() * (6 + 10 * k), y + rnd.gauss() * (1.5 + 2 * k), 2 + 3 * k, 1.2 + 1.6 * k, c, 0.35, rnd, 2);
@@ -221,7 +226,7 @@ export async function paintBack(g: CanvasRenderingContext2D, tick: () => Promise
   g.clip();
   slopes(g, farY, rnd, '#D6D6CA', '#6E8094', 30, 1.5);
   relief(g, farY, rnd, { lit: '#E6E2CE', shade: '#5A708A', fold: '#46607A', depth: 100, step: [26, 60], k: 1, litA: 0.2, shadeA: 0.26 });
-  patchwork(g, farY, rnd, ['#A9B2A0', '#B4B49C', '#9EA89C', '#B2AA98'], '#B8C0BE', 0.18, 0.35);
+  patchwork(g, farY, rnd, ['#A9B2A0', '#B4B49C', '#9EA89C', '#B2AA98'], '#B8C0BE', 0.2, 0.35, 230);
   for (let x = LAND_X0; x < LAND_X1; x += rnd.range(260, 640)) backrun(g, x, farY(x) + rnd.range(20, 60), rnd.range(80, 200), rnd.range(10, 24), '#7A8A98', rnd.range(0.1, 0.18), rnd);
   mist(g, 250, 330, 0.75);
   g.restore();
@@ -239,13 +244,20 @@ export async function paintBack(g: CanvasRenderingContext2D, tick: () => Promise
   g.clip();
   slopes(g, midY, rnd, '#DCD8B8', '#4E6270', 40, 1.6);
   await tick();
-  patchwork(g, midY, rnd, ['#9AA27A', '#A8A67A', '#8E9A74', '#B4A27A', '#A08A6A', '#8A9670'], '#A8B0A4', 0.3, 0.6);
+  patchwork(g, midY, rnd, ['#9AA27A', '#A8A67A', '#8E9A74', '#B4A27A', '#A08A6A', '#8A9670', '#B0AC84', '#98866A'], '#A8B0A4', 0.46, 0.75, 300);
   relief(g, midY, rnd, { lit: '#E8E0B8', shade: '#34484E', fold: '#2C4048', depth: 120, step: [30, 70], k: 1.2, litA: 0.2, shadeA: 0.27 });
-  woods(g, midY, rnd, '#4E5E4A', '#A0AAA0', 70);
+  // the great folds of the range, lower down its face: broad lit swells and cool hollows between the walled slopes
+  relief(g, midY, rnd, { lit: '#E2DCB0', shade: '#2E4248', fold: '#26383E', depth: 200, step: [50, 110], k: 1.3, litA: 0.1, shadeA: 0.14, soft: true });
+  for (let x = LAND_X0; x < LAND_X1; x += rnd.range(60, 180)) {
+    const y = midY(x) + rnd.range(30, 260);
+    const lit = rnd.chance(0.5);
+    dab(g, x, y, rnd.range(30, 90), rnd.range(6, 20), lit ? '#E6DEB4' : '#2E4248', lit ? rnd.range(0.07, 0.14) : rnd.range(0.09, 0.17), rnd, 4, rnd.range(-0.3, 0.3));
+  }
+  woods(g, midY, rnd, '#4E5E4A', '#A0AAA0', 170);
   // the lee shore's moor: dark and peaty, heather and wet ground (the whole range darkened and cooled over it)
   {
     const lg = g.createLinearGradient(LAND_X0, 0, LAND_X1, 0);
-    for (let x = LAND_X0; x <= LAND_X1; x += 120) lg.addColorStop((x - LAND_X0) / (LAND_X1 - LAND_X0), rgba('#3A4442', 0.36 * lee(x)));
+    for (let x = LAND_X0; x <= LAND_X1; x += 120) lg.addColorStop((x - LAND_X0) / (LAND_X1 - LAND_X0), rgba('#3A4442', 0.28 * lee(x)));
     g.fillStyle = lg;
     g.fillRect(LAND_X0, BACK_Y0, LAND_X1 - LAND_X0, BACK_Y1 - BACK_Y0);
   }
@@ -262,6 +274,38 @@ export async function paintBack(g: CanvasRenderingContext2D, tick: () => Promise
   skyInk(g, midY, rnd, 0.2);
   skyline(g, midY, rnd);
   await tick();
+  // 2b. the foothills in front of the ridges: a lower, nearer swell of country with its own skyline, warmer and darker,
+  // so the ridges behind are not one great wall: its walled slopes, woods in its folds, a tor or two
+  {
+    const nf = makeNoise2D(9761);
+    const foot = (x: number): number => {
+      const m = midY(x);
+      if (m > HORIZON - 8) return m + 8;
+      return m + 74 + 42 * (nf(x / 340, 0.3) - 0.5) * 2 + 16 * (nf(x / 90 + 5, 1.7) - 0.5) * 2 + 4 * (nf(x / 28, 2.9) - 0.5) * 2;
+    };
+    const fp2 = skyPoly(foot, LAND_X0, LAND_X1, BACK_Y1);
+    gradeFill(g, fp2, 0, 120, 0, 420, [
+      [0, '#7C8A6E', 0.97],
+      [0.5, '#7E8A68', 0.97],
+      [1, '#8E9878', 0.97],
+    ]);
+    g.save();
+    tracePoly(g, fp2);
+    g.clip();
+    slopes(g, foot, rnd, '#E0D8B0', '#34483A', 40, 1.6);
+    patchwork(g, foot, rnd, ['#98A074', '#A6A472', '#8A9A6A', '#B09E70', '#9C8664', '#86946A', '#B4AE80'], '#A0A89A', 0.62, 0.9, 230);
+    relief(g, foot, rnd, { lit: '#E8E0B4', shade: '#2E4238', fold: '#26382E', depth: 150, step: [34, 80], k: 1.2, litA: 0.12, shadeA: 0.17, soft: true });
+    woods(g, foot, rnd, '#46583E', '#98A094', 110);
+    const lg2 = g.createLinearGradient(LAND_X0, 0, LAND_X1, 0);
+    for (let x = LAND_X0; x <= LAND_X1; x += 120) lg2.addColorStop((x - LAND_X0) / (LAND_X1 - LAND_X0), rgba('#34403C', 0.16 * lee(x)));
+    g.fillStyle = lg2;
+    g.fillRect(LAND_X0, BACK_Y0, LAND_X1 - LAND_X0, BACK_Y1 - BACK_Y0);
+    mist(g, 330, 440, 0.3);
+    g.restore();
+    skyInk(g, foot, rnd, 0.22);
+    skyline(g, foot, rnd);
+    await tick();
+  }
   // 3. past the far headland: a low island far out on the horizon
   const isl: number[] = [];
   for (let x = 3590; x <= 3780; x += 5) {

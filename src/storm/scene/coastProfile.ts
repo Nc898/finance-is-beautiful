@@ -11,7 +11,7 @@
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { COAST, HARBORS, HORIZON, SHORELINE_Y, courseX, homeX, homeY } from './geom';
 import { COAST_X0, COAST_X1 } from './camera';
-import { ridgeY } from './terrain';
+import { ridgeY, spurShoreY } from './terrain';
 
 /** the land is painted from here to there (a little past what the camera may show) */
 export const LAND_X0 = COAST_X0 - 160;
@@ -102,8 +102,12 @@ function stretchShape(kind: string, i: number, x0: number, x1: number): (x: numb
         // low dark country broken into rocky knolls, a ragged bank of black rock along the water; by the spur the
         // shore draws back into a cove at the spur's foot, the land rising toward it
         const knoll = Math.pow(Math.max(0, w(x + 300, 70) + 0.08), 1.4) * 40 + Math.max(0, w2(x + 40, 22)) * 10 + knollRise(x) - gullyCut(x);
-        const nearSpur = sstep(HOME_SPAN.tip - 140, HOME_SPAN.tip + 60, x);
-        const top = 386 + 30 * w(x, 260) + 10 * w2(x, 50) - knoll - 90 * nearSpur;
+        // the land climbs to the spur: home's hill comes down on its west side to the lee shore, its toe the spur's tip,
+        // so beyond the spur the lee shore's own slopes run up the hill's flank (no old sea between them)
+        const flank = sstep(HOME_SPAN.tip - 820, HOME_SPAN.tip + 10, x);
+        const low = 386 + 30 * w(x, 260) + 10 * w2(x, 50) - knoll;
+        const toe = x < HOME_SPAN.tip ? homeY(266) + 14 : spurShoreY(x) - 2;
+        const top = low + (toe + 6 * w2(x, 24) - low) * Math.pow(flank, 1.35);
         // (the shore lies well back, so its reefs run out over open water in front of it)
         const coves = 30 * bite(x, -2440, -2250, 0.3) + 20 * bite(x, -1760, -1620) + 14 * bite(x, -2000, -1930);
         const inlet = 20 * sstep(HOME_SPAN.west - 90, HOME_SPAN.west - 60, x);

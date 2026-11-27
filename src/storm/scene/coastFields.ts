@@ -11,7 +11,7 @@ import { tracePoly } from '../../scene/watercolor';
 import { dab, pen, wash, type Pt } from './art';
 import { brush, flat, mix } from './boatInk';
 import { brushBand } from './paintkit';
-import { LAND_X0, LAND_X1, cliffY, farmAt, inTownFoot, landAt, topY } from './coastProfile';
+import { HOME_SPAN, LAND_X0, LAND_X1, cliffY, farmAt, inTownFoot, landAt, topY } from './coastProfile';
 import { heathDrift, outcrop } from './terrain';
 import type { Mark } from './coastPlan';
 
@@ -129,6 +129,11 @@ export interface FarmSpec {
   skip: (cx: number, cy: number) => boolean;
   seed: number;
   seedOf: (k: number, i: number) => number;
+  /** a tone the fields are cooled and dimmed toward (the lee shore's light), and how far */
+  tone?: string;
+  toneA?: number;
+  /** how much firmer its walls are drawn (a share of the slope's depth added to their strength) */
+  wall?: number;
 }
 
 /** a farm's fields, as marks (each its own extent, so a tile paints only the ones it reaches) */
@@ -251,11 +256,12 @@ export function farmMarks(sp: FarmSpec): Mark[] {
       paint: (ctx) => {
         const r = new Rand(seed);
         const st = clamp((cy - top(cx)) / Math.max(20, bottom(cx) - top(cx)), 0, 1);
-        const c0 = mix(rough ? mix(col, '#8E7A4E', 0.5) : col, HAZE, 0.48 * (1 - st) * (1 - st));
+        let c0 = mix(rough ? mix(col, '#8E7A4E', 0.5) : col, HAZE, 0.48 * (1 - st) * (1 - st));
+        if (sp.tone) c0 = mix(c0, sp.tone, sp.toneA ?? 0.3);
         if (rough) {
           wash(ctx, poly2, c0, r.range(0.22, 0.34), r, 2, 0.02);
           const sc = 0.5 + 0.35 * st;
-          for (let k = 0; k < 3; k++) heathDrift(ctx, cx + r.gauss() * (xb - xa) * 0.18, cy + r.gauss() * h * 0.15, (xb - xa) * 0.2, h * 0.16, r.pick(['#B8693C', '#A8582E', '#C9A65A', '#8A6260', '#7A8A4A', '#9C8A50']), r, Math.round(16 + 16 * sc), sc);
+          for (let k = 0; k < 2; k++) heathDrift(ctx, cx + r.gauss() * (xb - xa) * 0.18, cy + r.gauss() * h * 0.15, (xb - xa) * 0.2, h * 0.16, r.pick(['#B8693C', '#A8582E', '#C9A65A', '#8A6260', '#7A8A4A', '#9C8A50']), r, Math.round(16 + 16 * sc), sc);
           if (r.chance(0.4)) outcrop(ctx, cx + r.gauss() * (xb - xa) * 0.15, cy + r.gauss() * h * 0.12, 0.45 + 0.4 * st, r);
         } else {
           wash(ctx, poly2, c0, r.range(0.42, 0.66), r, 2, 0.014);
@@ -273,7 +279,7 @@ export function farmMarks(sp: FarmSpec): Mark[] {
               pen(ctx, ln, r, { color: '#4A3428', alpha: 0.26, w: 0.35, dash: [6, 14], gap: [0.6, 3], wob: 0.15 });
             }
           } else {
-            for (let j = 0; j < 6 + 20 * st; j++) {
+            for (let j = 0; j < 5 + 14 * st; j++) {
               const px = r.range(xa, xb);
               const py = cy + r.range(-0.45, 0.45) * h;
               brush(ctx, [[px, py], [px + 1.2, py - 1.4 - st]], 0.5 + 0.4 * st, mix(c0, '#3E4A30', 0.35), 0.26, 0.85);
@@ -287,7 +293,7 @@ export function farmMarks(sp: FarmSpec): Mark[] {
           if (w.lab >= 0 ? w.lab < i && kept[w.lab] : !r.chance(0.3)) return;
           // (every drawn side gets a faint broken ink line under its wall or hedge: the drawing under the wash)
           pen(ctx, w.pts, r, { color: '#3A4030', alpha: 0.16 + 0.14 * st, w: 0.35, dash: [10, 30], gap: [0.6, 2.5], wob: 0.35 });
-          boundary(ctx, w.pts, new Rand(seed + 101 * (k + 1)), st, hedge || (rough && r.chance(0.5)));
+          boundary(ctx, w.pts, new Rand(seed + 101 * (k + 1)), Math.min(1, st + (sp.wall ?? 0)), hedge || (rough && r.chance(0.5)));
         });
       },
     });
@@ -324,6 +330,44 @@ export function fieldMarks(seedOf: (k: number, i: number) => number): Mark[] {
         skip: (cx, cy) => inTownFoot(cx, cy, 6) || landAt(cx) < 0.6,
         seed: farmNo++,
         seedOf,
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * The lee shore's farms: fewer and smaller than the farmland ahead, on the lower slopes with the moor above and
+ * between them, rougher (many plots left to bracken and rush), their colours cooled and dimmed toward the shore's
+ * light. Like the sister demos' hills, a patchwork of walled closes with the moor breaking in.
+ */
+export function leeFarmMarks(seedOf: (k: number, i: number) => number): Mark[] {
+  const out: Mark[] = [];
+  const pos = new Rand(5223);
+  let farmNo = 100;
+  let x = LAND_X0 + pos.range(40, 200);
+  const xEnd = HOME_SPAN.west - 60;
+  while (x < xEnd) {
+    const fx0 = x;
+    const x1 = Math.min(xEnd, x + pos.range(300, 720));
+    x = x1 + pos.range(50, 240);
+    if (pos.chance(0.08)) continue;
+    out.push(
+      ...farmMarks({
+        fx0,
+        x1,
+        // (small, rough closes: no long strips running the slope's whole height, the lee land is tall)
+        lay: pos.chance(0.25) ? { ang: pos.range(-0.5, 0.5), sp: pos.range(40, 62), sq: pos.range(16, 24) } : { ang: pos.range(-0.5, 0.5), sp: pos.range(56, 110), sq: pos.range(15, 26) },
+        w0: WH * Math.pow(pos.range(0.1, 0.36), WEXP),
+        w1: WH * Math.pow(pos.range(0.8, 0.96), WEXP),
+        top: topY,
+        bottom: cliffY,
+        skip: (cx, cy) => landAt(cx) < 0.6 || cy > cliffY(cx) - 8,
+        seed: farmNo++,
+        seedOf,
+        tone: '#46504A',
+        toneA: 0.16,
+        wall: 0.3,
       }),
     );
   }

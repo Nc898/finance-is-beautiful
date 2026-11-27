@@ -183,7 +183,7 @@ export class CoastLand implements Coast {
       [1, '#687446', 0.98],
     ]);
     yield* hold();
-    g.fillStyle = alongGradient(g, a, b, (x) => ['#2E3632', 0.44 * lee(x) + 0.12 * clamp((rockAt(x) - 0.5) / 0.3, 0, 1)]);
+    g.fillStyle = alongGradient(g, a, b, (x) => ['#2E3632', 0.34 * lee(x) + 0.12 * clamp((rockAt(x) - 0.5) / 0.3, 0, 1)]);
     tracePoly(g, body);
     g.fill();
     yield* hold();

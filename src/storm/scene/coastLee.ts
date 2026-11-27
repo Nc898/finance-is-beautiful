@@ -9,8 +9,10 @@ import { dab, pen, type Pt } from './art';
 import { brush, mix, paintForm } from './boatInk';
 import { brushBand } from './paintkit';
 import { facet } from './coastBack';
-import { heathDrift, paintTree } from './terrain';
-import { LAND_X0, LAND_X1, LEE_GULLIES, LEE_KNOLLS, SHORE_MAX, cliffY, landAt, rockAt, shoreY, topY } from './coastProfile';
+import { gorse, heathDrift, outcrop, paintTree } from './terrain';
+import { paintFarm } from './buildings';
+import { HOME_SPAN, LAND_X0, LAND_X1, LEE_GULLIES, LEE_KNOLLS, SHORE_MAX, cliffY, landAt, rockAt, shoreY, topY } from './coastProfile';
+import { leeFarmMarks } from './coastFields';
 import type { Mark } from './coastPlan';
 
 const lee = (x: number): number => clamp((rockAt(x) - 0.72) / 0.25, 0, 1);
@@ -39,6 +41,9 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
   const land: Mark[] = [];
   const foot: Mark[] = [];
   const pos = new Rand(5901);
+  // 0. the lee shore's own farms: a rough patchwork of walled closes on its lower slopes, moor above and between
+  leeCountry(land, seedOf, 'ground');
+  for (const m of leeFarmMarks(seedOf)) land.push(m);
   // 1. scrub and thorn bent flat on the lee shore's low ground; gorse in dark clumps
   {
     let i = 0;
@@ -83,7 +88,7 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
         x1: k.x + k.w * 1.5,
         paint: (ctx) => {
           const r = new Rand(seed);
-          for (let xs = k.x - k.w * 1.3; xs < k.x + k.w * 1.3; xs += r.range(5, 11)) {
+          for (let xs = k.x - k.w * 1.3; xs < k.x + k.w * 1.3; xs += r.range(8, 16)) {
             const t0 = topY(xs);
             const left = xs < k.x;
             const L = r.range(30, 120) * (1 - Math.min(1, Math.abs(xs - k.x) / (k.w * 1.6)) * 0.5);
@@ -91,11 +96,11 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
             const line: Pt[] = [];
             for (let q = 0; q <= 5; q++) line.push([xs + dr * L * (q / 5) + 2 * Math.sin(q * 1.9 + xs), t0 + 1 + L * (q / 5)]);
             const w = r.range(7, 15);
-            if (left) facet(ctx, line, (t) => -w * (0.5 + 0.6 * t), () => w * 0.3, r.pick(['#B6A86E', '#A39A62', '#8E9A5E']), 0.3, r);
-            else facet(ctx, line, () => -w * 0.3, (t) => w * (0.5 + 0.7 * t), r.pick(['#1E2822', '#26302A', '#2E2C2E']), 0.42, r);
+            if (left) facet(ctx, line, (t) => -w * (0.5 + 0.6 * t), () => w * 0.3, r.pick(['#B6A86E', '#A39A62', '#8E9A5E']), 0.17, r, true);
+            else facet(ctx, line, () => -w * 0.3, (t) => w * (0.5 + 0.7 * t), r.pick(['#1E2822', '#26302A', '#2E2C2E']), 0.24, r, true);
           }
           // heather and bracken drifting down its lit flank
-          for (let q = 0; q < 6; q++) {
+          for (let q = 0; q < 4; q++) {
             const xs = k.x - k.w * r.range(0.1, 1.1);
             heathDrift(ctx, xs, topY(xs) + r.range(10, 40), r.range(14, 30), r.range(3, 7), r.pick(['#8A5A36', '#7E5A3E', '#6A5446', '#9A8A50', '#B8693C']), r, 30, 0.9);
           }
@@ -108,7 +113,7 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
             const cw = r.range(4, 10);
             const hh = r.range(5, 14);
             const crag = [cx - cw, cy + 1, cx - cw * 0.8, cy - hh * 0.7, cx - cw * 0.2, cy - hh, cx + cw * 0.9, cy - hh * 0.55, cx + cw, cy + 1];
-            paintForm(ctx, crag, r.pick(['#4A5054', '#545A5C', '#3E4448', '#5A5A56']), r, { alpha: 0.96, layers: 2, speck: 4, ink: '#161A1C', inkA: 0.5, inkW: 0.3, light: '#B8BEB8', shade: '#14181A', lightA: 0.34, shadeA: 0.45 });
+            paintForm(ctx, crag, r.pick(['#8A908C', '#7C8284', '#9A9A92', '#70767A']), r, { alpha: 0.96, layers: 2, speck: 4, ink: '#161A1C', inkA: 0.4, inkW: 0.3, light: '#E4E2D2', shade: '#14181A', lightA: 0.34, shadeA: 0.45 });
             pen(ctx, [[cx - cw * 0.6, cy - hh * 0.4], [cx + cw * 0.6, cy - hh * 0.2]], r, { color: '#161A1C', alpha: 0.4, w: 0.3 });
           }
           for (let j = 0; j < 8; j++) {
@@ -137,7 +142,7 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
           brushBand(ctx, line.map(([a, b]) => [a - 5 - 8 * (b - y0) / (y1 - y0), b] as Pt), (t) => 2 + 5 * t, '#D2C48A', 0.24, r, { layers: 2, amp: 0.1 });
           brushBand(ctx, line.slice(3).map(([a, b]) => [a + 0.6, b] as Pt), (t) => 0.8 + 0.8 * t, '#C8D4D6', 0.5, r, { layers: 1, bristles: 2, amp: 0.1 });
           // thicket and rushes along it, and boulders in its bed
-          for (let q = 0; q < 26; q++) {
+          for (let q = 0; q < 17; q++) {
             const [a, b] = line[r.int(1, 14)]!;
             const side = r.sign();
             const sc = 0.5 + 0.5 * ((b - y0) / (y1 - y0));
@@ -172,8 +177,8 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
           const r = new Rand(seed);
           const line: Pt[] = [];
           for (let q = 0; q <= 5; q++) line.push([x + L * lean * (q / 5) + 3 * Math.sin(q * 1.3 + x), y + L * (q / 5)]);
-          facet(ctx, line, (t) => -w * (0.35 + 0.8 * Math.sin(Math.PI * t * 0.8)), () => w * 0.05, r.pick(['#B6A86E', '#A39A62', '#9AA264']), r.range(0.14, 0.26), r, true);
-          facet(ctx, line, () => -w * 0.05, (t) => w * (0.3 + 0.9 * Math.sin(Math.PI * t * 0.8)), r.pick(['#1E2822', '#26302A', '#2E2C2E']), r.range(0.16, 0.3), r, true);
+          facet(ctx, line, (t) => -w * (0.35 + 0.8 * Math.sin(Math.PI * t * 0.8)), () => w * 0.05, r.pick(['#B6A86E', '#A39A62', '#9AA264']), r.range(0.08, 0.15), r, true);
+          facet(ctx, line, () => -w * 0.05, (t) => w * (0.3 + 0.9 * Math.sin(Math.PI * t * 0.8)), r.pick(['#1E2822', '#26302A', '#2E2C2E']), r.range(0.09, 0.17), r, true);
         },
       });
     }
@@ -354,9 +359,146 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
       });
     });
   }
+  leeCountry(land, seedOf, 'over');
   return { land, foot };
 }
 
 function add2(list: Mark[], x0: number, x1: number, paint: (ctx: CanvasRenderingContext2D) => void): void {
   list.push({ x0, x1, paint });
+}
+
+const HAZE = '#C9CDC6';
+const MOOR = ['#5E4A48', '#6A5446', '#7E5A3E', '#4E5040', '#5A5A44', '#6E5E52', '#8A5A36', '#8A6A7A', '#9A8A56', '#B8693C'];
+/** how far down its slope a point is: 0 on the skyline ... 1 at the cliff top */
+const slopeAt = (x: number, y: number): number => clamp((y - topY(x)) / Math.max(10, cliffY(x) - topY(x)), 0, 1);
+
+/**
+ * The lee shore's country, between and over its knolls and farms: the long folds of the land (lit on the upper left,
+ * cool in the hollows), moor in drifts of heather and bracken, gorse and granite in clusters, walls running up the
+ * slope to the moor, wind-bent thorns, and a lone farm or two with its track. Finer and paler with distance.
+ */
+function leeCountry(land: Mark[], seedOf: (k: number, i: number) => number, phase: 'ground' | 'over'): void {
+  const pos = new Rand(5951);
+  const xEnd = HOME_SPAN.west - 60;
+  // the folds of the land, laid on over the fields: soft swells lit on their upper left and a cool shade gathering on
+  // their right, each its own size and lean, so the slope is modelled and never ruled
+  if (phase === 'over') {
+    for (let x = LAND_X0, i = 0; x < xEnd; x += pos.range(26, 80), i++) {
+      const span = cliffY(x) - topY(x);
+      if (span < 30) continue;
+      const seed = seedOf(110, i);
+      const y = topY(x) + span * pos.range(0.08, 0.9);
+      const st = slopeAt(x, y);
+      const rx = pos.range(18, 58) * (0.6 + 0.6 * st);
+      const ry = pos.range(7, 26) * (0.5 + 0.8 * st);
+      const lean = pos.range(-0.7, 0.8);
+      land.push({
+        x0: x - rx * 2.4,
+        x1: x + rx * 2.4,
+        paint: (ctx) => {
+          const r = new Rand(seed);
+          dab(ctx, x - rx * 0.55, y, rx * 0.7, ry, r.pick(['#D6C88C', '#C2BA7A', '#B8C07E']), r.range(0.1, 0.2) * (1 - 0.4 * st), r, 4, lean);
+          dab(ctx, x + rx * 0.5, y + ry * 0.1, rx * 0.8, ry * 1.05, r.pick(['#141E1C', '#1E2A26', '#26302C']), r.range(0.08, 0.17), r, 4, lean);
+        },
+      });
+    }
+  }
+  if (phase === 'ground') {
+  // moor: drifts of heather, bracken and wet grass over the whole slope, paler where it is far
+  for (let x = LAND_X0, i = 0; x < xEnd; x += pos.range(2.5, 6), i++) {
+    const span = cliffY(x) - topY(x);
+    const n = span > 220 ? 3 : 2;
+    for (let q = 0; q < n; q++) {
+      const y = topY(x) + 4 + (span - 8) * Math.pow(pos.next(), 0.85);
+      const st = slopeAt(x, y);
+      const col = mix(pos.pick(MOOR), HAZE, 0.3 * (1 - st));
+      const sc = 0.5 + 0.55 * st;
+      const rx = pos.range(12, 34) * sc * 1.5;
+      const ry = pos.range(3, 7) * sc * 1.3;
+      const seed = seedOf(111, i * 4 + q);
+      land.push({ x0: x - rx - 8, x1: x + rx + 8, paint: (ctx) => heathDrift(ctx, x, y, rx, ry, col, new Rand(seed), Math.round(16 + 20 * sc), sc) });
+    }
+  }
+  }
+  if (phase !== 'over') return;
+  // gorse and granite, in clusters
+  for (let x = LAND_X0 + 20, i = 0; x < xEnd; x += pos.range(40, 120), i++) {
+    const span = cliffY(x) - topY(x);
+    const y = topY(x) + span * pos.range(0.12, 0.9);
+    const st = slopeAt(x, y);
+    const sc = 0.5 + 0.55 * st;
+    const seed = seedOf(112, i);
+    land.push({
+      x0: x - 50,
+      x1: x + 50,
+      paint: (ctx) => {
+        const r = new Rand(seed);
+        const rocky = r.chance(0.5);
+        for (let k = r.int(2, 6); k > 0; k--) {
+          const px = x + r.gauss() * 18 * sc;
+          const py = y + r.gauss() * 5 * sc;
+          if (rocky) outcrop(ctx, px, py, sc * r.range(0.6, 1.1), r);
+          else gorse(ctx, px, py, r.range(2.5, 6) * sc, r);
+        }
+      },
+    });
+  }
+  // moor-gate walls running along the contours, broken, bending with the land
+  for (let x = LAND_X0 + 60, i = 0; x < xEnd; x += pos.range(90, 240), i++) {
+    const span = cliffY(x) - topY(x);
+    if (span < 60) continue;
+    const seed = seedOf(113, i);
+    const y0 = topY(x) + span * pos.range(0.2, 0.7);
+    const L = pos.range(90, 230);
+    const sl = pos.range(-0.14, 0.22);
+    land.push({
+      x0: x - 10,
+      x1: x + L + 10,
+      paint: (ctx) => {
+        const r = new Rand(seed);
+        const line: Pt[] = [];
+        for (let xx = 0; xx <= L; xx += 9) line.push([x + xx, y0 + sl * xx + 3.5 * Math.sin(xx * 0.05 + x) + 2 * Math.sin(xx * 0.13)]);
+        for (let k = 0; k < line.length - 1; ) {
+          const m = r.int(2, 6);
+          const seg = line.slice(k, k + m + 1);
+          const st = slopeAt(seg[0]![0], seg[0]![1]);
+          k += m + (r.chance(0.35) ? 2 : 0);
+          if (seg.length < 2) continue;
+          brushBand(ctx, seg.map(([a, b]) => [a + 0.3, b + 0.9] as Pt), () => 1 + 0.5 * st, '#1E2820', 0.22, r, { layers: 1 });
+          brushBand(ctx, seg, () => 0.7 + 0.6 * st, mix('#B4AE9C', HAZE, 0.4 * (1 - st)), 0.5 + 0.2 * st, r, { layers: 2, amp: 0.03 });
+        }
+      },
+    });
+  }
+  // wind-bent thorns standing alone on the slope and along the walls
+  for (let x = LAND_X0 + 30, i = 0; x < xEnd; x += pos.range(50, 150), i++) {
+    const span = cliffY(x) - topY(x);
+    const y = topY(x) + span * pos.range(0.2, 0.85);
+    const sc = 0.3 + 0.3 * slopeAt(x, y);
+    const seed = seedOf(114, i);
+    land.push({ x0: x - 14, x1: x + 24, paint: (ctx) => paintTree(ctx, x, y, sc, new Rand(seed), 'thorn') });
+  }
+  // a lone farm or two, a track winding down from each to the shore road and up to the moor
+  for (const fx of [-1430, -2310, -3020]) {
+    if (fx < LAND_X0 + 60 || fx > xEnd) continue;
+    const span = cliffY(fx) - topY(fx);
+    const y = topY(fx) + span * 0.5;
+    const st = slopeAt(fx, y);
+    const seed = 6100 + Math.round(fx);
+    land.push({
+      x0: fx - 90,
+      x1: fx + 90,
+      paint: (ctx) => {
+        const r = new Rand(seed);
+        const track: Pt[] = [];
+        for (let q = -4; q <= 6; q++) track.push([fx - 6 + q * 5 + 14 * Math.sin(q * 0.8 + fx), y + 3 + q * (span * 0.05)]);
+        brushBand(ctx, track.map(([a, b]) => [a + 0.7, b + 0.8] as Pt), () => 2.2, '#1E2820', 0.18, r, { layers: 1 });
+        brushBand(ctx, track, (t) => 1.4 + 1.4 * t, '#B09C78', 0.62, r, { layers: 2, amp: 0.05 });
+        brushBand(ctx, track, () => 0.6, '#8A9452', 0.35, r, { layers: 1 });
+      },
+    });
+    // (the farm its own mark: no one mark is a long slice)
+    const flip = fx % 2 === 0;
+    land.push({ x0: fx - 50, x1: fx + 50, paint: (ctx) => paintFarm(ctx, fx, y, 0.34 + 0.16 * st, seed, flip, 0.18 * (1 - st)) });
+  }
 }
