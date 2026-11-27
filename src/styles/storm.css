@@ -1008,9 +1008,10 @@ body[data-ready] .panel-toggle {
 /* ---------- Weather the Storm: the labels in the bottom band ---------- */
 
 .overlay {
-  /* wide enough for "Worst industry: Restaurants and hotels" on one line */
-  --label-w: 248px;
-  --range-w: 300px;
+  /* wide enough for "Past the $1.28 million buoy" and "Restaurants and hotels" on one line each */
+  --label-w: 224px;
+  /* the spread box is the smaller of the three: the course lines are what the labels now say first */
+  --range-w: 272px;
 }
 
 .label {
@@ -1198,7 +1199,7 @@ body[data-ready] .panel-toggle {
 .range-sub {
   min-height: 1.4em;
   margin-top: 1px;
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.4;
   color: #5d5445;
 }
@@ -1261,6 +1262,34 @@ body[data-ready] .panel-toggle {
 }
 .boat-name[data-hid='1'] {
   opacity: 0;
+}
+
+/* "Your portfolio" and "The market" under the flagships: the boats' names, a little larger and set apart by a rule */
+.convoy-name {
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.convoy-name .boat-name-label {
+  padding-top: 2px;
+  border-top: 1px solid rgba(251, 243, 226, 0.45);
+}
+
+/* the ghost sails out of view, counted at the picture's edges: quiet, as the boats' names are */
+.edge-count {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  white-space: nowrap;
+  color: var(--on-shop-soft);
+  font: italic 400 12.5px/1.2 var(--serif);
+  text-shadow: var(--shop-shadow);
+  pointer-events: none;
+  will-change: transform;
+}
+.edge-count[hidden] {
+  display: none;
 }
 
 .boat-tag {
@@ -1644,16 +1673,11 @@ body[data-ready] .panel-toggle {
     font-size: 11.5px;
   }
 
-  /* too narrow for "Best industry: Restaurants and hotels": the name goes on a line of its own (two lines kept for
-     the fleet's best and worst always, so the slip keeps its height from month to month) */
-  .slip.fleet .slip-line {
+  /* too narrow for "Past the $1.28 million buoy" on one line: the course line gets two lines, always, so the slip
+     keeps its height from month to month */
+  .slip-course {
     min-height: 2.8em;
-  }
-
-  .slip.fleet .slip-v {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
 
   /* the count on a line of its own, whatever the number, so the slip's height never changes with it */

@@ -17,7 +17,8 @@
  * the right of the screen, a quarter of the way round faces the viewer). Everything is lit from the upper left.
  */
 import { Rand } from '../../scene/prng';
-import { makeCanvas, tracePoly } from '../../scene/watercolor';
+import { tracePoly } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 

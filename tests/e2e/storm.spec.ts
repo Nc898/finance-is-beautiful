@@ -2,8 +2,9 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { frames } from './helpers';
-import { DATA_MONTHS, monthIndex, monthRow } from '../../src/storm/engine';
+import { DATA_MONTHS, INDUSTRIES, convoy, courseD, fleet, monthIndex, monthRow, voyageEvents } from '../../src/storm/engine';
 import { formatCurrency } from '../../src/storm/engine/format';
+import { courseLine } from '../../src/storm/app/text';
 
 /** Shape of `window.__storm.getState()` (see src/storm/main.ts). */
 interface StormState {
@@ -78,8 +79,9 @@ const cap = (page: Page) => page.locator('#caption .cap.on:not(.cap-ghost)');
 const labels = async (page: Page) => ({
   count: clean(await page.locator('#fleet-count').textContent()),
   fleet: clean(await page.locator('#fleet-value').textContent()),
-  best: clean(await page.locator('#fleet-best').textContent()),
-  worst: clean(await page.locator('#fleet-worst').textContent()),
+  course: clean(await page.locator('#fleet-course').textContent()),
+  note: clean(await page.locator('#fleet-note').textContent()),
+  wholeCourse: clean(await page.locator('#whole-course').textContent()),
   head: clean(await page.locator('#spread-head').textContent()),
   range: clean(await page.locator('.range-text').textContent()),
   behind: clean(await page.locator('#spread-behind').textContent()),
@@ -90,7 +92,7 @@ test.describe('Weather the Storm', () => {
   test('loads with the title, a described canvas, the three labels and no console errors', async ({ page }) => {
     const errors = await gotoStorm(page);
     await expect(page).toHaveTitle('Weather the Storm');
-    await expect(page.locator('#scene')).toHaveAttribute('aria-label', /harbor/);
+    await expect(page.locator('#scene')).toHaveAttribute('aria-label', /long coast/);
     // the timeline opens at the moment the money goes to sea: everything is exactly $10,000
     const row = monthRow(10, 0, -1);
     expect(row.fleetValue).toBe(10_000);
@@ -101,6 +103,9 @@ test.describe('Weather the Storm', () => {
     expect(l.whole).toBe(formatCurrency(row.wholeValue));
     expect(l.head).toBe('Portfolios of 10 industries');
     expect(l.fleet).toBe('$10,000');
+    // everything starts at home port: the course lines say so
+    expect(l.course).toBe('Leaving home port');
+    expect(l.wholeCourse).toBe('Leaving home port');
     expect(l.range).toBe('Every one starts at $10,000.');
     expect(l.behind).toBe('All start level with the market');
     await expect(page.locator('#age-readout')).toHaveText('Jun 1969');
@@ -147,11 +152,16 @@ test.describe('Weather the Storm', () => {
     expect(l.range).toBe('from $10,545 to $4,778,869, median $260,303');
     expect(l.behind).toBe('36 of 49 industries are below the market');
     expect(l.whole).toBe('$417,119');
-    expect(l.worst).toBe('');
+    // a single industry names itself under where it is on the course; the market is past the $320,000 buoy
+    expect(l.note).toBe(INDUSTRIES[monthRow(1, 0, LAST).boats[0].industry].name);
+    expect(l.course).toBe(courseLine(courseD(monthRow(1, 0, LAST).fleetValue)));
+    expect(l.wholeCourse).toBe('Past the $320,000 buoy');
     await expect(page.locator('#age-readout')).toHaveText('Sep 2026');
     await setBoats(page, 49);
     const w = await labels(page);
     expect(w.fleet).toBe('$417,119');
+    expect(w.course).toBe(w.wholeCourse);
+    expect(w.note).toMatch(/^Best industry: \S/);
     expect(w.range).toBe('Only one: all 49 industries.');
     expect(w.behind).toBe('It is the whole market');
   });
@@ -164,6 +174,16 @@ test.describe('Weather the Storm', () => {
     expect(f).toMatchObject({ statementMonth: at(1974, 9), n: 10, draw: 0, scrubbed: false, reducedMotion: reduced });
     expect(f!.boats).toHaveLength(10);
     expect(f!.weather.drawdown).toBeGreaterThan(0.5);
+    // the voyage: the convoys' places are the portfolios' values on the one course, and the ghosts are the fixed 40
+    expect(f!.yours!.d).toBe(courseD(f!.yours!.value));
+    expect(f!.yours!.value).toBeCloseTo(monthRow(10, 0, at(1974, 9)).fleetValue, 6);
+    expect(f!.yours!.boats).toHaveLength(10);
+    expect(f!.boats).toBe(f!.yours!.boats);
+    expect(f!.market.boats).toHaveLength(49);
+    expect(f!.market.value).toBeCloseTo(monthRow(10, 0, at(1974, 9)).wholeValue, 6);
+    expect(f!.ghosts).toHaveLength(40);
+    expect(f!.yours!.drawdown).toBeCloseTo(convoy(fleet(10, 0), at(1974, 9)).drawdown, 12);
+    expect(f!.market.drawdown).toBeGreaterThan(0.3);
     // a jump is flagged on exactly one frame
     const flags = await page.evaluate(
       () =>
@@ -279,7 +299,7 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('#boats-readout')).toHaveText('0');
     await expect(page.locator('#announcer')).toContainText('Selection cleared.');
     // the boats sail out, and their names go with them
-    await expect(page.locator('.boat-name')).toHaveCount(0);
+    await expect(page.locator('.boat-name:not(.convoy-name)')).toHaveCount(0);
     // each tick sails one in
     const a = list.locator('input').nth(0);
     const b = list.locator('input').nth(5);
@@ -357,13 +377,12 @@ test.describe('Weather the Storm', () => {
     for (let i = 0; i < 24; i++) {
       await frames(page, 2);
       const r = await page.evaluate(() => {
-        type A = { vis: boolean; mode: string };
-        const fleet = (window as unknown as { __stormFleet: { agents: Map<number, A> } }).__stormFleet;
+        type P = { x: number; y: number; top: number; s: number; still: boolean } | null;
+        const fleet = (window as unknown as { __stormFleet: { position(i: number): P } }).__stormFleet;
         let orphan = 0;
         let missing = 0;
-        for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
-          const a = fleet.agents.get(Number(e.dataset.industry));
-          const drawn = !!a && a.vis && a.mode !== 'out' && a.mode !== 'wait';
+        for (const e of document.querySelectorAll<HTMLElement>('.boat-name:not(.convoy-name)')) {
+          const drawn = fleet.position(Number(e.dataset.industry)) !== null;
           if (!e.hidden && !drawn) orphan++;
           if (e.hidden && drawn) missing++;
         }
@@ -373,12 +392,10 @@ test.describe('Weather the Storm', () => {
     }
   });
 
-  test('a new fleet comes into view at once, each name stays under its own boat, and a boat comes round through its painted views', async ({ page }, info) => {
+  test('a new fleet comes into view at once, and each name stays under its own boat', async ({ page }, info) => {
     test.skip(info.project.name === 'reduced-motion', 'with reduced motion the boats are placed, not sailed');
     test.setTimeout(240_000);
     await gotoStorm(page);
-    // (the turning views are painted while the page loads: each kind of boat's twelve angles)
-    expect(await page.evaluate(() => (window as unknown as { __stormFleet: { bases: Map<string, unknown[]> } }).__stormFleet.bases.size)).toBe(3);
     const before = (await page.evaluate(() => window.__storm.frame()))!.boats.map((b) => b.industry);
     await page.getByRole('button', { name: 'Random portfolio' }).click();
     const t0 = Date.now();
@@ -387,48 +404,45 @@ test.describe('Weather the Storm', () => {
       .poll(
         () =>
           page.evaluate((before) => {
-            type A = { industry: number; dx: number; vis: boolean };
-            const w = window as unknown as { __stormFleet: { agents: Map<number, A> }; __stormCam: { ox: number; s: number } };
-            return [...w.__stormFleet.agents.values()].some((a) => a.vis && !before.includes(a.industry) && w.__stormCam.ox + a.dx * w.__stormCam.s > 20);
+            type P = { x: number; y: number; top: number; s: number; still: boolean } | null;
+            const w = window as unknown as { __stormFleet: { position(i: number): P }; __stormCam: { ox: number; s: number } };
+            return Array.from({ length: 49 }, (_, i) => i).some((i) => {
+              const p = w.__stormFleet.position(i);
+              return !before.includes(i) && !!p && w.__stormCam.ox + p.x * w.__stormCam.s > 20;
+            });
           }, before),
         { timeout: 1500, intervals: [50] },
       )
       .toBe(true);
     expect(Date.now() - t0).toBeLessThan(1500);
     // over the arrival: every name shown sits under its own boat (its centre within a share of the hull of the boat's),
-    // just below it, and the headings seen include a boat coming round (not only broadside)
-    // (sampled by frames, not seconds: a calm month draws quickly, so the boats cover less ground a frame; it samples
-    // at least 30 times, then on until a boat has been seen coming round)
-    let turning = false;
-    for (let i = 0; i < 120 && (i < 30 || !turning); i++) {
+    // just below it
+    for (let i = 0; i < 30; i++) {
       await frames(page, 3);
       const r = await page.evaluate(() => {
-        type A = { dx: number; dy: number; ds: number; hd: number; vis: boolean; mode: string };
-        const w = window as unknown as { __stormFleet: { agents: Map<number, A> }; __stormCam: { ox: number; oy: number; s: number } };
+        type P = { x: number; y: number; top: number; s: number; still: boolean } | null;
+        const w = window as unknown as { __stormFleet: { position(i: number): P }; __stormCam: { ox: number; oy: number; s: number } };
         const cam = w.__stormCam;
         const layer = document.getElementById('boat-names')!.getBoundingClientRect();
         const off: string[] = [];
-        for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
+        for (const e of document.querySelectorAll<HTMLElement>('.boat-name:not(.convoy-name)')) {
           if (e.hidden || e.dataset.hid === '1') continue;
-          const a = w.__stormFleet.agents.get(Number(e.dataset.industry));
+          const a = w.__stormFleet.position(Number(e.dataset.industry));
           if (!a) continue;
           const q = e.getBoundingClientRect();
-          const bx = layer.left + cam.ox + a.dx * cam.s;
-          const by = layer.top + cam.oy + a.dy * cam.s;
-          const hull = 84 * a.ds * cam.s;
+          const bx = layer.left + cam.ox + a.x * cam.s;
+          const by = layer.top + cam.oy + a.y * cam.s;
+          const hull = 100 * a.s * cam.s;
           // centred under its boat (near the picture's edge it may be held inside: by at most a fifth of its width while
           // its boat sails, further once its boat lies at its place, but always over its hull)
-          const lim = a.mode === 'at' ? Math.max(q.width * 0.22, q.width / 2 - Math.min(q.width / 2, hull * 0.3)) : q.width * 0.22;
+          const lim = a.still ? Math.max(q.width * 0.22, q.width / 2 - Math.min(q.width / 2, hull * 0.3)) : q.width * 0.22;
           if (Math.abs(q.left + q.width / 2 - bx) > lim + 1) off.push(`${e.textContent} x`);
           if (q.top < by || q.top > by + hull * 0.6) off.push(`${e.textContent} y`);
         }
-        const turning = [...w.__stormFleet.agents.values()].some((a) => a.vis && Math.abs(Math.abs(a.hd) - Math.PI / 2) < 0.5);
-        return { off, turning };
+        return { off };
       });
       expect(r.off).toEqual([]);
-      turning ||= r.turning;
     }
-    expect(turning, 'a boat seen bow- or stern-on as it comes round').toBe(true);
   });
 
   test('the notes follow the month, played or dragged', async ({ page }) => {
@@ -447,6 +461,52 @@ test.describe('Weather the Storm', () => {
     await scrub(page, LAST);
     await expect(cap(page).locator('.cap-1')).toHaveText('One industry: from $10,545 to $4,778,869, median $260,303.');
     await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 industries are below the market.');
+  });
+
+  test('the voyage\'s notes: reaching a harbor and being driven behind home show for twelve months, then the era resumes', async ({ page }) => {
+    await gotoStorm(page);
+    const events = voyageEvents(fleet(10, 0));
+    const harbor = events.find((e) => e.kind === 'harbor100k')!;
+    const driven = events.find((e) => e.kind === 'driven')!;
+    await scrub(page, driven.month + 3);
+    await expect(cap(page).locator('.cap-1')).toHaveText(`Driven back behind home: worth ${formatCurrency(driven.value)}.`);
+    await expect(cap(page).locator('.cap-2')).toContainText('The whole market: $');
+    await scrub(page, harbor.month + 4);
+    await expect(cap(page).locator('.cap-1')).toHaveText('Your portfolio reaches the $100,000 harbor.');
+    // scrubbing back to a month before it brings the era's note back, and forward again rebuilds the same one
+    await scrub(page, harbor.month - 1);
+    await expect(cap(page).locator('.cap-1')).not.toHaveText('Your portfolio reaches the $100,000 harbor.');
+    await scrub(page, harbor.month + 12);
+    await expect(cap(page).locator('.cap-1')).not.toHaveText('Your portfolio reaches the $100,000 harbor.');
+    await scrub(page, harbor.month + 11);
+    await expect(cap(page).locator('.cap-1')).toHaveText('Your portfolio reaches the $100,000 harbor.');
+    // an empty portfolio has none
+    await page.evaluate(() => window.__storm.actions.clearIndustries());
+    await frames(page, 3);
+    await expect(cap(page).locator('.cap-1')).not.toHaveText('Your portfolio reaches the $100,000 harbor.');
+  });
+
+  test('the ghost sails out of view are counted at the picture\'s edges, quietly, and never over a label', async ({ page }) => {
+    await gotoStorm(page);
+    await setBoats(page, 1);
+    await scrub(page, LAST);
+    const ahead = page.locator('#edge-ahead');
+    const behind = page.locator('#edge-behind');
+    const f = await page.evaluate(() => window.__storm.frame());
+    expect(f!.ghosts).toHaveLength(48);
+    // (one industry at the end: most are ahead of the stretch in view or behind it, a count at each edge)
+    const texts = [await ahead.textContent(), await behind.textContent()].filter((t) => (t ?? '').length > 0);
+    for (const t of texts) expect(t).toMatch(/^\d+ more (ahead|behind)$/);
+    // all 49 industries: no ghosts, no notes
+    await setBoats(page, 49);
+    await expect(ahead).toBeHidden();
+    await expect(behind).toBeHidden();
+    // none while the portfolio is empty
+    await setBoats(page, 10);
+    await page.evaluate(() => window.__storm.actions.clearIndustries());
+    await frames(page, 3);
+    await expect(ahead).toBeHidden();
+    await expect(behind).toBeHidden();
   });
 
   test('play, pause and speed work; Play at the end starts again from June 1969', async ({ page }) => {
@@ -490,6 +550,10 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('[data-cell="fleetFormula"]')).toContainText(`= ${formatCurrency(row.fleetValue)}`);
     await expect(page.locator('[data-cell="fleetFormula"]')).toContainText('7 more');
     await expect(page.locator('[data-cell="pricesLine"]')).toContainText('in June 1969 buys what $');
+    await expect(page.locator('[data-cell="courseYours"]')).toHaveText(`log2(${formatCurrency(row.fleetValue)} ÷ $10,000) = ${courseD(row.fleetValue).toFixed(2)}`);
+    await expect(page.locator('[data-cell="courseMarket"]')).toHaveText(`log2($417,119 ÷ $10,000) = 5.38`);
+    await expect(page.locator('.how-body')).toContainText('each buoy is one doubling');
+    await expect(page.locator('.how-body')).toContainText('40 of the 2,000 portfolios');
     await expect(page.locator('#boats-table tbody tr')).toHaveCount(10);
     await expect(page.locator('#storms-table tbody tr')).toHaveCount(8);
     await expect(page.locator('#storms-table')).toContainText('May 1972 to Sep 1974');
@@ -525,7 +589,9 @@ test.describe('Weather the Storm: the labels never overlap', () => {
         const r = document.getElementById(id)!.getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       };
-      return { a: box('label-fleet'), b: box('label-spread'), c: box('label-whole'), stage: box('stage'), w: window.innerWidth };
+      // the ghost counts at the edges (null while hidden)
+      const edge = (id: string) => (document.getElementById(id)!.hidden ? null : box(id));
+      return { a: box('label-fleet'), b: box('label-spread'), c: box('label-whole'), stage: box('stage'), w: window.innerWidth, e1: edge('edge-behind'), e2: edge('edge-ahead') };
     });
 
   for (const width of [390, 900, 1132, 1440, 1920]) {
@@ -554,6 +620,17 @@ test.describe('Weather the Storm: the labels never overlap', () => {
           expect(overlap(make(r.a), make(r.b)), `fleet and spread, ${where}`).toBe(false);
           expect(overlap(make(r.a), make(r.c)), `fleet and whole, ${where}`).toBe(false);
           expect(overlap(make(r.b), make(r.c)), `spread and whole, ${where}`).toBe(false);
+          // the ghost counts at the edges clear the labels and each other, and the notes at the top
+          const edgeBoxes = [r.e1, r.e2].filter((e) => e !== null).map((e) => make(e!));
+          for (const e of edgeBoxes) {
+            for (const [k, p] of [['fleet', r.a], ['spread', r.b], ['whole', r.c]] as const) expect(overlap(e, make(p)), `edge count and ${k}, ${where}`).toBe(false);
+          }
+          if (edgeBoxes.length === 2) expect(overlap(edgeBoxes[0], edgeBoxes[1]), `the two edge counts, ${where}`).toBe(false);
+          const capBox = await page.evaluate(() => {
+            const q = document.getElementById('caption')!.getBoundingClientRect();
+            return { left: q.left, right: q.right, top: q.top, bottom: q.bottom };
+          });
+          for (const e of edgeBoxes) expect(overlap(e, make(capBox)), `edge count and the note, ${where}`).toBe(false);
           // inside the stage (the panel hides the right-hand part of it on wide screens when open)
           for (const p of [r.a, r.b, r.c]) {
             expect(p.left, where).toBeGreaterThanOrEqual(-1);
@@ -567,19 +644,19 @@ test.describe('Weather the Storm: the labels never overlap', () => {
           // no boat's name is hidden under a box (the bay's boats sit high enough), and every name is below its boat
           await page.waitForTimeout(300);
           const { under, above } = await page.evaluate(() => {
-            type A = { dy: number };
-            const w = window as unknown as { __stormFleet: { agents: Map<number, A> }; __stormCam: { oy: number; s: number } };
+            type P = { x: number; y: number; top: number; s: number; still: boolean } | null;
+            const w = window as unknown as { __stormFleet: { position(i: number): P }; __stormCam: { oy: number; s: number } };
             const layer = document.getElementById('boat-names')!.getBoundingClientRect();
-            const cards = [...document.querySelectorAll('.label')].map((e) => e.getBoundingClientRect());
+            const cards = [...document.querySelectorAll('.label, .edge-count:not([hidden])')].map((e) => e.getBoundingClientRect());
             const under: string[] = [];
             const above: string[] = [];
-            for (const e of document.querySelectorAll<HTMLElement>('.boat-name')) {
+            for (const e of document.querySelectorAll<HTMLElement>('.boat-name:not(.convoy-name)')) {
               // (a name faded out behind a nearer boat's name or a box is not shown)
               if (e.hidden || e.dataset.hid === '1') continue;
               const q = e.getBoundingClientRect();
               if (cards.some((c) => q.left < c.right && c.left < q.right && q.top < c.bottom && c.top < q.bottom)) under.push(e.textContent ?? '');
-              const a = w.__stormFleet.agents.get(Number(e.dataset.industry));
-              if (a && q.top < layer.top + w.__stormCam.oy + a.dy * w.__stormCam.s) above.push(e.textContent ?? '');
+              const a = w.__stormFleet.position(Number(e.dataset.industry));
+              if (a && q.top < layer.top + w.__stormCam.oy + a.y * w.__stormCam.s) above.push(e.textContent ?? '');
             }
             return { under, above };
           });

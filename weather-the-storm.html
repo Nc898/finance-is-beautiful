@@ -21,7 +21,8 @@
           <div class="slip-paper">
             <p class="slip-head">Your portfolio <span class="slip-count" id="fleet-count"></span></p>
             <p class="slip-value" id="fleet-value"></p>
-            <p class="slip-line" id="fleet-best"></p>
+            <p class="slip-line slip-course" id="fleet-course"></p>
+            <p class="slip-line" id="fleet-note"></p>
             <p class="slip-line" id="fleet-worst"></p>
           </div>
         </div>
@@ -38,9 +39,13 @@
           <div class="slip-paper">
             <p class="slip-head">The market as a whole</p>
             <p class="slip-value" id="whole-value"></p>
+            <p class="slip-line slip-course" id="whole-course"></p>
             <p class="slip-line" id="whole-sub"></p>
           </div>
         </div>
+        <!-- the ghost sails out of view: "2 more behind" at the left edge, "4 more ahead" at the right -->
+        <p class="edge-count" id="edge-behind" hidden></p>
+        <p class="edge-count" id="edge-ahead" hidden></p>
         <p class="boat-tag" id="boat-tag" hidden></p>
       </div>
 
@@ -131,6 +136,11 @@
           <summary>How this is calculated</summary>
           <div class="how-body">
             <h2 class="how-h">At <span id="how-month">Jun 1969</span></h2>
+            <p class="formula-lead">How far a boat sails is what it is worth. A portfolio's place on the course is the number of doublings of $10,000, and each buoy is one doubling. A fall of half is one buoy back.</p>
+            <p class="formula"><span class="formula-k">Place</span><span>d = log2(value ÷ $10,000)</span></p>
+            <p class="formula"><span class="formula-k">Yours</span><span data-cell="courseYours"></span></p>
+            <p class="formula"><span class="formula-k">Market</span><span data-cell="courseMarket"></span></p>
+            <p class="formula-lead">Buoys stand at $20,000, $40,000 and on to $5.12 million. Stakes on the rocks behind home stand at $5,000, $2,500 and on down to $78. The two harbors are $100,000 and $1 million.</p>
             <p class="formula-lead">Each boat is an industry. It starts with its share of $10,000 and earns that industry's real return each month. Prices are taken out month by month, so everything is in today's dollars.</p>
             <p class="formula"><span class="formula-k">Boat</span><span>$10,000 × the industry's growth since the start × (prices then ÷ prices now)</span></p>
             <p class="formula"><span class="formula-k">Prices</span><span data-cell="pricesLine"></span></p>
@@ -173,7 +183,9 @@
               <li>It counts portfolios of your size: 2,000 drawn at random, or every possible portfolio for 1, 48 and 49 industries.</li>
               <li>The line runs from the worst portfolio to the best, the thick part is the middle 80%, the dark tick is the median, the dot is your portfolio and the red line is the whole market.</li>
               <li>It is drawn on a log scale, so each step along it is a multiple, not a dollar amount.</li>
-              <li>The boats in the picture are illustrative. How low a boat rides is a rough guide; the labels carry the exact figures.</li>
+              <li>The pale sails are other portfolios your size: 40 of the 2,000 portfolios the range counts, or the 48 other industries for one. Ones out of view are counted at the edge.</li>
+              <li>In a convoy, a boat that has fallen by half or more is taken in tow by a sound neighbor. A lone boat has no one to tow it.</li>
+              <li>The formation is illustrative: the flag marks the value. The labels carry the exact figures.</li>
             </ul>
 
             <h2 class="how-h">Data</h2>
@@ -199,9 +211,10 @@
       <p class="intro-lede" id="intro-lede">Real industries, real storms, since 1969.</p>
       <h3 class="intro-h">How to read it</h3>
       <ul class="intro-list">
-        <li>Each <strong>boat</strong> is a real US industry. The amount under its name is its money now, in today's dollars: red while it is behind where it started.</li>
-        <li>Your <strong>fleet</strong> is your portfolio: $10,000 split between the boats you choose.</li>
-        <li>The little <strong>range</strong> shows the best and worst portfolios of your size. The red line is the whole market: all 49 industries, in equal shares.</li>
+        <li>How far a boat sails is what it is worth. Each <strong>buoy</strong> is a doubling. A fall of half is one buoy back.</li>
+        <li>Your <strong>portfolio</strong> sails in the near lane: $10,000 split between the industries you choose. The <strong>market</strong>, all 49 industries in equal shares, sails in the lane behind.</li>
+        <li>Each boat is a real US industry. The amount under its name is its money now, in today's dollars: red while it is behind where it started.</li>
+        <li>The pale sails are other portfolios your size. With one industry they scatter; with many they bunch around the market.</li>
         <li><strong>Lightning</strong> strikes a boat in any month its industry lost 20% or more.</li>
       </ul>
       <h3 class="intro-h">Worth knowing</h3>

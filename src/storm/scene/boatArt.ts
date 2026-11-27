@@ -18,7 +18,8 @@
  * Each part has mip levels so a far, small boat is drawn from a small sprite.
  */
 import { Rand, clamp, hashSeed } from '../../scene/prng';
-import { deform, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { deform, rgba, tracePoly } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 import { INDUSTRIES } from '../engine/data';
 import { PAPER, SEPIA, brush, feather, flat, granulate, inkDashes, mix, paintForm, smoothPoly, speckle, spriteCtx, streaks, type Pt } from './boatInk';
 

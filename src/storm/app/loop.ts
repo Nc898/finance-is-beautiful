@@ -2,7 +2,7 @@
  * The one requestAnimationFrame loop: advance the clock, derive the snapshot, build the StormFrame, render, and let
  * the UI update only what changed.
  */
-import { courseD, snapshot, strikes } from '../engine';
+import { convoy, ghosts, marketConvoy, snapshot, strikes } from '../engine';
 import type { StormFrame, StormSceneAPI } from '../engine';
 import type { Store } from './store';
 import type { UI } from './ui';
@@ -74,20 +74,19 @@ export function startLoop(store: Store, scene: StormSceneAPI, ui: UI): Loop {
     const scrubbed = state.jumps !== seenJumps;
     seenJumps = state.jumps;
 
+    const yours = n > 0 ? convoy(snap.boats.map((b) => b.industry), snap.month) : null;
     const f: StormFrame = {
       timeMs: now,
       monthsPerSecond: state.playing ? state.monthsPerSecond : 0,
       speed: state.playing ? state.speed : 1,
       month: snap.month,
       statementMonth: snap.statementMonth,
-      boats: snap.boats,
-      // STUB until the engine-and-app builder: the voyage's convoys and ghosts (docs/STORM_VOYAGE_SPEC.md)
-      yours:
-        n > 0
-          ? { value: snap.row.fleetValue, d: courseD(snap.row.fleetValue), drawdown: 0, squall: 0, dRate: 0, boats: snap.boats.map((b) => ({ ...b, towedBy: null })) }
-          : null,
-      market: { value: snap.row.wholeValue, d: courseD(snap.row.wholeValue), drawdown: snap.weather.drawdown, squall: snap.weather.squall, dRate: 0, boats: [] },
-      ghosts: [],
+      boats: yours ? yours.boats : snap.boats,
+      // the voyage: the reader's convoy (none while the portfolio is empty), the market's and the ghost sails, all at
+      // the smooth month (docs/STORM_VOYAGE_SPEC.md)
+      yours,
+      market: marketConvoy(snap.month),
+      ghosts: ghosts(n, draw, snap.month),
       weather: snap.weather,
       strikes: strikes(snap.boats.map((b) => b.industry), snap.statementMonth),
       n,
@@ -97,7 +96,7 @@ export function startLoop(store: Store, scene: StormSceneAPI, ui: UI): Loop {
     };
     latest = f;
     scene.render(f);
-    ui.place();
+    ui.place(f);
     work += (performance.now() - t0 - work) * 0.05;
     if (import.meta.env.DEV) {
       const w = window as unknown as { __stormPerf?: { frames: number; work: number; capped: boolean } };

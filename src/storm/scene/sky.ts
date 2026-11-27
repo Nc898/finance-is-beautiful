@@ -7,7 +7,8 @@
  * from the storm's deck.
  */
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
-import { makeCanvas, rgba } from '../../scene/watercolor';
+import { rgba } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 import { HORIZON, PAINT } from './geom';
 import { SEPIA, granulate, inkDashes, ribbon, spriteCtx } from './boatInk';
 import { SoftLayer } from './paintkit';
@@ -397,8 +398,10 @@ export class Sky {
       }
     };
     const extra = Math.min(2.2, (HORIZON - PAINT.y0) / 720);
-    make('light', Math.round(30 * extra));
-    make('heavy', Math.round(34 * extra));
+    // (as many to the world unit along the course as there were over the harbor)
+    const dens = (PAINT.x1 - PAINT.x0 + 800) / 3170;
+    make('light', Math.round(30 * extra * dens));
+    make('heavy', Math.round(34 * extra * dens));
     // the veil: low banks of cloud, a noise field stretched along the wind and thickening toward the horizon,
     // painted soft (low resolution) and scaled up
     const vw = PAINT.x1 - PAINT.x0;
@@ -407,14 +410,21 @@ export class Sky {
     const veil = new SoftLayer(PAINT.x0, PAINT.y0, vw, vh, vres);
     const vn = makeNoise2D(5151);
     const vimg = veil.ctx.createImageData(veil.cv.width, veil.cv.height);
+    const VW = veil.cv.width;
+    // (the sky repeats along the course every PAINT's width: the noise at x is blended with the noise a period back, so
+    // the veil's two ends meet without a seam)
+    const per = (fx: (x: number) => number, x: number): number => {
+      const u = x / VW;
+      return fx(x) * (1 - u) + fx(x - VW) * u;
+    };
     for (let y = 0; y < veil.cv.height; y++) {
       const wy = PAINT.y0 + y / vres;
       const depth = clamp((HORIZON - wy) / (HORIZON - PAINT.y0), 0, 1);
       const env = 0.3 + 0.7 * Math.pow(1 - depth, 0.7);
-      for (let x = 0; x < veil.cv.width; x++) {
-        const f = fbm(vn, x * 0.022, y * (0.09 + 0.1 * depth)) * env * 1.6;
+      for (let x = 0; x < VW; x++) {
+        const f = per((xx) => fbm(vn, xx * 0.022, y * (0.09 + 0.1 * depth)), x) * env * 1.6;
         const a = smooth((f - 0.34) / 0.4);
-        const tone = 0.55 + 0.45 * fbm(vn, x * 0.05 + 31, y * 0.2 + 7);
+        const tone = 0.55 + 0.45 * per((xx) => fbm(vn, xx * 0.05 + 31, y * 0.2 + 7), x);
         const i = (y * veil.cv.width + x) * 4;
         vimg.data[i] = 150 + 50 * tone;
         vimg.data[i + 1] = 162 + 46 * tone;
@@ -506,7 +516,14 @@ export class Sky {
     if (this.veil && overcast > 0.02) {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'medium';
-      this.veil.draw(ctx, overcast * (0.5 + 0.35 * storm));
+      // the veil repeats along the course: its copies across the view
+      const P = PAINT.x1 - PAINT.x0;
+      for (let k = Math.floor((view.x0 - PAINT.x0) / P); PAINT.x0 + k * P < view.x1; k++) {
+        ctx.save();
+        ctx.translate(k * P, 0);
+        this.veil.draw(ctx, overcast * (0.5 + 0.35 * storm));
+        ctx.restore();
+      }
     }
     const lightA = (1 - storm) * (0.66 + 0.3 * overcast);
     const heavyA = clamp(storm * 1.05 + overcast * 0.12, 0, 1);
@@ -528,7 +545,9 @@ export class Sky {
       if (appear <= 0) continue;
       const w = c.spr.w * c.k;
       const h = c.spr.h * c.ky;
-      const x = PAINT.x0 - 400 + (((c.x0 - (PAINT.x0 - 400) + phase * c.sp) % span) + span) % span;
+      // the clouds repeat every span along the course: this one's copy nearest the view
+      const vl = view.x0 - 400;
+      const x = vl + (((c.x0 - vl + phase * c.sp) % span) + span) % span;
       if (x + w < view.x0 || x > view.x1 || c.y + h < view.y0 || c.y > HORIZON + 4) continue;
       ctx.globalAlpha = clamp(alpha * c.a * appear, 0, 1);
       // the level whose pixels are closest to (and no fewer than) the screen's, along the axis that needs more
@@ -576,7 +595,8 @@ export class Sky {
       const w = c.spr.w * c.k;
       const n = Math.floor(RAIN_DROPS * dens * clamp(w / 900, 0.4, 1.4));
       if (n < 1) continue;
-      const x = PAINT.x0 - 400 + (((c.x0 - (PAINT.x0 - 400) + phase * c.sp) % span) + span) % span;
+      const vl = view.x0 - 400;
+      const x = vl + (((c.x0 - vl + phase * c.sp) % span) + span) % span;
       if (x + w < view.x0 - 120 || x > view.x1 + 40) continue;
       const h = c.spr.h * c.ky;
       const yb = c.y + h * (heavy ? 0.79 : 0.75);
@@ -614,16 +634,18 @@ export class Sky {
   }
 
   /** slanted rain shafts hanging from the cloud over the far sea (drawn after the sea, before the land) */
-  drawShafts(ctx: CanvasRenderingContext2D, env: Env, phase: number): void {
+  drawShafts(ctx: CanvasRenderingContext2D, env: Env, phase: number, view: { x0: number; x1: number }): void {
     const a = clamp(env.storm * 1.2 - 0.05, 0, 1) * 0.8;
     if (!this.shaft || a < 0.02) return;
     ctx.imageSmoothingEnabled = true;
     const span = 2600;
-    for (let i = 0; i < 9; i++) {
+    const n = Math.ceil((9 * (view.x1 - view.x0 + 600)) / span);
+    for (let i = 0; i < n; i++) {
       const sc = 0.8 + ((i * 37) % 10) / 10;
       const w = 170 * sc * 1.8;
       const h = 220 * sc * 0.9;
-      const x = -420 + ((((i * 311 + phase * (0.5 + 0.04 * i)) % span) + span) % span);
+      const vl = view.x0 - 420;
+      const x = vl + ((((i * 311 * (span / 2600) + phase * (0.5 + 0.04 * (i % 9)) - vl) % (span * n / 9)) + span * n / 9) % (span * n / 9));
       const y = HORIZON - h * 0.86 + (i % 3) * 8;
       ctx.globalAlpha = a * (0.55 + 0.45 * (((i * 17) % 7) / 7));
       ctx.drawImage(this.shaft, x, y, w, h);

@@ -24,7 +24,7 @@ import { HARBOR_FRONT_Y, HORIZON } from './geom';
 import { backrun, dab, pen, quad, type Pt } from './art';
 import { brush, mix, paintForm } from './boatInk';
 import { paintStone } from './paintkit';
-import { depthAt, paintTree, spurBackX, type ViewRect } from './terrain';
+import { depthAt, paintTree, shoulderX, spurBackX, type ViewRect } from './terrain';
 import { bike, decorate, paintChurch, paintChurchyard, paintMarket, pillarBox, vegCrates, type Trade } from './trades';
 import { townScale } from './roads';
 
@@ -130,6 +130,8 @@ export interface Bldg {
   haze: number;
   /** what the building is for, when it is not just a house */
   trade?: Trade;
+  /** its own vanishing point for the receding end (the towns along the coast), else the home town's */
+  vp?: Pt;
 }
 
 export const SH = 11.5;
@@ -327,9 +329,10 @@ function paintBldg(ctx: CanvasRenderingContext2D, b: Bldg): BOut {
   // the receding direction toward the vanishing point, in local units per unit of depth (foreshortened)
   const wx = b.x;
   const wy = b.y - H * b.s * 0.5;
-  const dl = Math.hypot(VP[0] - wx, VP[1] - wy);
-  const ux = (VP[0] - wx) / dl;
-  const uy = (VP[1] - wy) / dl;
+  const vp = b.vp ?? VP;
+  const dl = Math.hypot(vp[0] - wx, vp[1] - wy);
+  const ux = (vp[0] - wx) / dl;
+  const uy = (vp[1] - wy) / dl;
   const V: Pt = [ux * b.D * 0.62, uy * b.D * 0.62 - b.D * 0.06];
   const hz = (c: string) => mix(c, '#C7CCC6', b.haze);
   const wall = hz(b.wall);
@@ -889,8 +892,8 @@ function gardenPlot(ctx: CanvasRenderingContext2D, x0: number, x1: number, yb: n
 }
 
 /** a farmstead above the town, beside the track: the farmhouse, its long barn, a walled yard and a windbreak */
-function farmstead(x: number, y: number, flip: boolean, seed: number, items: Item[], ctx: CanvasRenderingContext2D, after: (o: BOut) => void, glow: Glow | null): void {
-  const s = townScale(y);
+function farmstead(x: number, y: number, flip: boolean, seed: number, items: Item[], ctx: CanvasRenderingContext2D, after: (o: BOut) => void, glow: Glow | null, sAt?: number, tune?: (b: Bldg) => void): void {
+  const s = sAt ?? townScale(y);
   const pos = new Rand(seed);
   const house = makeBldg('cottage', 0, y, s, pos, seed + 1);
   house.storeys = 2;
@@ -913,6 +916,10 @@ function farmstead(x: number, y: number, flip: boolean, seed: number, items: Ite
   barn.dormer = false;
   barn.x = x + (flip ? -1 : 1) * ((house.W + barn.W) / 2 + 3) * s;
   barn.y = y + 1.5 * s;
+  if (tune) {
+    tune(house);
+    tune(barn);
+  }
   // the yard in front, walled, then the buildings (the nearer barn after the house)
   items.push({
     key: y - 0.05,
@@ -971,7 +978,7 @@ export function harborFront(seed: number): { items: Bldg[]; rowY: (x: number) =>
   const laneX = HARBOR_GAP_X;
   const items: Bldg[] = [];
 
-    while (x < GEN_X1) {
+    while (x < Math.min(GEN_X1, shoulderX(y) - 4 * s)) {
       const laneHalf = (5 + 4 * s) * s;
       if (x + 12 * s > laneX - laneHalf && x < laneX + laneHalf) {
         x = laneX + laneHalf + pos.range(1, 4) * s;
@@ -991,6 +998,8 @@ export function harborFront(seed: number): { items: Bldg[]; rowY: (x: number) =>
         continue;
       }
       b.y = rowY(b.x);
+      // (the town stops short of the east shoulder)
+      if (b.x + half > shoulderX(b.y) - 2 * s) break;
       items.push(b);
       const attached = pos.chance(0.62);
       x = b.x + half + (attached ? -0.6 * s : pos.range(3, 10) * s);
@@ -1126,7 +1135,7 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
         rowItems.push(ch);
         churchAt = ch;
       }
-      while (x < GEN_X1) {
+      while (x < Math.min(GEN_X1, shoulderX(y))) {
         const kind: Kind = pos.chance(0.55) ? 'cottage' : ('house' as Kind);
         if ((yardRow(row) || row === churchRow) && x + 12 * s > CHURCHYARD.x0 && x < CHURCHYARD.x1) {
           x = CHURCHYARD.x1 + pos.range(1, 4) * s;
@@ -1155,6 +1164,8 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
           x += pos.range(12, 30) * s;
           continue;
         }
+        // the town stops short of the east shoulder (its heath stands in front of where the rows would run on)
+        if (b.x + half > shoulderX(b.y) - 3 * s) break;
         // the row under the churchyard stays low, so the churchyard shows over it
         if (belowYard(row) && b.x + half > CHURCHYARD.x0 && b.x - half < CHURCHYARD.x1) {
           b.kind = 'cottage';
@@ -1200,7 +1211,8 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
         if (x0 - gx > 4 * s) gaps.push([gx, x0]);
         gx = Math.max(gx, b.x + (b.W / 2) * b.s);
       }
-      if (GEN_X1 - gx > 4 * s) gaps.push([gx, GEN_X1]);
+      const gEnd = Math.min(GEN_X1, shoulderX(y) + 10 * s);
+      if (gEnd - gx > 4 * s) gaps.push([gx, gEnd]);
     }
     for (const b of rowItems) placed.push({ y: b.y, rect: bodyRect(b) });
     for (const b of rowItems) {
@@ -1334,4 +1346,158 @@ export async function paintTown(ctx: CanvasRenderingContext2D, seed: number, tic
     out.chimneys.push(c);
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ the towns along the coast */
+
+/** a town along the coast, from the same house painter as home with its own seed and size (world units) */
+export interface VillagePlan {
+  seed: number;
+  /** the harbor front: its ends and its foot (y); the town climbs the combe behind it */
+  x0: number;
+  x1: number;
+  frontY: number;
+  /** building scale on the front row (local units to world px), and how many rows climb the slope */
+  s: number;
+  rows: number;
+  /** how the combe narrows as it climbs: each row's ends drawn in by this share of the row's width */
+  pinch: number;
+  /** its haze (distance), 0 … 0.4 */
+  haze: number;
+  /** a church up among the houses (the larger town), at this share of the way along */
+  church?: number;
+}
+
+/**
+ * A town on the coast: the harbor front (lofts, a pub on the corner, cottages, a shop), then rows packed close up the
+ * combe, each row's roofs over the walls of the one behind, thinning into clumps with gardens and trees toward the
+ * top, a church in the larger one. Painted far to near and in a row right to left, as home is.
+ */
+export function paintVillage(ctx: CanvasRenderingContext2D, p: VillagePlan, view: ViewRect): { chimneys: Chimney[]; panes: Pane[] } {
+  const out = { chimneys: [] as Chimney[], panes: [] as Pane[] };
+  const items: Item[] = [];
+  const vpFor = (x: number): Pt => [x - 760, HORIZON - 30];
+  const clump = makeNoise2D(p.seed + 7);
+  let y = p.frontY;
+  let s = p.s;
+  const w = p.x1 - p.x0;
+  for (let row = 0; row < p.rows; row++) {
+    const pos = new Rand(p.seed + row * 977);
+    const t = row / Math.max(1, p.rows - 1);
+    const inset = w * p.pinch * Math.pow(t, 1.1) * 0.5;
+    // (each row's ends ragged, and thinning out into single cottages and gardens past them: no straight edge)
+    const ext = 46 * s * (0.35 + t);
+    const rx0 = p.x0 + inset * pos.range(0.6, 1.3) + pos.range(-0.4, 1) * ext * 0.5;
+    const rx1 = p.x1 - inset * pos.range(0.7, 1.2) - pos.range(-0.4, 1) * ext * 0.5;
+    const ex0 = rx0 - ext;
+    const ex1 = rx1 + ext;
+    const core = clamp(1.15 - t * 1.1, 0, 1);
+    const rowWave = pos.range(0, 6);
+    const ry = y;
+    const rowY = (xx: number): number => ry + Math.sin(xx * 0.013 + rowWave) * (1.4 + 1.6 * (1 - core)) * s;
+    const rowItems: Bldg[] = [];
+    let x = (row === 0 ? rx0 : ex0) + pos.range(0, 8) * s;
+    while (x < (row === 0 ? rx1 : ex1)) {
+      const kind: Kind = row === 0 ? (rowItems.length === 0 ? 'pub' : pos.pick<Kind>(['loft', 'loft', 'cottage', 'house', 'shop', 'cottage'])) : pos.chance(0.55) ? 'cottage' : 'house';
+      const lump = clamp((clump(x * 0.02, row * 0.45) - 0.36) / 0.22, 0, 1);
+      const endK = row === 0 ? 1 : clamp(Math.min(x - ex0, ex1 - x) / (ext * 1.6), 0.06, 1);
+      const keep = row === 0 || pos.chance((core + (1 - core) * lump * 0.8) * endK);
+      const sc = s * pos.range(0.95, 1.05);
+      const b = makeBldg(kind, 0, y, sc, pos, p.seed + row * 977 + Math.round(x * 13));
+      if (row > 0 && pos.chance(0.12 + 0.3 * core) && b.roof !== 'front') {
+        b.roof = 'front';
+        b.rise = b.W * pos.range(0.3, 0.4);
+        b.chim = b.chim.length ? [pos.range(0.3, 0.6)] : [];
+      }
+      const half = (b.W / 2) * sc;
+      b.x = x + half;
+      if (b.x + half > (row === 0 ? rx1 : ex1) + 4 * s) break;
+      b.y = rowY(b.x) + pos.range(-1.2, 1.2) * s * (row === 0 ? 0 : 1);
+      b.haze = p.haze * (0.8 + 0.5 * t);
+      b.vp = vpFor(b.x);
+      const attached = pos.chance(0.45 + 0.45 * core);
+      x = b.x + half + (attached ? -0.6 * s : pos.range(2, 7) * s + (1 - core) * pos.range(0, 24) * s);
+      if (!keep) continue;
+      rowItems.push(b);
+    }
+    // the church, a little larger than the houses round it
+    if (p.church !== undefined && row === Math.max(2, Math.round(p.rows * 0.55))) {
+      const cx = p.x0 + w * p.church;
+      for (let i = rowItems.length - 1; i >= 0; i--) if (Math.abs(rowItems[i]!.x - cx) < 40 * s) rowItems.splice(i, 1);
+      const ch = makeBldg('house', 0, y, s, new Rand(p.seed + 6001), p.seed + 6001);
+      ch.kind = 'church';
+      ch.W = 46;
+      ch.D = 18;
+      ch.storeys = 1;
+      ch.roof = 'side';
+      ch.rise = 9;
+      ch.chim = [];
+      ch.lean = 0;
+      ch.s = s * 1.3;
+      ch.x = cx;
+      ch.y = rowY(cx);
+      ch.haze = p.haze;
+      ch.vp = vpFor(cx);
+      rowItems.push(ch);
+    }
+    rowItems.sort((a, b) => a.x - b.x);
+    // gardens behind the row, and trees in its gaps
+    const next = y - (row === 0 ? 13 : 10.6 + 5 * (1 - core)) * s * pos.range(0.94, 1.06);
+    const depth = Math.max(2, (y - next) - 6 * s);
+    const pos3 = new Rand(p.seed + row * 31 + 11);
+    const plots: [number, number][] = [];
+    let gx = row === 0 ? rx0 : ex0;
+    for (const b of rowItems) {
+      const bx0 = b.x - (b.W / 2) * b.s;
+      if (bx0 - gx > 4 * s) for (let px = gx; px < bx0 - 4 * s; ) {
+        const pw = Math.min(bx0 - px, pos3.range(14, 30) * s);
+        plots.push([px, px + pw]);
+        if (pos.chance(0.35 + 0.4 * (1 - core)) && pw > 12 * s) {
+          const tx = px + pw * 0.4;
+          const ts = s * pos.range(0.7, 0.9);
+          const tseed = p.seed + row * 53 + Math.round(tx);
+          const kindT = pos.pick<'sycamore' | 'pine' | 'thorn'>(['sycamore', 'sycamore', 'pine', 'thorn']);
+          const ty = rowY(tx) - 2 * s;
+          items.push({ key: y - 0.01, sub: -tx, paint: () => paintTree(ctx, tx, ty, ts, new Rand(tseed), kindT) });
+        }
+        px += pw;
+      }
+      plots.push([bx0, b.x + (b.W / 2) * b.s]);
+      gx = Math.max(gx, b.x + (b.W / 2) * b.s);
+    }
+    if (row > 0) {
+      const haze = p.haze;
+      items.push({ key: y - 0.02, sub: 0, paint: () => { for (const [a, c] of plots) gardenPlot(ctx, a, c, rowY((a + c) / 2) - 0.2 * s, depth, s, pos3, haze); } });
+    }
+    for (const b of rowItems) {
+      const hw = (b.W / 2 + 18) * b.s;
+      if (b.x + hw < view.x0 - 20 || b.x - hw > view.x1 + 20) continue;
+      items.push({
+        key: y,
+        sub: -b.x,
+        paint: () => {
+          const o = paintBldg(ctx, b);
+          out.chimneys.push(...o.chimneys);
+          out.panes.push(...o.panes);
+        },
+      });
+    }
+    y = next;
+    s *= 0.93;
+  }
+  items.sort((a, b) => a.key - b.key || a.sub - b.sub);
+  for (const it of items) it.paint();
+  return out;
+}
+
+/** a farmstead on the coast (world units): the farmhouse, its long barn, a walled yard and a windbreak of pines */
+export function paintFarm(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, seed: number, flip: boolean, haze: number): void {
+  const items: Item[] = [];
+  const vp: Pt = [x - 760, HORIZON - 30];
+  farmstead(x, y, flip, seed, items, ctx, () => {}, null, s, (b) => {
+    b.haze = haze;
+    b.vp = vp;
+  });
+  items.sort((a, b) => a.key - b.key || a.sub - b.sub);
+  for (const it of items) it.paint();
 }

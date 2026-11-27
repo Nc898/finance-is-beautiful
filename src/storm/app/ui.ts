@@ -16,20 +16,24 @@ import {
   monthShortLabel,
   yearOf as monthYear,
 } from '../engine';
-import type { BoatState, Spread, StormLabel, StormSnapshot } from '../engine';
+import type { BoatState, Spread, StormFrame, StormLabel, StormLane, StormSnapshot } from '../engine';
 import { BOATS_MAX, BOATS_MIN, LAST_MONTH, SPEED_MAX, SPEED_MIN, START_YEAR_MAX, START_YEAR_MIN, type Reason, type Store } from './store';
-import { NOTE_KINDS, noteFor, noteKindAt } from './notes';
+import { ALL_NOTE_KINDS, noteFor, noteKindOf } from './notes';
 import type { Note, NoteKind } from './notes';
 import {
+  CONVOY_NAMES,
   boatMarks,
   boatName,
   boatRows,
+  edgeText,
   industriesPhrase,
   fetchedText,
   filledText,
   fleetFormula,
   fleetSentence,
+  ghostEdges,
   labelText,
+  positionFormula,
   pricesLine,
   sceneSummary,
   scrubSentence,
@@ -56,14 +60,18 @@ export interface UIHooks {
   /** A boat on the screen (CSS px): where it sits, just above its mast, and how tall it stands; null when it is not on
    *  the water (sailing in or out). */
   boatAnchor(industry: number): (Point & { top: number; height: number; still?: boolean }) | null;
+  /** A convoy's flagship on the screen (CSS px), for the convoy's name under it; null while it is not shown. */
+  convoyAnchor(lane: StormLane): (Point & { top: number; height: number; still?: boolean }) | null;
+  /** The stretch of the course in view, in doublings (the ghost sails past its edges are counted). */
+  viewD(): { d0: number; d1: number };
   setInsets(insets: { top: number; bottom: number; side: number }): void;
 }
 
 export interface UI {
   /** Called every frame; touches the DOM only where displayed values changed. */
   update(snap: StormSnapshot): void;
-  /** Called every frame after the scene rendered: positions the labels from the scene's anchors. */
-  place(): void;
+  /** Called every frame after the scene rendered: positions the labels from the scene's anchors, and counts the ghosts. */
+  place(frame: StormFrame): void;
   /** Force the next place() to recompute everything (after a resize or layout change). */
   invalidate(): void;
   /** Stage size in CSS px. */
@@ -82,23 +90,6 @@ function $<T extends HTMLElement>(id: string): T {
 function setText(el: HTMLElement, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
-
-/** "Best industry: Coal" as its key and its name, so narrow slips can put the name on a line of its own */
-function setKeyed(el: HTMLElement, text: string): void {
-  if (el.textContent === text) return;
-  const i = text.indexOf(': ');
-  if (i < 0) {
-    el.textContent = text;
-    return;
-  }
-  el.replaceChildren(el_('span', text.slice(0, i + 1), 'slip-k'), ' ', el_('span', text.slice(i + 2), 'slip-v'));
-}
-const el_ = (tag: 'span', text: string, cls: string): HTMLSpanElement => {
-  const e = document.createElement(tag);
-  e.textContent = text;
-  e.className = cls;
-  return e;
-};
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -212,7 +203,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   };
   const fleetCount = $('fleet-count');
   const fleetValue = $('fleet-value');
-  const fleetBest = $('fleet-best');
+  const fleetCourse = $('fleet-course');
+  const fleetNote = $('fleet-note');
   const fleetWorst = $('fleet-worst');
   const spreadHead = $('spread-head');
   const spreadRangeA = $('spread-range-a');
@@ -221,10 +213,19 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const spreadMin = $('spread-min');
   const spreadMax = $('spread-max');
   const wholeValueEl = $('whole-value');
+  const wholeCourse = $('whole-course');
   const wholeSub = $('whole-sub');
+  /** the ghost sails counted at the picture's edges: "2 more behind" at the left, "4 more ahead" at the right */
+  const edges = {
+    behind: { el: $('edge-behind'), w: 0, h: 0, text: '' },
+    ahead: { el: $('edge-ahead'), w: 0, h: 0, text: '' },
+  };
   const chart = createRangeChart($('spread-chart') as unknown as SVGElement);
 
   let stageW = 0;
+  let stageH = 0;
+  /** room between an edge note and the labels under it */
+  const EDGE_GAP = 8;
   const narrow = () => stageW < 700;
   /** the least room between two labels in a row */
   const LABEL_GAP = 20;
@@ -321,7 +322,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /** Tallest note the fleet can produce, at the current width (measured in a hidden twin). */
   function tallestCaption(): number {
     let tallest = 0;
-    for (const kind of NOTE_KINDS) {
+    for (const kind of ALL_NOTE_KINDS) {
       const c = noteFor(kind, state.n, state.draw);
       setText(ghostCap.querySelector<HTMLElement>('.cap-1')!, c.primary);
       setText(ghostCap.querySelector<HTMLElement>('.cap-2')!, c.secondary ?? '');
@@ -370,6 +371,12 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       labels[k].w = labels[k].root.offsetWidth;
       labels[k].h = labels[k].root.offsetHeight;
     }
+    for (const e of Object.values(edges)) {
+      if (e.text) {
+        e.w = e.el.offsetWidth;
+        e.h = e.el.offsetHeight;
+      }
+    }
   }
 
   function updateLabels(snap: StormSnapshot): void {
@@ -380,13 +387,15 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     labelsKey = key;
     setText(fleetCount, `(${t.fleetCount})`);
     setText(fleetValue, t.fleetValue);
-    setKeyed(fleetBest, t.fleetBest);
-    setKeyed(fleetWorst, t.fleetWorst);
+    setText(fleetCourse, t.fleetCourse);
+    setText(fleetNote, t.fleetNote);
+    setText(fleetWorst, t.fleetWorst);
     setText(spreadHead, t.spreadHead);
     setText(spreadRangeA, t.spreadRange[0]);
     setText(spreadRangeB, t.spreadRange[1]);
     setText(spreadBehind, t.spreadBehind);
     setText(wholeValueEl, t.wholeValue);
+    setText(wholeCourse, t.wholeCourse);
     setText(wholeSub, t.wholeSub);
     // (an empty portfolio has no spread to draw: the chart waits, keeping its room)
     spreadLabel.classList.toggle('is-empty', state.n === 0);
@@ -400,7 +409,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
 
   const lastTransform: Record<string, string> = {};
   /** where each box sits this frame (the boats' names keep clear of them) */
-  const cardBoxes: Partial<Record<StormLabel, { x0: number; x1: number; y0: number; y1: number }>> = {};
+  const cardBoxes: Record<string, { x0: number; x1: number; y0: number; y1: number }> = {};
 
   /** Sit a box with its top-centre at (cx, top), clamped inside the range. */
   function put(label: StormLabel, cx: number, top: number, range: { lo: number; hi: number }): void {
@@ -615,6 +624,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     setText($('how-month'), row.shortLabel);
     setCell('pricesLine', pricesLine(row.month));
     setCell('fleetFormula', fleetFormula(row));
+    setCell('courseYours', state.n === 0 ? 'No industries' : positionFormula(row.fleetValue));
+    setCell('courseMarket', positionFormula(row.wholeValue));
     boatsBody.textContent = '';
     const frag = document.createDocumentFragment();
     for (const b of boatRows(row)) {
@@ -634,7 +645,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
 
     // The note for the month on the clock (announced as it changes while playing; a drag announces the moment it
     // lands on instead).
-    const kind = noteKindAt(snap.statementMonth);
+    const kind = noteKindOf(snap.statementMonth, state.n, state.draw);
     const fleetKey = `${state.n}|${state.draw}`;
     if (snap.statementMonth !== noteMonth || fleetKey !== noteFleet) {
       noteMonth = snap.statementMonth;
@@ -796,8 +807,98 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     }
   }
 
-  function place(): void {
+  /* ---------------- the ghost sails past the picture's edges ---------------- */
+
+  /** Two quiet notes, just above the bottom band at the picture's left and right edges: the ghost sails out of view,
+   *  "2 more behind" (left) and "4 more ahead" (right). Hidden when there are none. */
+  function placeEdges(frame: StormFrame): void {
+    const counts = ghostEdges(frame.ghosts, hooks.viewD());
+    const range = labelRange();
+    // the band's top: the highest label (they never rise above the scene's bottom inset)
+    let bandTop = stageH - lastInsets.bottom;
+    for (const k of ['fleet', 'spread', 'whole']) bandTop = Math.min(bandTop, cardBoxes[k]?.y0 ?? bandTop);
+    for (const side of ['behind', 'ahead'] as const) {
+      const e = edges[side];
+      const text = edgeText(counts[side], side);
+      if (text !== e.text) {
+        e.text = text;
+        e.el.textContent = text;
+        e.el.hidden = !text;
+        if (text) {
+          e.w = e.el.offsetWidth;
+          e.h = e.el.offsetHeight;
+        }
+      }
+      if (!text) {
+        delete cardBoxes[`edge-${side}`];
+        continue;
+      }
+      const x = side === 'behind' ? range.lo : range.hi - e.w;
+      const y = bandTop - e.h - EDGE_GAP;
+      cardBoxes[`edge-${side}`] = { x0: x, x1: x + e.w, y0: y, y1: y + e.h };
+      const tf = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      if (tf !== lastTransform[`edge-${side}`]) {
+        lastTransform[`edge-${side}`] = tf;
+        e.el.style.transform = tf;
+      }
+    }
+  }
+
+  /* ---------------- "Your portfolio" and "The market", under each flagship ---------------- */
+
+  const convoyNames = {} as Record<StormLane, { el: HTMLElement; w: number; h: number; size: string; tf: string }>;
+  for (const lane of ['yours', 'market'] as const) {
+    const e = document.createElement('span');
+    e.className = 'boat-name convoy-name';
+    e.dataset.lane = lane;
+    e.hidden = true;
+    const label = document.createElement('span');
+    label.className = 'boat-name-label';
+    label.textContent = CONVOY_NAMES[lane];
+    e.append(label);
+    namesLayer.appendChild(e);
+    convoyNames[lane] = { el: e, w: 0, h: 0, size: '', tf: '' };
+  }
+
+  function placeConvoyNames(frame: StormFrame): void {
+    const range = labelRange();
+    for (const lane of ['yours', 'market'] as const) {
+      const c = convoyNames[lane];
+      const at = lane === 'yours' && !frame.yours ? null : hooks.convoyAnchor(lane);
+      if (!at) {
+        if (!c.el.hidden) c.el.hidden = true;
+        delete cardBoxes[`convoy-${lane}`];
+        continue;
+      }
+      if (c.el.hidden) {
+        c.el.hidden = false;
+        c.size = '';
+      }
+      const band = at.height > 90 ? 'l' : at.height > 45 ? 'm' : 's';
+      if (band !== c.size) {
+        c.size = band;
+        c.el.dataset.size = band;
+        c.w = c.el.offsetWidth;
+        c.h = c.el.offsetHeight;
+      }
+      // under the flagship's hull, and under that boat's own name when it has one showing
+      let y = at.y + at.height * 0.17;
+      const own = lane === 'yours' && frame.yours ? names.get(frame.yours.boats[0].industry) : undefined;
+      if (own && !own.el.hidden) y += own.h + NAME_GAP;
+      const x = Math.max(range.lo, Math.min(range.hi - c.w, at.x - c.w / 2));
+      cardBoxes[`convoy-${lane}`] = { x0: x, x1: x + c.w, y0: y, y1: y + c.h };
+      const tf = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      if (tf !== c.tf) {
+        c.tf = tf;
+        c.el.style.transform = tf;
+      }
+    }
+  }
+
+  function place(frame: StormFrame): void {
     placeLabels();
+    placeEdges(frame);
+    placeConvoyNames(frame);
     updateNames();
     // the tag follows its boat while the fleet sails
     if (tagIndustry >= 0 && pointer) updateTag();
@@ -1065,8 +1166,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     invalidate,
     announce: (t) => announce(t),
     highlight: () => highlight(),
-    setStageSize(w) {
+    setStageSize(w, h) {
       stageW = w;
+      stageH = h;
       panelW = -1;
       measureAll();
       applyInsets();

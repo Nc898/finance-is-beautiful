@@ -6,7 +6,7 @@
  */
 import { Rand } from '../../scene/prng';
 import { rgba, tracePoly } from '../../scene/watercolor';
-import { LIGHTHOUSE, MOLE, moleFace, moleY } from './geom';
+import { LIGHTHOUSE, QUAY_FRONT } from './geom';
 import { dab, lift, pen, quad, shadePlane, wash, type Pt } from './art';
 import { brush, mix, paintForm, speckle } from './boatInk';
 import { brushBand, brushProfile, paintStone } from './paintkit';
@@ -49,16 +49,19 @@ function stoneBlock(ctx: CanvasRenderingContext2D, poly: number[], color: string
   }
 }
 
+/**
+ * The quay's sea wall as it is seen from the sea (harbor frame): a low parapet along its top, capped, then the face in
+ * courses of big dressed blocks down into the water, darker, wetter and weeded toward the foot, with iron rings and a
+ * ladder; at its east end the quay's head, a round platform under the lighthouse, standing a little proud of the line;
+ * at its west end the corner where it turns along the quay's side. Painted once.
+ */
 export async function paintMole(ctx: CanvasRenderingContext2D, rnd: Rand, tick: () => Promise<void>): Promise<void> {
-  const x0 = MOLE.tipX - 6;
-  const x1 = MOLE.rootX + 10;
-  const yb = (x: number): number => moleY(Math.min(Math.max(x, MOLE.tipX), MOLE.rootX)) + (x > MOLE.rootX ? (x - MOLE.rootX) * 0.2 : 0);
-  const face = (x: number): number => moleFace(Math.min(Math.max(x, MOLE.tipX), MOLE.rootX));
-  const yt = (x: number): number => yb(x) - face(x);
-  const walk = (x: number): number => 5 + 6 * ((x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX));
-  const par = (x: number): number => 6 + 7 * ((x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX));
-  const yw = (x: number): number => yt(x) - walk(x);
-  const yp = (x: number): number => yw(x) - par(x);
+  const x0 = QUAY_FRONT.x0 - 6;
+  // (the wall runs on past the quay's head as the breakwater, out to the light's round head)
+  const x1 = LIGHTHOUSE.x - 18;
+  const yb = (x: number): number => QUAY_FRONT.waterY + 0.8 * Math.sin(x * 0.07) + 0.5 * Math.sin(x * 0.19 + 1);
+  const yc = (x: number): number => QUAY_FRONT.copeY + 0.4 * Math.sin(x * 0.031);
+  const yp = (x: number): number => yc(x) - 6.5;
   const poly = (f: (x: number) => number, g: (x: number) => number, a: number, b: number): number[] => {
     const p: number[] = [];
     for (let x = a; x <= b + 0.1; x += 4) p.push(x, f(x));
@@ -66,138 +69,117 @@ export async function paintMole(ctx: CanvasRenderingContext2D, rnd: Rand, tick: 
     return p;
   };
   ctx.save();
-  // 1. the parapet's inner face (sea side), then the walkway, then the bay-side face
-  const parapet = poly(yp, yw, x0, x1);
-  wash(ctx, parapet, '#A8A598', 0.85, rnd, 2, 0.01);
-  for (let x = x0; x < x1; ) {
-    const t = (x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX);
-    const bw = rnd.range(6, 11) * (1 + t * 0.7);
-    const a = x;
-    const b = Math.min(x1, x + bw);
-    const n = 2;
-    for (let c = 0; c < n; c++) {
-      const ya = (xx: number) => yp(xx) + ((yw(xx) - yp(xx)) * c) / n;
-      const yb2 = (xx: number) => yp(xx) + ((yw(xx) - yp(xx)) * (c + 1)) / n;
-      stoneBlock(ctx, [a + 0.3, ya(a) + 0.3, b - 0.3, ya(b) + 0.3, b - 0.3, yb2(b) - 0.3, a + 0.3, yb2(a) - 0.3], rnd.pick(STONES), rnd, 0);
-    }
-    x = b;
-  }
-  const walkway = poly(yw, yt, x0, x1);
-  wash(ctx, walkway, '#B4AE9F', 0.92, rnd, 2, 0.01);
-  ctx.save();
-  tracePoly(ctx, walkway);
-  ctx.clip();
-  for (let i = 0; i < 90; i++) {
-    const x = rnd.range(x0, x1);
-    dab(ctx, x, (yw(x) + yt(x)) / 2, rnd.range(4, 14), 1.4, rnd.pick(['#7C8588', '#C9C3B2', '#6E7A7C']), 0.3, rnd, 2);
-  }
-  // paving joints across the walkway
-  ctx.strokeStyle = rgba('#3C3A38', 0.3);
-  ctx.lineWidth = 0.35;
-  for (let x = x0 + 4; x < x1; x += rnd.range(8, 13)) {
-    ctx.beginPath();
-    ctx.moveTo(x, yw(x));
-    ctx.lineTo(x - 1.2, yt(x));
-    ctx.stroke();
-  }
-  ctx.restore();
-  await tick();
-  // the bay-side face in courses of large blocks, darker and wetter toward the water
-  const courses = 4;
-  for (let c = 0; c < courses; c++) {
-    const wet = c / (courses - 1);
+  // 1. the parapet: two courses of blocks under a lit coping
+  const parapet = poly(yp, yc, x0, x1);
+  wash(ctx, parapet, '#A8A598', 0.9, rnd, 2, 0.01);
+  for (let c = 0; c < 2; c++) {
     const off = rnd.range(0, 8);
     for (let x = x0 - off; x < x1; ) {
-      const t = (x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX);
-      const bw = rnd.range(8, 16) * (1 + t * 0.8);
+      const bw = rnd.range(7, 13);
+      const a = Math.max(x0, x);
+      const b = Math.min(x1, x + bw);
+      if (b - a > 1.5) {
+        const ya = (xx: number) => yp(xx) + ((yc(xx) - yp(xx)) * c) / 2;
+        const yb2 = (xx: number) => yp(xx) + ((yc(xx) - yp(xx)) * (c + 1)) / 2;
+        stoneBlock(ctx, [a + 0.3, ya(a) + 0.3, b - 0.3, ya(b) + 0.3, b - 0.3, yb2(b) - 0.3, a + 0.3, yb2(a) - 0.3], rnd.pick(STONES), rnd, 0);
+      }
+      x += bw;
+    }
+  }
+  await tick();
+  // 2. the face in courses of large blocks, darker and wetter toward the water
+  const face = poly(yc, yb, x0, x1);
+  wash(ctx, face, '#7E8486', 0.95, rnd, 2, 0.008);
+  const courses = 3;
+  for (let c = 0; c < courses; c++) {
+    const wet = c / (courses - 1);
+    const off = rnd.range(0, 10);
+    for (let x = x0 - off; x < x1; ) {
+      const bw = rnd.range(10, 20);
       const a = Math.max(x, x0);
       const b = Math.min(x1, x + bw);
       if (b - a > 1.5) {
-        const ya = (xx: number) => yt(xx) + (face(xx) * c) / courses;
-        const yb2 = (xx: number) => yt(xx) + (face(xx) * (c + 1)) / courses;
+        const ya = (xx: number) => yc(xx) + ((yb(xx) - yc(xx)) * c) / courses;
+        const yb2 = (xx: number) => yc(xx) + ((yb(xx) - yc(xx)) * (c + 1)) / courses;
         stoneBlock(ctx, [a + 0.35, ya(a) + 0.35, b - 0.35, ya(b) + 0.35, b - 0.35, yb2(b) - 0.35, a + 0.35, yb2(a) - 0.35], mix(rnd.pick(STONES), '#3E5560', wet * 0.4), rnd, wet);
       }
       x += bw;
     }
-    if (c % 2 === 1) await tick();
   }
-  // wet and weed: a dark band at the waterline, barnacles, trailing green-brown weed, streaks of damp
-  const waterBand = poly((x) => yb(x) - face(x) * 0.34, (x) => yb(x) + 1.5, x0, x1);
-  const gw = ctx.createLinearGradient(0, MOLE.tipY - 30, 0, MOLE.rootY + 4);
-  gw.addColorStop(0, rgba('#2C4450', 0.5));
-  gw.addColorStop(1, rgba('#2C4450', 0.5));
-  ctx.fillStyle = gw;
+  await tick();
+  // wet and weed: a dark band at the waterline, barnacles, trailing weed, streaks of damp
   ctx.globalAlpha = 0.5;
-  tracePoly(ctx, waterBand);
+  ctx.fillStyle = rgba('#2C4450', 0.55);
+  tracePoly(ctx, poly((x) => yb(x) - 5, (x) => yb(x) + 1.2, x0, x1));
   ctx.fill();
   ctx.globalAlpha = 1;
   for (let x = x0; x < x1; x += rnd.range(5, 12)) {
-    const sc = 0.5 + 0.8 * ((x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX));
-    dab(ctx, x, yb(x) - 1.2 * sc, rnd.range(4, 11) * sc, rnd.range(1.4, 3) * sc, rnd.pick(['#4F5A3A', '#5E6B3C', '#6B5A36', '#3F4F34']), 0.6, rnd, 3, rnd.range(-0.1, 0.1));
-    if (rnd.chance(0.5)) brush(ctx, [[x, yb(x) - face(x) * 0.35], [x + rnd.range(-1, 1), yb(x) - face(x) * 0.15], [x + rnd.range(-1.5, 1.5), yb(x) + 0.5]], 0.9 * sc, '#4A5636', 0.5, 0.8);
+    dab(ctx, x, yb(x) - 1.1, rnd.range(4, 10), rnd.range(1.2, 2.4), rnd.pick(['#4F5A3A', '#5E6B3C', '#6B5A36', '#3F4F34']), 0.6, rnd, 3, rnd.range(-0.1, 0.1));
+    if (rnd.chance(0.5)) brush(ctx, [[x, yc(x) + 2], [x + rnd.range(-1, 1), yb(x) - 5], [x + rnd.range(-1.5, 1.5), yb(x)]], 0.9, '#4A5636', 0.35, 0.8);
   }
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 220; i++) {
     const x = rnd.range(x0, x1);
-    const t = (x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX);
-    ctx.fillStyle = rgba('#EDE8D8', 0.55);
+    ctx.fillStyle = rgba('#EDE8D8', 0.5);
     ctx.beginPath();
-    ctx.arc(x, yb(x) - rnd.range(0.5, face(x) * 0.5), rnd.range(0.25, 0.55) * (0.6 + t), 0, Math.PI * 2);
+    ctx.arc(x, yb(x) - rnd.range(0.5, 6), rnd.range(0.3, 0.6), 0, Math.PI * 2);
     ctx.fill();
   }
-  // the lit coping along the top edges, and a darker shadow where the face turns under it
+  // the lit coping, and the shadow where the face turns under it
   for (const [f, w, col] of [
-    [yt, 1.8, '#CFC9B8'],
-    [yp, 2.6, '#C2BCAA'],
+    [yp, 2.4, '#D2CCBA'],
+    [yc, 1.6, '#BDB7A6'],
   ] as [(x: number) => number, number, string][]) {
     const line: Pt[] = [];
     for (let x = x0; x <= x1; x += 6) line.push([x, f(x)]);
     brushBand(ctx, line, brushProfile(w * 1.6, 0.05), col, 0.92, rnd, { layers: 2, bristles: 2 });
-    pen(ctx, line.map(([a, b]) => [a, b - w * 0.7] as Pt), rnd, { alpha: 0.5, w: 0.5, dash: [6, 16], gap: [0.5, 2] });
+    pen(ctx, line.map(([a, b]) => [a, b - w * 0.7] as Pt), rnd, { alpha: 0.45, w: 0.5, dash: [6, 16], gap: [0.5, 2] });
   }
-  const topLine: Pt[] = [];
-  for (let x = x0; x <= x1; x += 6) topLine.push([x, yt(x) + 1.6]);
-  brushBand(ctx, topLine, brushProfile(2.2, 0.05), '#2A3038', 0.3, rnd, { layers: 2 });
-  // iron bollards along the walkway, with a ring in the face below each
-  for (let x = MOLE.tipX + 60; x < MOLE.rootX - 20; x += rnd.range(70, 100)) {
-    const sc = 0.55 + 0.9 * ((x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX));
-    const by = (yw(x) + yt(x)) / 2 + 1;
-    paintForm(ctx, [x - 2.2 * sc, by, x + 2.2 * sc, by, x + 1.6 * sc, by - 5.5 * sc, x - 1.6 * sc, by - 5.5 * sc], '#34383C', rnd, { alpha: 0.95, layers: 2, ink: '#1C1A18', inkA: 0.55, inkW: 0.3, speck: 0 });
-    dab(ctx, x, by - 6 * sc, 2.6 * sc, 1.1 * sc, '#4A4E52', 0.9, rnd, 1);
+  const under: Pt[] = [];
+  for (let x = x0; x <= x1; x += 6) under.push([x, yc(x) + 1.4]);
+  brushBand(ctx, under, brushProfile(2, 0.05), '#2A3038', 0.32, rnd, { layers: 2 });
+  // iron rings in the face, and a ladder down to the water
+  for (let x = x0 + 50; x < x1 - 60; x += rnd.range(90, 140)) {
     ctx.strokeStyle = rgba('#2A2C2E', 0.8);
-    ctx.lineWidth = 0.7 * sc;
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(x + 6 * sc, yt(x) + face(x) * 0.4, 1.8 * sc, 0, Math.PI * 2);
+    ctx.arc(x, yc(x) + 5, 2, 0, Math.PI * 2);
     ctx.stroke();
+    dab(ctx, x + 0.5, yc(x) + 9, 1.4, 4, '#8A4A2A', 0.18, rnd, 2);
   }
-  // the root: big boulders and weed where the arm meets the hill, hiding the join
-  for (let i = 0; i < 14; i++) {
-    const bx = MOLE.rootX - 6 + rnd.range(-4, 22);
-    const by = yp(MOLE.rootX) + rnd.range(-2, face(MOLE.rootX) + walk(MOLE.rootX) + par(MOLE.rootX) + 6);
-    paintStone(ctx, bx, by, rnd.range(5, 10), rnd, { alpha: 0.96 });
+  {
+    const lx = 1342;
+    for (const dx of [0, 6]) brush(ctx, [[lx + dx, yp(lx) - 1], [lx + dx, yb(lx) + 1]], 1, '#2A2C2E', 0.85, 0.95);
+    for (let y = yp(lx) + 2; y < yb(lx); y += 3.2) brush(ctx, [[lx, y], [lx + 6, y]], 0.7, '#2A2C2E', 0.8, 0.5);
+    dab(ctx, lx + 3, yc(lx) + 8, 3, 6, '#8A4A2A', 0.18, rnd, 2);
   }
-  // the head: a round stone platform under the lighthouse, wider than the arm
+  // 3. the quay's head: a round platform under the lighthouse, a little proud of the wall
   const hx = LIGHTHOUSE.x;
-  const hy = MOLE.tipY;
   const head: number[] = [];
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2;
-    head.push(hx + Math.cos(a) * 30, hy - 17 + Math.sin(a) * 6.5 + (Math.sin(a) > 0 ? Math.sin(a) * 18 : 0));
+  for (let i = 0; i <= 24; i++) {
+    const a = Math.PI + (i / 24) * Math.PI;
+    head.push(hx + Math.cos(a) * 26, LIGHTHOUSE.baseY + 1 + Math.sin(a) * 4);
   }
-  paintForm(ctx, head, '#8E9094', rnd, { alpha: 0.96, layers: 3, grain: 0, speck: 40, ink: '#2F2A22', inkA: 0.55, inkW: 0.5, light: '#E8E1D0' });
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * Math.PI;
+    head.push(hx + Math.cos(a) * 27, yb(hx) + 2 + Math.sin(a) * 2.5);
+  }
+  paintForm(ctx, head, '#8E9094', rnd, { alpha: 0.97, layers: 3, grain: 0, speck: 40, ink: '#2F2A22', inkA: 0.5, inkW: 0.45, light: '#E8E1D0' });
   for (let c = 0; c < 3; c++) {
-    for (let a = 0; a < Math.PI * 2; a += rnd.range(0.22, 0.4)) {
-      if (Math.sin(a) < -0.2) continue;
-      const px = hx + Math.cos(a) * 29.5;
-      const py = hy - 17 + Math.sin(a) * 6.5 + Math.sin(a) * 18 * (Math.sin(a) > 0 ? 1 : 0) - 14 + c * 7 + 2;
-      stoneBlock(ctx, [px - 4, py, px + 4, py, px + 4, py + 6.3, px - 4, py + 6.3], mix(rnd.pick(STONES), '#3E5560', c * 0.2), rnd, c * 0.3);
+    const ya = LIGHTHOUSE.baseY + 3 + c * 5;
+    for (let a = -1; a < 1; a += rnd.range(0.12, 0.2)) {
+      const px = hx + a * 25;
+      stoneBlock(ctx, [px - 3, ya, px + 3, ya, px + 3, ya + 4.6, px - 3, ya + 4.6], mix(rnd.pick(STONES), '#3E5560', c * 0.22), rnd, c * 0.3);
     }
   }
+  brush(ctx, [[hx - 26, LIGHTHOUSE.baseY + 1.5], [hx + 26, LIGHTHOUSE.baseY + 1.5]], 1.8, '#D2CCBA', 0.85, 0.3);
+  // 4. boulders at the corner where the wall meets the spur's rocks, hiding the join
+  for (let i = 0; i < 12; i++) paintStone(ctx, x0 - 8 + rnd.range(-12, 10), yb(x0) + rnd.range(-12, 1), rnd.range(4, 8), rnd, { alpha: 0.96 });
   ctx.restore();
 }
 
 /** the lighthouse: a tapering tower with bands, gallery and lantern; the lantern's glass is painted to glow */
-export function paintLighthouse(ctx: CanvasRenderingContext2D, rnd: Rand): { lampX: number; lampY: number } {
-  const { x, baseY, height, baseW } = LIGHTHOUSE;
+export function paintLighthouse(ctx: CanvasRenderingContext2D, rnd: Rand, at: { x: number; baseY: number; height: number; baseW: number } = LIGHTHOUSE): { lampX: number; lampY: number } {
+  const { x, baseY, height, baseW } = at;
   const topY = baseY - height;
   const bw = baseW / 2;
   const tw = bw * 0.62;

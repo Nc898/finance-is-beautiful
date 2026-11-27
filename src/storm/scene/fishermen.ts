@@ -19,7 +19,7 @@
  */
 import { clamp, lerp, sstep } from '../../vine/scene/gardenerMath';
 import { KAPPA } from '../../vine/scene/gardenerDims';
-import { FIGURE_SPOTS, MOLE, moleFace, moleY, quayEdgeX, quayFace } from './geom';
+import { FIGURE_SPOTS, QUAY_FRONT, quayEdgeX, quayFace } from './geom';
 import { CART_HOME, quayK } from './quay';
 import { Figure, type Held, type W3 } from './fisherFigure';
 import { buildFisherSet, fillHoods, fillViews, type FisherId } from './fisherArt';
@@ -39,17 +39,21 @@ export const personH = (y: number): number => PERSON * quayK(y);
 const quayScale = (y: number): number => personH(y) / 122;
 /** world px per metre on the quay at y */
 const pxm = (y: number): number => personH(y) / 1.75;
-/** the skipper on the far harbor wall */
+/** the skipper on the sea wall */
 const SKIPPER_H = 17.5;
+/** how far the parapet in front of him stands above his feet (harbor frame): below it he is hidden */
+const SKIPPER_CLIP_H = 5;
+/** the parapet's top in front of the skipper (harbor frame y): the skipper is drawn clipped above it */
+export const SKIPPER_CLIP = QUAY_FRONT.copeY - 2 - SKIPPER_CLIP_H;
 
 /* ------------------------------------------------------------------ places (world) */
 
 const MENDER_YAW = 1.75;
 /** the mender's box seat (its foot's middle), and the heap of his net beside it */
-const SEAT = { x: 1229, y: 708.5 } as const;
-const HEAP = { x: 1251, y: 715.5 } as const;
+const SEAT = { x: 1229, y: 696.5 } as const;
+const HEAP = { x: 1251, y: 703.5 } as const;
 /** where he stands to take up or set down the heap */
-const HEAP_STAND = { x: 1242, y: 712.5 } as const;
+const HEAP_STAND = { x: 1242, y: 700.5 } as const;
 
 /** the quay steps: one point per tread, top (at the quay's edge) to the bottom (at the water) */
 const TREADS: P[] = (() => {
@@ -228,19 +232,16 @@ export class HarborLife {
     };
   }
 
+  /** the skipper on the sea wall's walkway, behind its parapet (his legs hidden by it: see SKIPPER_CLIP), looking out
+   *  over the water toward the course */
   skipperSpot(): { x: number; y: number; yaw: number } {
-    const x = FIGURE_SPOTS.skipper.x;
-    const t = (x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX);
-    const yw = moleY(x) - moleFace(x) - (5 + 6 * t);
-    return { x, y: yw + 2.4, yaw: Math.PI - 0.35 };
+    return { x: FIGURE_SPOTS.skipper.x, y: QUAY_FRONT.copeY - 2, yaw: Math.PI / 2 - 0.5 };
   }
 
   /** the top of the parapet beside the skipper (world), for a hand */
   parapet(dx: number): W3 {
     const x = FIGURE_SPOTS.skipper.x + dx;
-    const t = (x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX);
-    const yw = moleY(x) - moleFace(x) - (5 + 6 * t);
-    return { x, y: yw + 0.2, h: 6 + 7 * t };
+    return { x, y: QUAY_FRONT.copeY - 1.8, h: SKIPPER_CLIP_H + 0.6 };
   }
 
   /* ---------------------------------------------------------------- painting */

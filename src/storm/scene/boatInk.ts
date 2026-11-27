@@ -9,7 +9,8 @@
  * with the light (heavier away from it, tapering in and out of gaps).
  */
 import { Rand, clamp } from '../../scene/prng';
-import { deform, hexToRgb, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { deform, hexToRgb, rgba, tracePoly } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 
 export type Pt = [number, number];
 

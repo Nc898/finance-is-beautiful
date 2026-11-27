@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DATA_MONTHS, monthIndex, monthRow } from '../../src/storm/engine';
+import { DATA_MONTHS, INDUSTRIES, monthIndex, monthRow } from '../../src/storm/engine';
 import { ERA_START, NOTE_KINDS, noteAt, noteFor, noteKindAt } from '../../src/storm/app/notes';
 import { behindSentence, bestAndWorst, boatMarks, fleetFormula, labelText, rangeParts, rangeSentence, stormRows, timelineTicks } from '../../src/storm/app/text';
 import { FLEET_MARKS } from '../../src/storm/types';
@@ -68,15 +68,19 @@ describe('the labels\' words', () => {
     const row = monthRow(1, 0, LAST);
     const t = labelText(1, row);
     expect(t.fleetCount).toBe('1 industry');
-    expect(t.fleetWorst).toBe('');
+    // one industry: its name under where it is on the course; the market is past the $320,000 buoy (d = 5.4)
+    expect(t.fleetNote).toBe(INDUSTRIES[monthRow(1, 0, LAST).boats[0].industry].name);
+    expect(t.fleetCourse).toMatch(/^Past the \$[\d,.]+( million)? buoy$/);
+    expect(t.wholeCourse).toBe('Past the $320,000 buoy');
     expect(t.spreadHead).toBe('Single industries');
     expect(t.spreadRange.join('')).toBe('from $10,545 to $4,778,869, median $260,303');
     expect(t.spreadBehind).toBe('36 of 49 industries are below the market');
     expect(t.wholeValue).toBe('$417,119');
     const t10 = labelText(10, monthRow(10, 0, LAST));
     expect(t10.spreadHead).toBe('Portfolios of 10 industries');
-    expect(t10.fleetBest).toMatch(/^Best industry: \S/);
+    expect(t10.fleetNote).toMatch(/^Best industry: \S/);
     expect(t10.fleetWorst).toMatch(/^Worst industry: \S/);
+    expect(t10.fleetCourse).toMatch(/^(Past the \$[\d,.]+( million)? buoy|Leaving home port|Just behind home|Behind the \$[\d,]+ stake)$/);
   });
 
   it('the best and worst are by growth, and a portfolio of all 49 is the whole market', () => {

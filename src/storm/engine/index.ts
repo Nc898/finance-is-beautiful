@@ -10,8 +10,8 @@
  * Everything is in today's dollars: inflation is taken out month by month. The weather (the whole market's fall from
  * its peak, the squalls) and the storms are the market's own history, whenever the reader starts.
  */
-import { FLEET_MAX, FLEET_MIN, STAKE } from '../types';
-import type { BoatState, MonthRow, Spread, StormSnapshot, Weather } from '../types';
+import { FLEET_MAX, FLEET_MIN, SQUALL_FALL, STAKE, TOW_AT, courseD } from '../types';
+import type { BoatState, Convoy, CourseBoat, Ghost, MonthRow, Spread, StormSnapshot, Weather } from '../types';
 import { CPI, DATA_MONTHS, DATA_START, INDUSTRIES, RETURNS_BP } from './data';
 import { monthName, monthShort } from './format';
 
@@ -108,6 +108,8 @@ export function setStart(start: number): void {
   }
   for (const c of sizeCache.values()) c.months = new Array<Spread | undefined>(C);
   lastRow = null;
+  trackCache.clear();
+  ghostCache.clear();
 }
 
 /** The whole stake in industry i at month m (a whole month), today's dollars. */
@@ -472,6 +474,247 @@ export function storms(threshold = 0.2): Storm[] {
     if (depth > threshold && (!current || depth > current.depth)) current = { peak: peakAt, low: m, depth };
   }
   if (current) out.push(current);
+  return out;
+}
+
+/* ---------------------------------------------------------------- the voyage (docs/STORM_VOYAGE_SPEC.md) */
+
+/** where the clock stands between whole months: the month it is in, the next one and how far on (0 … 1) */
+interface Phase {
+  t: number;
+  k: number;
+  next: number;
+  f: number;
+}
+function phaseAt(month: number): Phase {
+  const t = clampMonth(month);
+  const k = statementMonth(t);
+  const next = Math.min(M - 1, k + 1);
+  return { t, k, next, f: next === k ? 0 : Math.min(1, Math.max(0, t - k)) };
+}
+/** a column table's value at a phase (straight between the two whole months, as the boats are); base picks a row */
+const atPhase = (col: ArrayLike<number>, base: number, p: Phase): number => {
+  const a = col[base + p.k + 1];
+  return p.f === 0 ? a : a + (col[base + p.next + 1] - a) * p.f;
+};
+
+/** one portfolio's whole history from the start: its value, its fall from its own best and each month's fall */
+interface Track {
+  value: Float64Array;
+  drawdown: Float64Array;
+  fall: Float64Array;
+}
+function trackOf(value: Float64Array): Track {
+  const drawdown = new Float64Array(C);
+  const fall = new Float64Array(C);
+  let peak = 0;
+  for (let c = 0; c < C; c++) {
+    const v = value[c];
+    if (v > peak) peak = v;
+    drawdown[c] = 1 - v / peak;
+    // (the start is calm: nothing has fallen yet)
+    fall[c] = c === 0 ? 0 : Math.max(0, 1 - v / value[c - 1]);
+  }
+  return { value, drawdown, fall };
+}
+
+/** the tracks of the portfolios asked for (the page asks every frame; the reader's and the market's stay cached) */
+const trackCache = new Map<string, Track>();
+function trackFor(industries: readonly number[]): Track {
+  const key = industries.join(',');
+  let tr = trackCache.get(key);
+  if (!tr) {
+    const value = new Float64Array(C);
+    for (let c = 0; c < C; c++) {
+      let s = 0;
+      for (const i of industries) s += VALUE[i * C + c];
+      value[c] = s / industries.length;
+    }
+    tr = trackOf(value);
+    if (trackCache.size > 48) trackCache.delete(trackCache.keys().next().value as string);
+    trackCache.set(key, tr);
+  }
+  return tr;
+}
+
+/**
+ * Who tows whom in a convoy (pure: the same boats always give the same tows). In a convoy of two or more, each boat
+ * whose own fall has reached TOW_AT is taken in tow by the nearest boat, in the convoy's order, that is sound (below
+ * TOW_AT) and not already towing another (a sound boat tows at most one; ties go to the one earlier in the order).
+ * When none is free it stays under its own jury rig. A lone boat is never towed. Returns, for each boat in order, the
+ * industry of the boat towing it, or null.
+ */
+export function towing(boats: readonly { industry: number; drawdown: number }[]): (number | null)[] {
+  const out: (number | null)[] = boats.map(() => null);
+  if (boats.length < 2) return out;
+  const busy = boats.map(() => false);
+  for (let i = 0; i < boats.length; i++) {
+    if (boats[i].drawdown < TOW_AT) continue;
+    let tower = -1;
+    for (let r = 1; r < boats.length && tower < 0; r++) {
+      for (const j of [i - r, i + r]) {
+        if (j >= 0 && j < boats.length && !busy[j] && boats[j].drawdown < TOW_AT) {
+          tower = j;
+          break;
+        }
+      }
+    }
+    if (tower >= 0) {
+      busy[tower] = true;
+      out[i] = boats[tower].industry;
+    }
+  }
+  return out;
+}
+
+/** the months across which dRate is measured, centred on the clock (so it turns smoothly, not with a kink at each month) */
+const RATE_WINDOW = 1;
+
+/**
+ * A convoy of these industries (equal shares, bought once, never swapped) at a smooth month: the portfolio's value, its
+ * place on the course (d = log2(value / STAKE)), its own fall from its best since the start, this month's squall, how
+ * fast it is moving, and its boats (in the order given: the first is the flagship) with who tows whom. Everything is a
+ * pure function of (industries, month, start); the whole months are exact (value = fleetValue).
+ */
+export function convoy(industries: readonly number[], month: number): Convoy {
+  const p = phaseAt(month);
+  const tr = trackFor(industries);
+  const n = industries.length;
+  const value = atPhase(tr.value, 0, p);
+  const boats = industries.map((i): CourseBoat => {
+    const a = boatState(n, i, p.k);
+    if (p.f === 0) return { ...a, towedBy: null };
+    const b = boatState(n, i, p.next);
+    const mix = (x: number, y: number) => x + (y - x) * p.f;
+    return { industry: i, value: mix(a.value, b.value), multiple: mix(a.multiple, b.multiple), drawdown: mix(a.drawdown, b.drawdown), towedBy: null };
+  });
+  towing(boats).forEach((by, j) => (boats[j].towedBy = by));
+  // the doublings a month it is moving at: the course's slope across a month centred on now
+  const t0 = Math.max(SEA, p.t - RATE_WINDOW / 2);
+  const t1 = Math.min(M - 1, p.t + RATE_WINDOW / 2);
+  const rate = t1 > t0 ? (courseD(atPhase(tr.value, 0, phaseAt(t1))) - courseD(atPhase(tr.value, 0, phaseAt(t0)))) / (t1 - t0) : 0;
+  return {
+    value,
+    d: courseD(value),
+    drawdown: atPhase(tr.drawdown, 0, p),
+    squall: Math.min(1, Math.max(0, atPhase(tr.fall, 0, p) / SQUALL_FALL)),
+    dRate: rate,
+    boats,
+  };
+}
+
+/** A moment on the voyage worth a note: the portfolio reaching a harbor for the first time, or being driven behind home. */
+export interface VoyageEvent {
+  kind: 'harbor100k' | 'harbor1m' | 'driven';
+  /** the whole month it happened */
+  month: number;
+  /** the portfolio's value that month (today's dollars) */
+  value: number;
+}
+/** the two harbors' values (the destinations) */
+export const HARBOR_VALUES = { harbor100k: 100_000, harbor1m: 1_000_000 } as const;
+/** "Driven back behind home" is a clear fall below the stake (a tenth), not a flutter about it; and it can happen again
+ *  only once the portfolio has been back to home, so one wavering about it is not announced every month */
+const DRIVEN_AT = 0.9;
+
+const eventCache = new WeakMap<Track, VoyageEvent[]>();
+/** The moments for a portfolio since the start, in month order (a pure function of the portfolio and the start). */
+export function voyageEvents(industries: readonly number[]): VoyageEvent[] {
+  const tr = trackFor(industries);
+  let out = eventCache.get(tr);
+  if (!out) {
+    out = [];
+    let at100k = false;
+    let at1m = false;
+    let armed = true;
+    for (let c = 1; c < C; c++) {
+      const v = tr.value[c];
+      const month = c - 1;
+      if (!at100k && v >= HARBOR_VALUES.harbor100k) {
+        at100k = true;
+        out.push({ kind: 'harbor100k', month, value: v });
+      }
+      if (!at1m && v >= HARBOR_VALUES.harbor1m) {
+        at1m = true;
+        out.push({ kind: 'harbor1m', month, value: v });
+      }
+      if (armed && v < STAKE * DRIVEN_AT) {
+        armed = false;
+        out.push({ kind: 'driven', month, value: v });
+      } else if (!armed && v >= STAKE) armed = true;
+    }
+    eventCache.set(tr, out);
+  }
+  return out;
+}
+
+/** The market's convoy: all 49 in a fixed order (the flagship first). */
+export const MARKET_INDUSTRIES: readonly number[] = Array.from({ length: N }, (_, i) => i);
+export const marketConvoy = (month: number): Convoy => convoy(MARKET_INDUSTRIES, month);
+
+/** The ghost sails: at most this many other portfolios of the reader's size (none for 0 and 49 industries). */
+export const GHOST_MAX = 40;
+
+/** The fleets behind the ghost sails for sizes 2 … 48: the first GHOST_MAX of the fixed fleets the spread counts. */
+export function ghostFleets(n: number): number[][] {
+  const size = Math.round(n);
+  return size >= 2 && size < N ? sizeFor(size).fleets.slice(0, GHOST_MAX) : [];
+}
+
+/** the ghosts' histories for one size (the same fleets as the spread), so a month costs two reads each */
+interface GhostTrack {
+  count: number;
+  value: Float64Array;
+  drawdown: Float64Array;
+}
+const ghostCache = new Map<number, GhostTrack>();
+function ghostTrack(n: number): GhostTrack {
+  let g = ghostCache.get(n);
+  if (!g) {
+    const fleets = ghostFleets(n);
+    const value = new Float64Array(fleets.length * C);
+    const drawdown = new Float64Array(fleets.length * C);
+    fleets.forEach((members, f) => {
+      const v = new Float64Array(C);
+      for (let c = 0; c < C; c++) {
+        let s = 0;
+        for (const i of members) s += VALUE[i * C + c];
+        v[c] = s / n;
+      }
+      const tr = trackOf(v);
+      value.set(tr.value, f * C);
+      drawdown.set(tr.drawdown, f * C);
+    });
+    g = { count: fleets.length, value, drawdown };
+    if (ghostCache.size > 6) ghostCache.delete(ghostCache.keys().next().value as number);
+    ghostCache.set(n, g);
+  }
+  return g;
+}
+
+/**
+ * The ghost sails for the reader's size n at a smooth month: one for each other portfolio of that size, at its own
+ * place on the course. One industry: the 48 other industries (id = industry index). 2 … 48: the first GHOST_MAX of the
+ * fixed fleets the spread counts (id = draw index, stable while n is unchanged). None for 0 or 49.
+ */
+export function ghosts(n: number, draw: number, month: number): Ghost[] {
+  const size = Math.round(n);
+  if (!(size >= 1) || size >= N) return [];
+  const p = phaseAt(month);
+  const out: Ghost[] = [];
+  if (size === 1) {
+    const mine = fleet(1, draw)[0];
+    for (let i = 0; i < N; i++) {
+      if (i === mine) continue;
+      const base = i * C;
+      const dd = (c: number) => 1 - VALUE[base + c] / PEAK[base + c];
+      const a = dd(p.k + 1);
+      out.push({ id: i, d: courseD(atPhase(VALUE, base, p)), drawdown: p.f === 0 ? a : a + (dd(p.next + 1) - a) * p.f });
+    }
+    return out;
+  }
+  const g = ghostTrack(size);
+  for (let f = 0; f < g.count; f++) out.push({ id: f, d: courseD(atPhase(g.value, f * C, p)), drawdown: atPhase(g.drawdown, f * C, p) });
   return out;
 }
 

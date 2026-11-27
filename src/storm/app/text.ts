@@ -6,6 +6,7 @@ import {
   FLEET_MAX,
   INDUSTRIES,
   STAKE,
+  courseD,
   formatCurrency,
   formatFall,
   formatShare,
@@ -18,7 +19,8 @@ import {
   storms,
   yearOf,
 } from '../engine';
-import type { BoatState, MonthRow, Spread } from '../engine';
+import type { BoatState, Ghost, MonthRow, Spread, StormLane } from '../engine';
+import { BUOYS_D, STAKES_D } from '../scene/geom';
 import { CPI } from '../engine/data';
 
 export const boatName = (industry: number): string => INDUSTRIES[industry]?.name ?? '';
@@ -74,13 +76,58 @@ export function behindSentence(sp: Spread): string {
   return `${formatShare(share)} of these portfolios are below the market`;
 }
 
+/** the names under the two flagships, in the boats' own style */
+export const CONVOY_NAMES: Record<StormLane, string> = { yours: 'Your portfolio', market: 'The market' };
+
+/** An amount painted on a buoy or a stake: "$40,000", "$1.28 million", "$312". */
+export function markerAmount(value: number): string {
+  if (value >= 1_000_000) return `$${+(value / 1_000_000).toFixed(2)} million`;
+  if (value < 1000) return `$${Math.floor(value)}`;
+  return formatCurrency(value);
+}
+
+/**
+ * Where a position on the course is, by the last marker passed: "Past the $40,000 buoy" (a buoy at every doubling
+ * ahead), "Leaving home port" (up to the first buoy), "Just behind home" (up to the first stake), "Behind the $5,000
+ * stake" (a stake at every halving behind).
+ */
+export function courseLine(d: number): string {
+  if (d >= 1) return `Past the ${markerAmount(STAKE * 2 ** Math.min(BUOYS_D.length, Math.floor(d + 1e-9)))} buoy`;
+  if (d >= 0) return 'Leaving home port';
+  if (d > -1) return 'Just behind home';
+  return `Behind the ${markerAmount(STAKE / 2 ** Math.min(STAKES_D.length, Math.floor(-d + 1e-9)))} stake`;
+}
+
+/** The position formula worked for a value: "log2($40,000 ÷ $10,000) = 2.00". */
+export function positionFormula(value: number): string {
+  return `log2(${formatCurrency(value)} ÷ ${formatCurrency(STAKE)}) = ${courseD(value).toFixed(2)}`;
+}
+
+/** "4 more ahead", "1 more behind": the ghost sails past an edge of the picture (empty when none). */
+export const edgeText = (count: number, side: 'ahead' | 'behind'): string => (count > 0 ? `${count} more ${side}` : '');
+
+/** How many ghost sails lie past each edge of the stretch of course in view (ahead: beyond d1, behind: before d0). */
+export function ghostEdges(ghosts: readonly Ghost[], view: { d0: number; d1: number }): { ahead: number; behind: number } {
+  let ahead = 0;
+  let behind = 0;
+  for (const g of ghosts) {
+    if (g.d > view.d1) ahead++;
+    else if (g.d < view.d0) behind++;
+  }
+  return { ahead, behind };
+}
+
 export interface LabelText {
-  /** "Your fleet" and how many boats */
+  /** "Your portfolio" and how many industries */
   fleetCount: string;
   fleetValue: string;
-  /** "Best industry: Aircraft" and "Worst industry: Steel" (a single boat has just its name in the first line) */
-  fleetBest: string;
+  /** where it is on the course ("Past the $40,000 buoy"), then "Best industry: Aircraft" and "Worst industry: Steel"
+   *  (a single industry has just its name in the first of those lines) */
+  fleetCourse: string;
+  fleetNote: string;
   fleetWorst: string;
+  /** the market's place on the course */
+  wholeCourse: string;
   /** "Portfolios of 10 industries" */
   spreadHead: string;
   spreadRange: [string, string];
@@ -105,8 +152,10 @@ export function labelText(n: number, row: MonthRow): LabelText {
     return {
       fleetCount: 'no industries',
       fleetValue: formatCurrency(0),
-      fleetBest: 'Choose industries to set sail.',
+      fleetCourse: 'Choose industries to set sail.',
+      fleetNote: '',
       fleetWorst: '',
+      wholeCourse: courseLine(courseD(row.wholeValue)),
       spreadHead: 'No portfolio yet',
       spreadRange: ['Choose industries to see how', 'portfolios like yours spread.'],
       spreadBehind: '',
@@ -122,25 +171,28 @@ export function labelText(n: number, row: MonthRow): LabelText {
   return {
     fleetCount: industriesPhrase(n),
     fleetValue: formatCurrency(row.fleetValue),
-    fleetBest: single ? boatName(best.industry) : `Best industry: ${boatName(best.industry)}`,
+    fleetCourse: courseLine(courseD(row.fleetValue)),
+    fleetNote: single ? boatName(best.industry) : `Best industry: ${boatName(best.industry)}`,
     fleetWorst: single ? '' : `Worst industry: ${boatName(worst.industry)}`,
+    wholeCourse: courseLine(courseD(row.wholeValue)),
     spreadHead: single ? 'Single industries' : `Portfolios of ${n} industries`,
     spreadRange: rangeParts(sp),
     spreadBehind: behindSentence(sp),
     wholeValue: formatCurrency(row.wholeValue),
     wholeSub: `All ${FLEET_MAX} industries, equal shares`,
     date: row.shortLabel,
-    sentence: `${row.label}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}. ${
+    sentence: `${row.label}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}. ${courseLine(courseD(row.fleetValue))}. ${
       single ? `Its industry is ${boatName(best.industry)}.` : `Its best industry is ${boatName(best.industry)}, its worst ${boatName(worst.industry)}.`
-    } Portfolios of ${industriesPhrase(n)} range ${rangeSentence(sp)}. ${behindSentence(sp)}. The whole market is worth ${formatCurrency(row.wholeValue)}.`,
+    } Portfolios of ${industriesPhrase(n)} range ${rangeSentence(sp)}. ${behindSentence(sp)}. The whole market is worth ${formatCurrency(row.wholeValue)}. ${courseLine(courseD(row.wholeValue))}.`,
   };
 }
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(n: number, draw: number, month: number): string {
   const t = labelText(n, portfolioRow(n, draw, statementMonth(month)));
-  if (n === 0) return `A harbor on a windswept coast, with no boats out on the water; the sea turns rough when the whole market falls. ${t.sentence}`;
-  return `A harbor on a windswept coast. ${boatsPhrase(n)} are out on the water, each one a real US industry; the sea turns rough when the whole market falls. ${t.sentence}`;
+  const course = 'A long coast seen from the sea. How far a boat has sailed is what it is worth, and each buoy is a doubling.';
+  if (n === 0) return `${course} Your lane is empty; the whole market sails in the other. ${t.sentence}`;
+  return `${course} ${boatsPhrase(n)} sail in your lane, each one a real US industry, among pale sails for other portfolios your size; the whole market sails in the other lane. ${t.sentence}`;
 }
 
 /** Spoken after a scrub: "March 1974. Your 10 boats are worth ..." */

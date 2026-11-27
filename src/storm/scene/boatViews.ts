@@ -15,7 +15,8 @@
  * stands higher than the near one, as in the side painting.
  */
 import { Rand, clamp } from '../../scene/prng';
-import { makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { rgba, tracePoly } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 import { brush, granulate, inkDashes, mix, paintForm, type Pt } from './boatInk';
 import { INK, deckY, gun, keel, toPart, type BoatSpec, type Part } from './boatArt';
 

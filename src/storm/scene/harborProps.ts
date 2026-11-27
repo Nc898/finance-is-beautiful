@@ -7,7 +7,8 @@
  * quay's scale for its depth (fishermen.ts).
  */
 import { Rand } from '../../scene/prng';
-import { makeCanvas, tracePoly } from '../../scene/watercolor';
+import { tracePoly } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 import { brush as brushU, granulate, mix, paintForm as paintFormU, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
 
 /**

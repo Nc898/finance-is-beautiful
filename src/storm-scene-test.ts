@@ -1,56 +1,46 @@
-/** Harness for the harbor scene alone, driven by synthetic frames: a month slider (boats' condition), fleet size 1-49,
- *  another fleet, the weather from calm to the worst storm and squalls, play at 1x / 5x, reduced motion, and a stepped
- *  clock for frame captures (window.__h.step). Not part of the build. */
-import { createStormScene } from './storm/scene/index';
-import type { BoatState, StormFrame } from './storm/types';
-import { FLEET_MAX } from './storm/types';
-import { strikes as engineStrikes, weather as engineWeather } from './storm/engine';
+/** Harness for the boats on the course alone (scene/fleet.ts), on a plain sea band, with the real engine: your convoy of
+ *  n industries (0 = cleared), the market's 49, the ghost sails, squalls, strikes, towing, joining and leaving; play at
+ *  1x / 5x (the app's pace: 1x is a year every 6 s), scrub, reduced motion, and a stepped clock for frame captures
+ *  (window.__h.step). Its camera frames both convoys as the page's does (eased, zooming out as they spread).
+ *  Not part of the build. */
+import type { StormFrame } from './storm/types';
+import { convoy, fleet as engineFleet, ghosts as engineGhosts, marketConvoy, monthCount, strikes as engineStrikes, weather as engineWeather } from './storm/engine';
+import { Fleet, type View } from './storm/scene/fleet';
+import { envFrom } from './storm/scene/env';
+import { drawFlashes } from './storm/scene/lightning';
+import { CAMERA, HORIZON, LANES, SHORELINE_Y, VIEW, courseX } from './storm/scene/geom';
+import { Rand, clamp } from './scene/prng';
 
 const canvas = document.getElementById('cv') as HTMLCanvasElement;
-const scene = createStormScene(canvas);
+const ctx = canvas.getContext('2d')!;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const monthI = $<HTMLInputElement>('month');
 const nI = $<HTMLInputElement>('n');
-const weatherI = $<HTMLInputElement>('weather');
-const squallI = $<HTMLInputElement>('squall');
+const zoomI = $<HTMLInputElement>('zoom');
 const reduced = $<HTMLInputElement>('reduced');
 const speedSel = $<HTMLSelectElement>('speed');
 const playBtn = $<HTMLButtonElement>('play');
-
 const params = new URLSearchParams(location.search);
-const setup = () => {
-  const r = window.visualViewport;
-  scene.setInsets({ top: 70, bottom: 150, side: 0 });
-  scene.resize(Math.round(r?.width ?? innerWidth), Math.round(r?.height ?? innerHeight), Math.min(2, devicePixelRatio || 1));
+const M = monthCount();
+monthI.max = String(M - 1);
+
+const fleet = new Fleet();
+(window as unknown as { __fleet: Fleet }).__fleet = fleet;
+let W = 0;
+let H = 0;
+let dpr = 1;
+/** css px per world unit at zoom 1 (the page fits VIEW's height between a 70 px header and a 150 px label band) */
+let s0 = 1;
+const setup = (): void => {
+  dpr = Math.min(2, devicePixelRatio || 1);
+  W = innerWidth;
+  H = innerHeight;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  s0 = (H - 70 - 150) / (VIEW.y1 - VIEW.y0);
 };
 setup();
 addEventListener('resize', setup);
-
-const hash = (a: number, b: number): number => {
-  let h = (Math.imul(a + 7, 374761393) + Math.imul(b + 13, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
-
-/** a synthetic fleet: a shuffle of the 49 industries per draw, so a fleet of n is the first n (10 -> 20 keeps 10) */
-const fleetOf = (n: number, draw: number): number[] => {
-  const idx = Array.from({ length: FLEET_MAX }, (_, i) => i);
-  for (let i = idx.length - 1; i > 0; i--) {
-    const j = Math.floor(hash(i, draw + 1) * (i + 1));
-    [idx[i], idx[j]] = [idx[j]!, idx[i]!];
-  }
-  return idx.slice(0, n);
-};
-
-/** a boat's synthetic condition at a month: a smooth multiple spanning about 1 ... 480, and a drawdown */
-const boatAt = (industry: number, month: number): BoatState => {
-  const g = hash(industry, 3);
-  const growth = Math.log(480) * (0.15 + 0.85 * g) * (month / 686);
-  const wob = Math.sin(month * 0.045 + industry * 1.7) * 0.5 + Math.sin(month * 0.013 + industry) * 0.6;
-  const multiple = Math.max(0.4, Math.exp(growth + wob * (0.3 + 0.7 * (month / 686))));
-  const dd = Math.max(0, Math.min(0.95, 0.5 * (0.5 + 0.5 * Math.sin(month * 0.031 + industry * 2.3)) * (0.3 + g)));
-  return { industry, value: 10000 * multiple, multiple, drawdown: dd };
-};
 
 let m = +(params.get('month') ?? 0);
 let n = +(params.get('n') ?? 10);
@@ -59,69 +49,157 @@ let playing = false;
 let scrubbed = true;
 let clock = 0;
 let stepped = false;
-let autoWeather = false;
-/** lightning: the real strikes of the month played into (the engine's), or k boats struck on demand */
-let bump = 0;
-let forced: number[] | null = null;
-let wk = +(params.get('weather') ?? 0);
-let sq = +(params.get('squall') ?? 0);
+let ready = false;
+let lastSM = -9;
+/** the camera: centre (world x) and zoom, eased toward the framing of both convoys; a fixed zoom from the slider */
+let camX = 0;
+let camZ = 1;
 monthI.value = String(m);
 nI.value = String(n);
-weatherI.value = String(wk);
-squallI.value = String(sq);
 
-const frame = (dt: number): void => {
-  clock += dt * 1000;
+const readyP = (async () => {
+  const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+  await document.fonts.ready;
+  await fleet.prepare(s0 * dpr * 1.25, tick, () => true, engineFleet(Math.max(1, n), draw));
+  fleet.attach();
+  ready = true;
+})();
+
+/** the app's frame for this moment, from the real engine */
+const frameAt = (): StormFrame => {
   const speed = +speedSel.value;
-  const mps = 6 * speed * 0.5; // months per second: slower than the app's year per 2 s so frames can be watched
-  if (playing) { // the app plays in reduced motion too (the scene then settles rather than animates)
-    m = Math.min(686, m + mps * dt);
-    monthI.value = String(Math.floor(m));
-    if (m >= 686) playing = false;
-  } else if (!playing) m = +monthI.value;
-  if (autoWeather) {
-    // the real whole fleet's weather, as the app gives it
-    const w = engineWeather(m);
-    wk = w.drawdown;
-    sq = w.squall;
-    weatherI.value = String(wk);
-    squallI.value = String(sq);
-  } else {
-    wk = +weatherI.value;
-    sq = +squallI.value;
-  }
-  n = +nI.value;
-  $('mo').textContent = String(Math.floor(m));
-  $('no').textContent = String(n);
-  $('wo').textContent = wk.toFixed(2);
-  $('so').textContent = sq.toFixed(2);
-  playBtn.textContent = playing ? 'pause' : 'play';
-  const inds = fleetOf(n, draw);
-  const f: StormFrame = {
+  const mps = 2 * speed;
+  const inds = n > 0 ? engineFleet(n, draw) : [];
+  const yours = inds.length ? convoy(inds, m) : null;
+  const sm = Math.floor(m);
+  return {
     timeMs: clock,
     monthsPerSecond: playing ? mps : 0,
     speed: playing ? speed : 1,
     month: m,
-    statementMonth: Math.floor(m) + bump,
-    boats: inds.map((i) => boatAt(i, m)),
-    // STUB until the boats-on-the-course builder rewrites this harness
-    yours: null,
-    market: { value: 10_000, d: 0, drawdown: wk, squall: sq, dRate: 0, boats: [] },
-    ghosts: [],
-    weather: { drawdown: wk, squall: sq },
+    statementMonth: sm,
+    boats: yours ? yours.boats : [],
+    yours,
+    market: marketConvoy(m),
+    ghosts: engineGhosts(n, draw, m),
+    weather: engineWeather(m),
+    strikes: engineStrikes(inds, sm),
     n,
     draw,
     scrubbed,
     reducedMotion: reduced.checked,
-    strikes: forced ?? engineStrikes(inds, Math.floor(m)),
   };
-  if (forced) {
-    f.monthsPerSecond = Math.max(f.monthsPerSecond, 1);
-    f.scrubbed = false;
-    forced = null;
+};
+
+const view = (): View => {
+  const s = s0 * camZ;
+  const m2 = 40;
+  return { x0: camX - W / 2 / s - m2, x1: camX + W / 2 / s + m2, y0: VIEW.y0 - 200, y1: VIEW.y1 + 200 };
+};
+const toWorld = (): void => {
+  const s = s0 * camZ;
+  // the lanes keep their place on the screen as it zooms (as the page's camera)
+  const ay = (LANES.market.y0 + LANES.yours.y1) / 2;
+  const oy = 70 + (ay - VIEW.y0) * s0 - ay * s;
+  ctx.setTransform(s * dpr, 0, 0, s * dpr, (W / 2 - camX * s) * dpr, oy * dpr);
+};
+
+/** the plain sea band: a pale sky, a grey shore line, the sea darkening toward the viewer */
+const paintBack = (v: View, env: ReturnType<typeof envFrom>): void => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#FBF6EA';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  toWorld();
+  const sky = ctx.createLinearGradient(0, 0, 0, HORIZON);
+  sky.addColorStop(0, env.storm > 0.3 ? '#9AA3A6' : '#D9DCD6');
+  sky.addColorStop(1, '#E8E6DC');
+  ctx.fillStyle = sky;
+  ctx.fillRect(v.x0, -400, v.x1 - v.x0, HORIZON + 400);
+  const sea = ctx.createLinearGradient(0, HORIZON, 0, 1000);
+  sea.addColorStop(0, '#C9D0CC');
+  sea.addColorStop(0.35, '#8FA6AC');
+  sea.addColorStop(1, '#456571');
+  ctx.fillStyle = sea;
+  ctx.fillRect(v.x0, HORIZON, v.x1 - v.x0, 1000);
+  ctx.fillStyle = 'rgba(90,96,84,0.5)';
+  ctx.fillRect(v.x0, SHORELINE_Y - 60, v.x1 - v.x0, 60);
+  // the buoys' doublings, as ticks along the course (for reading positions in captures)
+  ctx.strokeStyle = 'rgba(40,30,20,0.35)';
+  ctx.lineWidth = 1;
+  ctx.font = '11px system-ui';
+  ctx.fillStyle = 'rgba(40,30,20,0.6)';
+  for (let d = Math.ceil((v.x0 - courseX(0)) / courseX(1)) - 1; courseX(d) < v.x1; d++) {
+    ctx.beginPath();
+    ctx.moveTo(courseX(d), LANES.market.y0 - 18);
+    ctx.lineTo(courseX(d), LANES.yours.y1 + 18);
+    ctx.stroke();
+    ctx.fillText(String(d), courseX(d) + 3, LANES.yours.y1 + 30);
   }
+};
+
+/** (time spent in the fleet's update and draw, for the harness's bench) */
+let fleetMs = 0;
+let zoomFixed = +(params.get('zoom') ?? 0);
+zoomI.value = String(zoomFixed);
+
+const render = (dt: number): void => {
+  clock += dt * 1000;
+  const speed = +speedSel.value;
+  if (playing) {
+    m = Math.min(M - 1, m + 2 * speed * dt);
+    monthI.value = String(Math.floor(m));
+    if (m >= M - 1) playing = false;
+  }
+  n = +nI.value;
+  zoomFixed = +zoomI.value;
+  $('mo').textContent = String(Math.floor(m));
+  $('no').textContent = String(n);
+  $('zo').textContent = zoomFixed ? zoomFixed.toFixed(2) : 'auto';
+  playBtn.textContent = playing ? 'pause' : 'play';
+  if (!ready) return;
+  const f = frameAt();
+  const red = f.reducedMotion;
+  const tSec = red ? 0 : clock / 1000;
+  const settled = f.scrubbed || red;
+  // the camera frames both convoys (and the middle of the ghosts), eased; a scrub takes the framing at once
+  const ds = [f.market.d, ...(f.yours ? [f.yours.d] : [])];
+  const g = f.ghosts.map((q) => q.d).sort((a, b) => a - b);
+  if (g.length > 4) ds.push(g[Math.floor(g.length * 0.1)]!, g[Math.floor(g.length * 0.9)]!);
+  const d0 = Math.min(...ds) - CAMERA.marginD;
+  const d1 = Math.max(...ds) + CAMERA.marginD;
+  const want = (W / s0) / ((d1 - d0) * courseX(1) + 200);
+  const zT = zoomFixed > 0 ? zoomFixed : clamp(want, CAMERA.minScale, CAMERA.maxScale);
+  const xT = courseX((d0 + d1) / 2);
+  const k = settled ? 1 : 1 - Math.exp(-dt / (CAMERA.easeSeconds * 0.5));
+  camX += (xT - camX) * k;
+  camZ += (zT - camZ) * k;
+  const env = envFrom(f.weather.drawdown, f.weather.squall);
+  const v = view();
+  paintBack(v, env);
+  toWorld();
+  const t0 = performance.now();
+  fleet.update(dt, f, v, settled, env, tSec);
+  // lightning: only when playing carries the timeline INTO a month with strikes (index.ts's rule)
+  const smo = f.statementMonth;
+  if (settled) fleet.clearStrikes();
+  else if (lastSM > -9 && smo > lastSM && f.monthsPerSecond > 0) {
+    const r = new Rand(smo * 7919 + 13);
+    const list = f.strikes.slice();
+    const spread = Math.min(1.5, 0.08 * (list.length - 1));
+    list.forEach((ind, kk) => {
+      const at = clock / 1000 + (list.length > 1 ? (spread * kk) / (list.length - 1) : 0);
+      fleet.strike(ind, { t0: at, seed: (smo * 131 + ind * 7) | 0, side: r.chance(0.5) ? 1 : -1, topDx: r.range(-1, 1), pace: 1 });
+    });
+  }
+  lastSM = smo;
+  fleet.draw(ctx, env, tSec, v);
+  fleetMs = performance.now() - t0;
+  drawFlashes(ctx, fleet.flashes, v);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   scrubbed = false;
-  scene.render(f);
+  const dy = fleet.debug('yours');
+  const dm = fleet.debug('market');
+  $('info').textContent = `m ${m.toFixed(2)}  yours d ${f.yours ? f.yours.d.toFixed(2) : '-'} rate ${f.yours ? f.yours.dRate.toFixed(3) : '-'} sq ${dy.squall.toFixed(2)} lines ${dy.shown}/${dy.lines}  market d ${f.market.d.toFixed(2)} sq ${dm.squall.toFixed(2)} lines ${dm.shown}/${dm.lines}  fleet ${fleetMs.toFixed(2)} ms`;
 };
 
 monthI.addEventListener('input', () => {
@@ -131,51 +209,25 @@ monthI.addEventListener('input', () => {
 });
 playBtn.addEventListener('click', () => (playing = !playing));
 $('another').addEventListener('click', () => draw++);
-$('auto').addEventListener('click', () => (autoWeather = !autoWeather));
 $('hide').addEventListener('click', () => $('ui').classList.add('hidden'));
-/** strike the k boats nearest the viewer now (the next frame steps the month forward with them in it) */
-const strikeNearest = (k: number): void => {
-  const inds = fleetOf(+nI.value, draw)
-    .map((i) => ({ i, p: scene.boatAnchor(i) }))
-    .filter((o) => o.p)
-    .sort((a, b) => b.p!.y - a.p!.y)
-    .slice(0, k)
-    .map((o) => o.i);
-  bump++;
-  forced = inds;
-};
-/** October 1987, the worst month: 49 boats, the weather following the months, played in from a few months before */
-const october1987 = (speed: number): void => {
-  nI.value = '49';
-  autoWeather = true;
-  m = 214;
-  monthI.value = '214';
-  scrubbed = true;
-  speedSel.value = String(speed);
-  playing = true;
-};
-$('strike').addEventListener('click', () => strikeNearest(3));
-$('oct87').addEventListener('click', () => october1987(1));
 
 const h = {
   /** go to a month at once (a scrub) */
   jump(to: number) {
     m = to;
-    monthI.value = String(to);
+    monthI.value = String(Math.floor(to));
     playing = false;
     scrubbed = true;
   },
-  set(o: { n?: number; weather?: number; squall?: number; draw?: number; month?: number; reduced?: boolean; scrub?: boolean; auto?: boolean }) {
+  set(o: { n?: number; draw?: number; month?: number; reduced?: boolean; scrub?: boolean; zoom?: number }) {
     if (o.n !== undefined) nI.value = String(o.n);
-    if (o.weather !== undefined) weatherI.value = String(o.weather);
-    if (o.squall !== undefined) squallI.value = String(o.squall);
     if (o.draw !== undefined) draw = o.draw;
     if (o.month !== undefined) {
       m = o.month;
-      monthI.value = String(o.month);
+      monthI.value = String(Math.floor(o.month));
     }
     if (o.reduced !== undefined) reduced.checked = o.reduced;
-    if (o.auto !== undefined) autoWeather = o.auto;
+    if (o.zoom !== undefined) zoomI.value = String(o.zoom);
     if (o.scrub) scrubbed = true;
   },
   play(speed: number) {
@@ -188,36 +240,50 @@ const h = {
   /** stepped clock: stop the rAF loop and advance by dtMs per call */
   step(dtMs = 1000 / 60, count = 1) {
     stepped = true;
-    for (let i = 0; i < count; i++) frame(dtMs / 1000);
+    for (let i = 0; i < count; i++) render(dtMs / 1000);
   },
-  /** milliseconds of work for count frames (render only) */
-  bench(count = 120): { avg: number; max: number } {
+  /** milliseconds for count frames: the whole frame, and the fleet's update and draw alone */
+  bench(count = 120): Record<string, number> {
     stepped = true;
     let tot = 0;
     let mx = 0;
+    let fl = 0;
+    let flm = 0;
+    const parts = { update: 0, market: 0, yours: 0, ghosts: 0 };
     for (let i = 0; i < count; i++) {
       const t0 = performance.now();
-      frame(1 / 60);
+      render(1 / 60);
+
       const dt = performance.now() - t0;
       tot += dt;
       mx = Math.max(mx, dt);
+      fl += fleetMs;
+      flm = Math.max(flm, fleetMs);
+      for (const k of Object.keys(parts) as (keyof typeof parts)[]) parts[k] += fleet.ms[k] / count;
     }
-    return { avg: tot / count, max: mx };
+    return { avg: tot / count, max: mx, fleet: fl / count, fleetMax: flm, ...parts };
   },
-  clock: () => clock,
-  strike: strikeNearest,
-  october1987,
-  boatAnchor: (i: number) => scene.boatAnchor(i),
-  labelAnchor: (l: 'fleet' | 'spread' | 'whole') => scene.labelAnchor(l),
-  ready: scene.ready,
-  state: () => ({ m, n, draw }),
+  /** where the world maps on the screen (css px), for crops */
+  toScreen(x: number, y: number) {
+    const s = s0 * camZ;
+    const ay = (LANES.market.y0 + LANES.yours.y1) / 2;
+    const oy = 70 + (ay - VIEW.y0) * s0 - ay * s;
+    return { x: W / 2 + (x - camX) * s, y: oy + y * s };
+  },
+  position: (i: number) => fleet.position(i),
+  flagship: (l: 'yours' | 'market') => fleet.flagship(l),
+  minGap: (l: 'yours' | 'market') => fleet.minGap(l),
+  debug: (l: 'yours' | 'market') => fleet.debug(l),
+  painted: () => fleet.painted(),
+  ready: readyP,
+  state: () => ({ m, n, draw, camX, camZ }),
 };
 (window as unknown as { __h: typeof h }).__h = h;
 
 let lastMs = -1;
 const loop = (ms: number) => {
   if (!stepped) {
-    frame(lastMs < 0 ? 0 : Math.min(0.1, (ms - lastMs) / 1000));
+    render(lastMs < 0 ? 0 : Math.min(0.1, (ms - lastMs) / 1000));
     lastMs = ms;
     requestAnimationFrame(loop);
   }

@@ -18,10 +18,15 @@
  *   2023 to 12 months before the end   recent   (live)
  *   the last twelve months  latest   your fleet against the whole fleet
  *   the last month          end      by fleet size: the spread today, and the honest line about single boats
+ *
+ * The voyage adds three event notes (harbor100k, harbor1m, driven) that take over from the era's note for EVENT_MONTHS
+ * months after the portfolio's own event (never in the last month); then the era's note resumes.
  */
 import {
   DATA_MONTHS,
   FLEET_MAX,
+  HARBOR_VALUES,
+  fleet,
   formatCurrency,
   formatFall,
   monthFall,
@@ -33,17 +38,25 @@ import {
   statementMonth,
   startMonth,
   storms,
+  voyageEvents,
   weather,
   wholeValue,
   yearOf,
 } from '../engine';
-import type { Storm } from '../engine';
+import type { Storm, VoyageEvent } from '../engine';
 import { behindSentence, industriesPhrase, rangeSentence } from './text';
 
-export type NoteKind = 'start' | 'oil' | 'climb' | 'black' | 'nineties' | 'dotcom' | 'middle' | 'crisis' | 'tens' | 'covid' | 'rebound' | 'inflation' | 'recent' | 'latest' | 'end';
+export type EraKind = 'start' | 'oil' | 'climb' | 'black' | 'nineties' | 'dotcom' | 'middle' | 'crisis' | 'tens' | 'covid' | 'rebound' | 'inflation' | 'recent' | 'latest' | 'end';
+/** The voyage's own notes: the portfolio reaching a harbor, or driven back behind home. */
+export type EventKind = VoyageEvent['kind'];
+export type NoteKind = EraKind | EventKind;
 
-/** Every note, in timeline order (for measuring the tallest caption). */
-export const NOTE_KINDS: readonly NoteKind[] = [
+/** an event's note shows for this many months after it, then the era's note resumes */
+export const EVENT_MONTHS = 12;
+export const EVENT_KINDS: readonly EventKind[] = ['harbor100k', 'harbor1m', 'driven'];
+
+/** Every era's note, in timeline order. */
+export const NOTE_KINDS: readonly EraKind[] = [
   'start',
   'oil',
   'climb',
@@ -88,10 +101,33 @@ export const ERA_START = {
 } as const;
 
 /** the first month of each note's stretch (what a note shows when asked for without a month) */
-const KIND_START: Record<NoteKind, number> = { start: 0, ...ERA_START };
+const KIND_START: Record<EraKind, number> = { start: 0, ...ERA_START };
 
-/** Which note the month calls for (the month on the clock, whole). */
-export function noteKindAt(month: number): NoteKind {
+/** Every note there is, for measuring the tallest caption. */
+export const ALL_NOTE_KINDS: readonly NoteKind[] = [...NOTE_KINDS, ...EVENT_KINDS];
+
+/**
+ * The voyage's event the month calls for, if any: the latest of the portfolio's events within the last EVENT_MONTHS
+ * months (none in the last month, which keeps its summary, and none for an empty portfolio).
+ */
+export function eventAt(month: number, n: number, draw: number): VoyageEvent | null {
+  const m = statementMonth(month);
+  if (n <= 0 || m >= ERA_START.end) return null;
+  let found: VoyageEvent | null = null;
+  for (const e of voyageEvents(fleet(n, draw))) {
+    if (e.month > m) break;
+    if (m - e.month < EVENT_MONTHS) found = e;
+  }
+  return found;
+}
+
+/** Which note the month calls for with this portfolio: its event's, or else the era's. */
+export function noteKindOf(month: number, n: number, draw: number): NoteKind {
+  return eventAt(month, n, draw)?.kind ?? noteKindAt(month);
+}
+
+/** Which era's note the month calls for (the month on the clock, whole). */
+export function noteKindAt(month: number): EraKind {
   const m = statementMonth(month);
   // a later start: its own note for the first year at sea (whatever the era), then the era's
   const S = startMonth();
@@ -122,8 +158,19 @@ function liveLine(m: number): string {
 
 /** Caption text for a note, using live values from the engine (never hard-coded figures). */
 export function noteFor(kind: NoteKind, n: number, draw: number, month?: number): Note {
-  const m = statementMonth(month ?? KIND_START[kind]);
+  const m = statementMonth(month ?? (kind in KIND_START ? KIND_START[kind as EraKind] : 0));
   switch (kind) {
+    case 'harbor100k':
+    case 'harbor1m': {
+      const amount = formatCurrency(HARBOR_VALUES[kind]).replace(',000,000', ' million');
+      return { kind, primary: `Your portfolio reaches the ${amount} harbor.`, secondary: `The whole market: ${formatCurrency(wholeValue(m))}.`, live: true };
+    }
+    case 'driven': {
+      // (the figure is the value the month it happened, so the note keeps its words while it shows)
+      const ev = n > 0 ? voyageEvents(fleet(n, draw)).filter((e) => e.kind === 'driven' && e.month <= m).pop() : undefined;
+      const worth = ev ? formatCurrency(ev.value) : formatCurrency(0);
+      return { kind, primary: `Driven back behind home: worth ${worth}.`, secondary: `The whole market: ${formatCurrency(wholeValue(m))}.`, live: true };
+    }
     case 'start':
       return { kind, primary: `${monthLabel(startMonth() - 1)}: $10,000 goes to sea.`, secondary: 'Each boat is a real US industry.' };
     case 'oil':
@@ -182,5 +229,5 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
 
 /** The note for the month on the clock (its live line, if any, filled in for that month). */
 export function noteAt(month: number, n: number, draw: number): Note {
-  return noteFor(noteKindAt(month), n, draw, month);
+  return noteFor(noteKindOf(month, n, draw), n, draw, month);
 }

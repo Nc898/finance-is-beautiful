@@ -7,10 +7,11 @@
  * of weather only ever changes a rate or an amount.
  */
 import { Rand, clamp } from '../../scene/prng';
-import { makeCanvas, rgba } from '../../scene/watercolor';
-import { LIGHTHOUSE, MOLE, QUAY, depthScale, moleY, quayEdgeX } from './geom';
+import { rgba } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
+import { LIGHTHOUSE, MOLE, QUAY, QUAY_FRONT, quayEdgeX, quayFace } from './geom';
 import { granulate, spriteCtx } from './boatInk';
-import { swellAt, type Coast } from './sea';
+import { swellAt } from './sea';
 import type { Chimney } from './buildings';
 import type { Env } from './env';
 import type { View } from './fleet';
@@ -33,7 +34,9 @@ export class Weather {
   private smoky: boolean[] = [];
   private puff: HTMLCanvasElement | null = null;
   /** a chimney's plume painted ahead at PLUME_FRAMES moments of its cycle, for the weather now (see drawSmoke) */
-  private smokeStrip: { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number } | null = null;
+  /** the plume strips, one for each size they are drawn at (the town's chimneys and the harbors' are drawn at different
+   *  scales: one shared strip was repainted twice every frame) */
+  private smokeStrips = new Map<number, { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number }>();
 
   async prepare(q: number, tick: () => Promise<void>): Promise<void> {
     const wq = Math.min(q, 1.6);
@@ -105,49 +108,36 @@ export class Weather {
     }
   }
 
-  /** lapping foam along the mole's foot and the quay's wall */
-  /** the shore as painted (see SeaMarks.setCoast): the quay's foam lies against the wall where it really stands */
-  private coast: Coast | null = null;
-  setCoast(c: Coast): void {
-    this.coast = c;
-  }
 
+
+  /** lapping foam along the foot of the quay's sea wall and its west side (harbor frame: drawn under home's transform;
+   *  `view` is the harbor frame's rect in view) */
   drawFoam(ctx: CanvasRenderingContext2D, env: Env, t: number, view: View): void {
     ctx.imageSmoothingEnabled = true;
     const amt = 0.55 + 0.4 * Math.min(1, env.swell - 0.8);
-    for (let x = MOLE.tipX + 4; x < MOLE.rootX; x += 17) {
+    const sw = (x: number, y: number): number => swellAt(x, y, t, env) * 0.8;
+    for (let x = MOLE.rootX + 4; x < MOLE.tipX + 30; x += 17) {
       if (x < view.x0 || x > view.x1) continue;
       const f = this.foam[Math.floor(x / 17) % this.foam.length]!;
-      const y = moleY(x) + 0.6 + swellAt(x, moleY(x), t, env) * 0.8;
+      const y = QUAY_FRONT.waterY + 1.2 + sw(x, QUAY_FRONT.waterY);
       const a = clamp((0.34 + 0.46 * (0.5 + 0.5 * Math.sin(t * 1.5 + x * 0.07))) * amt, 0, 1);
-      const sc = 0.5 + 0.7 * ((x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX)) + env.storm * 0.4;
+      const sc = 0.9 + env.storm * 0.5;
       ctx.globalAlpha = a;
       ctx.drawImage(f.cv, x - f.w * sc * 0.5, y - f.h * sc * 0.5, f.w * sc, f.h * sc);
     }
-    for (let y = QUAY.backY + 6; y < 800; y += 21) {
+    for (let y = QUAY.backY + 6; y < QUAY_FRONT.waterY; y += 21) {
       if (y < view.y0 || y > view.y1) continue;
       const f = this.foam[Math.floor(y / 21) % this.foam.length]!;
-      // the foot of the quay wall on this row: the shore nearest where the quay's plan puts it
-      const qx = quayEdgeX(y);
-      let shore = NaN;
-      const runs = this.coast?.runs(y);
-      if (runs) {
-        for (let k = 1; k < runs.length; k += 2) {
-          const e = runs[k]!;
-          if (e < Infinity && Math.abs(e - qx) < 60 && !(Math.abs(shore - qx) <= Math.abs(e - qx))) shore = e;
-        }
-      }
-      if (Number.isNaN(shore)) continue;
-      // foam caught at the foot of the wall, lying on the water: it gathers as the swell rises against the wall and
-      // thins as it drains (the same swell the boats ride), more of it in a blow
-      const amp = Math.max(0.3, (1.1 + 4.2 * (env.swell - 1)) * depthScale(y) * 1.45);
-      const surge = clamp(0.5 - (swellAt(shore - 2, y, t, env) / amp) * 0.5, 0, 1);
+      // foam caught at the foot of the quay's west side, gathering as the swell rises against it and thinning as it
+      // drains (the same swell the boats ride), more of it in a blow
+      const shore = quayEdgeX(y) - quayFace(y);
+      const surge = clamp(0.5 - swellAt(shore - 2, y, t, env) * 0.25, 0, 1);
       const a = clamp((0.3 + 0.5 * surge) * amt, 0, 1);
       const sc = (0.32 + (y - QUAY.backY) * 0.0012) * (0.85 + 0.55 * env.storm) * (0.8 + 0.35 * surge);
       // its far end tucked under the wall, which is painted over it
       const x = shore - f.w * sc * 0.32;
       ctx.globalAlpha = a;
-      ctx.drawImage(f.cv, x - f.w * sc * 0.5, y - f.h * sc * 0.5 + swellAt(shore - 2, y, t, env) * 0.5, f.w * sc, f.h * sc);
+      ctx.drawImage(f.cv, x - f.w * sc * 0.5, y - f.h * sc * 0.5 + sw(shore - 2, y) * 0.6, f.w * sc, f.h * sc);
     }
     ctx.globalAlpha = 1;
   }
@@ -189,9 +179,14 @@ export class Weather {
   }
 
   /** the plume strip for this weather: frame f holds the puffs at ages f/(n F) + k/n, in units of a chimney's size */
-  private smokeFor(wind: number, over: number, res: number): NonNullable<Weather['smokeStrip']> {
-    const key = `${wind}|${over}|${res.toFixed(3)}`;
-    if (this.smokeStrip && this.smokeStrip.key === key) return this.smokeStrip;
+  private smokeFor(wind: number, over: number, res0: number): { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number } {
+    // (the size in steps of a quarter octave, rounded up: a zoom does not repaint the strip every frame)
+    const res = Math.pow(2, Math.ceil(Math.log2(res0) * 4) / 4);
+    const slot = Math.round(Math.log2(res) * 4);
+    const prev = this.smokeStrips.get(slot);
+    const key = `${wind}|${over}|${slot}`;
+    if (prev && prev.key === key) return prev;
+    if (!prev && this.smokeStrips.size > 5) this.smokeStrips.delete(this.smokeStrips.keys().next().value!);
     const n = PLUME_PUFFS;
     const F = PLUME_FRAMES;
     const lean = 14 + 60 * wind;
@@ -204,7 +199,7 @@ export class Weather {
     // a pixel of padding round each frame, so neighbours never bleed into one another when it is scaled
     const fw = Math.ceil(uw * res) + 2;
     const fh = Math.ceil(uh * res) + 2;
-    const cv = this.smokeStrip && this.smokeStrip.cv.width === fw * F && this.smokeStrip.cv.height === fh ? this.smokeStrip.cv : makeCanvas(fw * F, fh);
+    const cv = prev && prev.cv.width === fw * F && prev.cv.height === fh ? prev.cv : makeCanvas(fw * F, fh);
     const g = cv.getContext('2d')!;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, cv.width, cv.height);
@@ -223,15 +218,17 @@ export class Weather {
       }
     }
     g.globalAlpha = 1;
-    this.smokeStrip = { cv, key, fw, fh, ux0, uy0, uw, uh, res };
-    return this.smokeStrip;
+    const made = { cv, key, fw, fh, ux0, uy0, uw, uh, res };
+    this.smokeStrips.set(slot, made);
+    return made;
   }
 
-  /** the two lamp layers mixed at the weather's current levels, kept until the levels move (one blit a frame) */
+  /** the two lamp layers mixed at the weather's current levels, kept until the levels move (one blit a frame); the
+   *  layers cover the world rect (x, y, w, h) and are drawn under the current transform */
   private lampMix: { cv: HTMLCanvasElement; a: number; b: number; w: number; src: HTMLCanvasElement } | null = null;
 
   /** the lamps lit behind the town's windows, warming as the weather darkens: two layers, each fading in at its own level */
-  drawLamps(ctx: CanvasRenderingContext2D, lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement; x: number; y: number } | null, env: Env): void {
+  drawLamps(ctx: CanvasRenderingContext2D, lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement; x: number; y: number; w: number; h: number } | null, env: Env): void {
     if (!lamps) return;
     const dark = clamp(env.storm * 0.95 + env.overcast * 0.38, 0, 1);
     const sm = (v: number) => {
@@ -261,11 +258,10 @@ export class Weather {
       }
       m = this.lampMix = { cv, a, b, w, src: lamps.early };
     }
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.drawImage(m.cv, lamps.x, lamps.y);
-    ctx.restore();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'medium';
+    ctx.drawImage(m.cv, lamps.x, lamps.y, lamps.w, lamps.h);
   }
 
   /** spray bursting over the harbor wall and round the lighthouse's foot, bigger in a squall */
@@ -275,7 +271,7 @@ export class Weather {
     ctx.imageSmoothingEnabled = true;
     const n = 16;
     for (let i = 0; i < n; i++) {
-      const x = i < 4 ? LIGHTHOUSE.x - 34 + i * 22 : MOLE.tipX + 80 + ((i - 4) * (MOLE.rootX - MOLE.tipX - 100)) / (n - 5);
+      const x = i < 4 ? LIGHTHOUSE.x - 30 + i * 20 : MOLE.rootX + 40 + ((i - 4) * (MOLE.tipX - MOLE.rootX - 90)) / (n - 5);
       if (x < view.x0 - 40 || x > view.x1 + 40) continue;
       const per = 2.6 + (i % 5) * 0.37;
       const cyc = (t / per + i * 0.173) % 1;
@@ -284,8 +280,8 @@ export class Weather {
       const gate = clamp((lvl - (i % 4) * 0.12) * 1.6, 0, 1);
       const a = burst * gate;
       if (a < 0.03) continue;
-      const yWall = i < 4 ? MOLE.tipY - 26 : moleY(x) - 38 - 4 * (x - MOLE.tipX) * 0.012;
-      const sc = (i < 4 ? 0.8 : 0.45 + 0.55 * ((x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX))) * (0.6 + 0.6 * lvl);
+      const yWall = QUAY_FRONT.copeY - (i < 4 ? 2 : 6);
+      const sc = (i < 4 ? 0.85 : 0.75) * (0.6 + 0.6 * lvl);
       const sp = this.plume[i % this.plume.length]!;
       const rise = Math.sin((cyc / 0.55) * Math.PI * 0.5) * 18 * sc;
       ctx.globalAlpha = clamp(a * 0.7, 0, 0.7);
@@ -341,6 +337,41 @@ export class Weather {
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  /**
+   * The surf on the rocks along the coast (world units): foam lapping each rock's foot as the swell rises and drains,
+   * and now and then a wave bursting up over it, more and higher as the wind gets up (the lee shore is never quiet).
+   * `pts` are the rocks' feet; `k(x)` how exposed the rock is (1 on the lee shore).
+   */
+  drawSurf(ctx: CanvasRenderingContext2D, pts: readonly [number, number][], k: (x: number) => number, env: Env, t: number, view: View): void {
+    if (!this.foam.length || !this.plume.length) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'low';
+    const lvl = clamp(0.25 + env.storm * 0.75 + env.squall * 0.3, 0, 1.2);
+    for (let i = 0; i < pts.length; i++) {
+      const [x, y] = pts[i]!;
+      if (x < view.x0 - 40 || x > view.x1 + 40) continue;
+      const e = k(x);
+      const surge = clamp(0.5 - swellAt(x, y, t, env) * 0.3, 0, 1);
+      const f = this.foam[i % this.foam.length]!;
+      const fs = (0.32 + 0.22 * e) * (0.8 + 0.5 * surge);
+      ctx.globalAlpha = clamp((0.25 + 0.45 * surge) * (0.5 + 0.5 * e), 0, 0.9);
+      ctx.drawImage(f.cv, x - f.w * fs * 0.5, y - f.h * fs * 0.5 + 1, f.w * fs, f.h * fs);
+      // a wave bursting on the rock: a short cycle of its own, rising fast and falling back
+      const per = 3.1 + (i % 7) * 0.53;
+      const cyc = (t / per + i * 0.137) % 1;
+      if (cyc > 0.4) continue;
+      const gate = clamp((lvl * (0.45 + 0.55 * e) - ((i * 0.61) % 1) * 0.55) * 1.8, 0, 1);
+      const a = Math.sin((cyc / 0.4) * Math.PI) * gate;
+      if (a < 0.03) continue;
+      const sp = this.plume[i % this.plume.length]!;
+      const sc = (0.1 + 0.12 * e) * (0.7 + 0.6 * lvl);
+      const rise = Math.sin((cyc / 0.4) * Math.PI * 0.5);
+      ctx.globalAlpha = clamp(a * 0.75, 0, 0.75);
+      ctx.drawImage(sp.cv, x - (sp.w * sc) / 2 + cyc * 10 * env.wind * sc, y + 1 - sp.h * sc * (0.35 + 0.65 * rise), sp.w * sc, sp.h * sc * (0.35 + 0.65 * rise));
+    }
+    ctx.globalAlpha = 1;
   }
 
   /**

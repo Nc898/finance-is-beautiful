@@ -129,7 +129,9 @@ reduced motion, the boats' painting and their turning views, rain from the cloud
 - **Convoys are deep, not long.** A convoy's x is its value, so its boats form rows in depth inside their lane, every
   boat within 0.3 doublings of the convoy's position. The **flagship** sits exactly at the position and flies the
   convoy's flag; the formation is disclosed as illustrative ("the flag marks the value").
-- **One boat size in both lanes** (`BOAT_SCALE`), not the perspective scale, so the comparison is fair.
+- **Boat size by convoy size, the same rule in both lanes** (`boatScale(n)`: 1.1 for a lone boat, 0.48 at 49), not
+  the perspective scale, so your convoy of 49 looks exactly like the market's. (Revised 2026-11-26 in review: at one
+  size for every count, 49 boats could only pile into an unreadable raft. Within 0.42 doublings of the position.)
 - A boat is taken in tow once its mast is down (a fall of 50%).
 
 ## Contracts (committed with the spec)

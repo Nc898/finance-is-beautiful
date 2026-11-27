@@ -1,47 +1,77 @@
 /**
- * "Weather the Storm": the harbor's geometry. One world, in design pixels (1440 x 900 is the design size; the camera
- * in layout.ts fits VIEW between the header and the labels). Every position and size is a named constant.
+ * "Weather the Storm": the world's geometry. One world, in design pixels (1440 x 900 is the design size; the camera
+ * in camera.ts fits VIEW's height between the header and the labels). Every position and size is a named constant.
  *
- * The view is from the water, a little above it, looking across the bay: the open sea runs to the horizon on the left,
- * a stone mole (the harbor wall) reaches out from the hill on the right to the lighthouse at its tip, the cottages and
- * net sheds step up the hill behind, and the quay is the foreground at the right, with room on it (and on the mole's
- * walkway) for the fishermen a later builder adds. The harbor mouth is the open water to the left of the lighthouse;
- * boats sail out through it and in again.
+ * The world is a long strip of coast seen from offshore (the voyage section at the end). Home port, the approved town,
+ * is planned in its own frame, the HARBOR FRAME: the units of the picture the town was first painted in, where the
+ * hill rises behind the town on the right, the headland spur stands at its left, and the quay lies in front of the
+ * harbor front. HOME places that frame on the coast by one uniform scale, so the town's painting (its light from the
+ * upper left, its signs) is exactly as approved. In the harbor frame the quay's sea wall faces the viewer, with the
+ * lighthouse on the quay's head at its right end and the basin beyond it, whose mouth opens to the right toward the
+ * course; the old foreground of the quay is gone. The harbor's constants below (the mole, the lighthouse, the quay,
+ * the figures' places) are in the harbor frame.
  */
 import { Rand } from '../../scene/prng';
 
 export const WORLD = { width: 1440, height: 900 } as const;
-/** what the camera keeps in view between the header and the label band (world px) */
+/** what the camera keeps in view between the header and the label band (world px); x is the design width only */
 export const VIEW = { x0: 0, x1: 1440, y0: 90, y1: 770 } as const;
-/** everything static is painted over this area (wide and tall screens see more sea, sky and hill) */
+/**
+ * The sky's and the open sea's period (their marks and clouds repeat across the course every PAINT.x1 - PAINT.x0,
+ * wider than any screen sees) and the height they are painted to. Set from the camera's widest framing.
+ */
 export const PAINT = { x0: -470, x1: 1900, y0: -460, y1: 1080 };
 /** widen the painted area to everything a screen can see (a tall or narrow phone sees far more sky and sea than a desktop) */
 export function fitPaint(r: { x0: number; x1: number; y0: number; y1: number }): void {
-  PAINT.x0 = Math.min(-470, Math.floor(r.x0 - 80));
-  PAINT.x1 = Math.max(1900, Math.ceil(r.x1 + 80));
+  const w = Math.max(2370, Math.ceil(r.x1 - r.x0 + 600));
+  PAINT.x0 = -470;
+  PAINT.x1 = -470 + w;
   PAINT.y0 = Math.min(-460, Math.floor(r.y0 - 80));
   PAINT.y1 = Math.max(1080, Math.ceil(r.y1 + 80));
 }
 
 export const HORIZON = 262;
 
+/* ------------------------------------------------------------------ home port: the harbor frame on the coast */
+
+/**
+ * The harbor frame's point (hx, hy) is drawn at world (x, y), and the frame is scaled by k: world = (x + (h.x - hx) k,
+ * y + (h.y - hy) k). The town is painted at its approved size (k = 1). The quay's sea wall stands in the water at the
+ * frame's y 740 (the world's shoreline, 556); the breakwater runs on from the quay's head to the light, and the
+ * basin's mouth, right of the lighthouse, is at d = 0.
+ */
+export const HOME = { k: 1, hx: 1600, hy: 740, x: -250, y: 556 } as const;
+export const homeX = (hx: number): number => HOME.x + (hx - HOME.hx) * HOME.k;
+export const homeY = (hy: number): number => HOME.y + (hy - HOME.hy) * HOME.k;
+export const frameX = (x: number): number => HOME.hx + (x - HOME.x) / HOME.k;
+export const frameY = (y: number): number => HOME.hy + (y - HOME.y) / HOME.k;
+/** the harbor frame's rect the home painting covers (and the world rect it lands on, homeX/homeY of it) */
+export const HOME_PLAN = { x0: 420, x1: 2620, y0: -20, y1: 820 } as const;
+/** the sea wall along the quay's front: its coping, its foot in the water, and the quay's head where it ends (the
+ *  lighthouse stands on it); the basin lies east of it, the east headland beyond (all harbor frame) */
+export const QUAY_FRONT = { copeY: 726, waterY: 740, x0: 1004, headX: 1600 } as const;
+/** the basin between the quay's head and the east headland, in front of the harbor front's east end (harbor frame) */
+export const BASIN = { x0: 1600, x1: 1880, backY: 646 } as const;
+
 /* ------------------------------------------------------------------ the mole (the harbor wall) and the lighthouse */
 
-/** the foot of the mole's bay-side face: from its root against the hill to the tip */
-export const MOLE = { rootX: 990, rootY: 566, tipX: 556, tipY: 470 } as const;
-/** y of the mole's waterline at x (a slightly bowed arm) */
+/** the quay's sea wall seen from the sea (harbor frame): its foot from the west corner (root) to the quay's head
+ *  (tip), where the lighthouse stands; the skipper walks its parapet */
+export const MOLE = { rootX: QUAY_FRONT.x0, rootY: QUAY_FRONT.waterY, tipX: QUAY_FRONT.headX, tipY: QUAY_FRONT.waterY } as const;
+/** y of the sea wall's waterline at x */
 export function moleY(x: number): number {
-  const t = Math.max(0, Math.min(1, (x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX)));
-  return MOLE.tipY + (MOLE.rootY - MOLE.tipY) * Math.pow(t, 1.12);
+  void x;
+  return QUAY_FRONT.waterY;
 }
-/** height of the mole's bay-side face (it is nearer, so taller, at the root) */
+/** height of the sea wall's face, from the water to the top of its parapet's walkway */
 export function moleFace(x: number): number {
-  const t = Math.max(0, Math.min(1, (x - MOLE.tipX) / (MOLE.rootX - MOLE.tipX)));
-  return 20 + 27 * t;
+  void x;
+  return QUAY_FRONT.waterY - QUAY_FRONT.copeY + 2;
 }
-/** the walkway along the top of the mole: where a skipper can stand (world x range; y = moleY - moleFace) */
-export const MOLE_WALK = { x0: 640, x1: 960 } as const;
-export const LIGHTHOUSE = { x: 566, baseY: MOLE.tipY - 1, height: 128, baseW: 34 } as const;
+/** the walkway along the top of the sea wall: where the skipper can stand (harbor frame x range) */
+export const MOLE_WALK = { x0: 1280, x1: 1560 } as const;
+/** the light on the breakwater's round head, as tall as the approved one (the breakwater runs on from the quay's head) */
+export const LIGHTHOUSE = { x: 1786, baseY: 723, height: 128, baseW: 34 } as const;
 
 /* ------------------------------------------------------------------ the land: hill, cottages, quay */
 
@@ -83,10 +113,10 @@ export const HARBOR_FRONT_Y = 607;
  *  - skipper: on the mole's walkway (MOLE_WALK), looking out to sea.
  */
 export const FIGURE_SPOTS = {
-  mend: { x: 1236, y: 712, r: 24 },
+  mend: { x: 1236, y: 700, r: 24 },
   haul: { x: 1072, y: 676, r: 22 },
   stack: { x: 1400, y: 662, r: 20 },
-  skipper: { x: 860, y: 491, r: 14 },
+  skipper: { x: 1468, y: 720, r: 14 },
 } as const;
 
 /* ------------------------------------------------------------------ the fleet's water */
@@ -231,16 +261,25 @@ export const SHORELINE_Y = 560;
 
 /**
  * The two lanes, bands of open water the whole course long. A convoy's boats sit in depth rows inside its band (the
- * formation is deep, not long, so the course's x stays the money). Both lanes draw their boats at ONE scale
- * (BOAT_SCALE, not depthScale), so a boat is the same size in either lane and the comparison is fair.
+ * formation is deep, not long, so the course's x stays the money). A boat's size depends only on how many boats its
+ * convoy has (boatScale(n), not depthScale), the same rule in both lanes: so your convoy of 49 is drawn exactly as the
+ * market's, and a few boats are drawn large enough to read. (Revised 2026-11-26: at one size for every count, 49 boats
+ * could only pile into a raft.)
  */
 export const LANES = {
-  market: { y0: 586, y1: 650 },
-  yours: { y0: 676, y1: 768 },
+  market: { y0: 568, y1: 652 },
+  yours: { y0: 672, y1: 772 },
 } as const;
+/** the size a boat is drawn at in a convoy of n boats: 1.1 for a lone boat (it must read when the camera is zoomed
+ *  out over the whole spread), easing down to 0.48 at 49 (revised 2026-11-26: at 0.7 a lone boat was a speck) */
+export function boatScale(n: number): number {
+  const t = Math.max(0, Math.min(1, (n - 1) / 48));
+  return 1.1 - 0.62 * Math.sqrt(t);
+}
+/** @deprecated the scale of a convoy of up to 5; use boatScale(n) */
 export const BOAT_SCALE = 0.7;
 /** a convoy's boats stay within this many doublings of its position (its flagship exactly at it, flying its flag) */
-export const FORMATION_HALF_D = 0.3;
+export const FORMATION_HALF_D = 0.42;
 
 /** a buoy at every doubling ahead, a stake on the rocks at every halving behind (the amounts painted on them) */
 export const BUOYS_D: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];

@@ -6,7 +6,8 @@
  * here runs per frame. All randomness comes from `Rand`.
  */
 import { Rand } from '../../scene/prng';
-import { deform, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { deform, rgba, tracePoly } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 
 export type Pt = [number, number];
 

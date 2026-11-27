@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Weather the Storm - harbor scene harness</title>
+<title>Weather the Storm - boats on the course harness</title>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #FBF6EA; font: 12px/1.35 system-ui, sans-serif; overflow: hidden; }
@@ -13,20 +13,21 @@
   #ui label { display: block; margin: 6px 0 0; font-weight: 600; }
   #ui input[type=range] { width: 100%; }
   #ui button { margin: 5px 4px 0 0; padding: 4px 8px; border: 1px solid #2F2A22; background: #EFE5CF; font: inherit; cursor: pointer; }
+  #info { position: fixed; left: 8px; bottom: 8px; font: 11px/1.3 ui-monospace, monospace; color: #2F2A22; background: rgba(251,246,234,.85); padding: 4px 6px; }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="ui">
-  <b>Weather the Storm</b> harbor harness
+  <b>Weather the Storm</b> boats on the course
   <label>month <output id="mo"></output><input id="month" type="range" min="0" max="686" step="1" value="0" /></label>
-  <label>boats <output id="no"></output><input id="n" type="range" min="1" max="49" step="1" value="10" /></label>
-  <label>weather (drawdown) <output id="wo"></output><input id="weather" type="range" min="0" max="0.55" step="0.005" value="0" /></label>
-  <label>squall <output id="so"></output><input id="squall" type="range" min="0" max="1" step="0.01" value="0" /></label>
+  <label>industries <output id="no"></output><input id="n" type="range" min="0" max="49" step="1" value="10" /></label>
+  <label>zoom <output id="zo"></output><input id="zoom" type="range" min="0" max="3" step="0.01" value="0" /></label>
   <label>speed <select id="speed"><option value="1">1x</option><option value="5">5x</option></select></label>
   <label><input id="reduced" type="checkbox" /> reduced motion</label>
-  <div><button id="play">play</button><button id="another">another fleet</button><button id="auto">weather follows month</button><button id="hide">hide ui</button><button id="strike">strike 3 nearest</button><button id="oct87">play October 1987</button></div>
+  <div><button id="play">play</button><button id="another">another draw</button><button id="hide">hide ui</button></div>
 </div>
+<div id="info"></div>
 <script type="module" src="/src/storm-scene-test.ts"></script>
 </body>
 </html>

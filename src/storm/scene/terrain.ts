@@ -13,7 +13,7 @@
  */
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { rgba, tracePoly } from '../../scene/watercolor';
-import { HORIZON, PAINT, SHORE } from './geom';
+import { BASIN, HOME_PLAN, HORIZON, QUAY_FRONT, SHORE } from './geom';
 import { backrun, dab, gradeFill, pen, smoothPts, wash, xOn, yOn, type Pt } from './art';
 import { brushBand, paintStone } from './paintkit';
 import { paintFarmTrack } from './roads';
@@ -35,7 +35,10 @@ const FAR_HEAD: readonly Pt[] = [
 export const RIDGE: readonly Pt[] = [
   [694, 266], [712, 253], [742, 241], [784, 228], [832, 212], [884, 196], [936, 180], [990, 164], [1044, 150], [1098, 139],
   [1134, 132], [1152, 123], [1166, 118], [1182, 122], [1200, 129], [1252, 121], [1312, 111], [1380, 102], [1440, 95],
-  [1468, 89], [1488, 85], [1510, 89], [1570, 84], [1680, 77], [1800, 71], [1900, 67],
+  [1468, 89], [1488, 85], [1510, 89], [1570, 84], [1660, 83],
+  // (home port on the coast: the hill's east shoulder comes down to the sea past the basin)
+  [1760, 91], [1830, 98], [1884, 111], [1936, 116], [1990, 138], [2046, 166], [2094, 175], [2150, 208], [2212, 232],
+  [2268, 276], [2326, 296], [2384, 344], [2436, 398], [2492, 446], [2544, 524], [2592, 626], [2622, 744],
 ];
 /** the headland spur's crest and back edge, from its tip down to the mole's root: the town lies behind it */
 const SPUR: readonly Pt[] = [
@@ -100,7 +103,7 @@ const HAZE = '#C9CDC6';
  * how far right things are planned: fixed, so the plan (every position, colour and shape) is the same whatever the
  * screen shows; only the painting is culled to the view (a very wide screen extends it)
  */
-const genX1 = (): number => Math.max(2100, PAINT.x1);
+const genX1 = (): number => HOME_PLAN.x1;
 
 /** the far headland's skyline as painted: the plan's line with a little life in it (none at the cliff's top) */
 const FAR_SKY: Pt[] = (() => {
@@ -114,16 +117,31 @@ const FAR_SKY: Pt[] = (() => {
 /** the far headland's outline (world): its skyline, down to the horizon behind the main hill */
 export function farHeadPoly(): number[] {
   const poly = flat(FAR_SKY);
-  poly.push(PAINT.x1, FAR_SKY[FAR_SKY.length - 1]![1], PAINT.x1, 330, 790, 330, 694, HORIZON);
+  poly.push(HOME_PLAN.x1, FAR_SKY[FAR_SKY.length - 1]![1], HOME_PLAN.x1, 330, 790, 330, 694, HORIZON);
   return poly;
 }
 
-/** the main hill's outline (world): its ridge, the right edge, the harbor and the shore (it stands in front of the far headland) */
+/** the main hill's outline (harbor frame): its ridge down the east shoulder to the sea, the shore along the quay's
+ *  front (the basin cut out of it), the quay's west corner and the spur's shore */
 export function hillPoly(): number[] {
   const land = flat(RIDGE_S);
-  land.push(PAINT.x1, RIDGE_S[RIDGE_S.length - 1]![1], PAINT.x1, 760, 1004, 760, 998, 640);
+  // (the basin's east side: the shoulder's foot running down into it on a slant, not a cut)
+  land.push(BASIN.x1 + 6, QUAY_FRONT.waterY + 2, BASIN.x1 - 14, 724, BASIN.x1 - 40, 700, BASIN.x1 - 62, 676, BASIN.x1 - 84, 656, BASIN.x1 - 100, BASIN.backY);
+  land.push(BASIN.x0, BASIN.backY, BASIN.x0, QUAY_FRONT.waterY + 2);
+  land.push(QUAY_FRONT.x0, QUAY_FRONT.waterY + 2, 998, 640);
   for (const [x, y] of SHORE_J) land.push(x, y);
   return land;
+}
+
+/** the east shoulder's back edge (harbor frame): the town stops short of it, the shoulder's heath in front */
+const SHOULDER: readonly Pt[] = [
+  [BASIN.x1 + 2, 744], [BASIN.x1 - 40, 700], [BASIN.x1 - 84, 660], [1788, 620], [1800, 560], [1838, 520], [1880, 482], [1930, 446],
+  [1990, 410], [2060, 376], [2140, 350],
+];
+const SHOULDER_S = smoothPts(SHOULDER, 4);
+/** x of the shoulder's back edge at y (harbor frame): a building whose right side passes it is not built */
+export function shoulderX(y: number): number {
+  return xOn(SHOULDER_S, Math.max(352, Math.min(742, y)));
 }
 
 /**
@@ -241,6 +259,9 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
   };
   const xL = 740;
   const xR = genX1();
+  // the fields stop where the hill turns down its east shoulder (rough ground and heath there, painted with the moor);
+  // they are still planned beyond it, so nothing planned after them moves
+  const FIELDS_END = 1950;
   const PAL: [string, number][] = [
     ['#8A9256', 4], // pasture, dulled by the autumn
     ['#7A8850', 4],
@@ -297,7 +318,7 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
       const c = mix(col, HAZE, 0.5 * (1 - d) * (1 - d));
       const mx = (prevTop + xt) / 2;
       const fa = pos.range(0.45, 0.7);
-      if (mx > view.x0 - 200 && mx - w < view.x1 + 100) {
+      if (mx > view.x0 - 200 && mx - w < view.x1 + 100 && xt < FIELDS_END) {
         wash(ctx, poly, c, fa, rnd, 2, 0.012);
         // light on the upper left of each field, a darker drift to the lower right
         ctx.save();
@@ -323,7 +344,7 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
         ctx.restore();
       }
       // the wall down the slope on this field's right (sometimes missing: two fields thrown into one)
-      if (pos.chance(0.82)) {
+      if (pos.chance(0.82) && xt < FIELDS_END) {
         const wl: Pt[] = [];
         for (let t = 0; t <= 1.001; t += 0.25) {
           const yy = ya(xt) + h * t;
@@ -338,7 +359,7 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
     // the contour wall along the band's foot, broken in places
     for (let xx = edgeX(yb(1000)); xx < xR; ) {
       const len = pos.range(80, 260) * (0.5 + d);
-      if (pos.chance(0.8) && yb(xx) < 372) {
+      if (pos.chance(0.8) && yb(xx) < 372 && xx + len < FIELDS_END) {
         const wl: Pt[] = [];
         for (let u = xx; u <= xx + len; u += 9) wl.push([u, yb(u)]);
         walls.push({ pts: wl, d: depthAt(yb(xx)) });
@@ -399,7 +420,7 @@ function paintFields(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: 
 
 /** the moor along the ridge: heather, bracken and gorse, and granite tors standing up on the skyline */
 function paintMoor(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: ViewRect): void {
-  const x1 = Math.min(PAINT.x1, view.x1 + 40);
+  const x1 = Math.min(HOME_PLAN.x1, view.x1 + 40);
   for (let i = 0; i < 900; i++) {
     const x = pos.range(700, genX1());
     const y = ridgeY(x) + 2 + Math.pow(pos.next(), 1.6) * 34;
@@ -539,7 +560,7 @@ function paintSkyline(ctx: CanvasRenderingContext2D, seed: number, view: ViewRec
 const FALL_SEA: Pt = [-0.7, 0.71];
 
 /** a drift of heath: a soft patch of its colour, then tufts (grass, heather, dead bracken) standing up and leaning downwind */
-function heathDrift(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, col: string, rnd: Rand, n: number, sc: number): void {
+export function heathDrift(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, col: string, rnd: Rand, n: number, sc: number): void {
   backrun(ctx, x, y, rx, ry, col, 0.32, rnd);
   for (let i = 0; i < n; i++) {
     const u = rnd.gauss() * 0.5;
@@ -554,7 +575,7 @@ function heathDrift(ctx: CanvasRenderingContext2D, x: number, y: number, rx: num
 }
 
 /** a granite outcrop: a few rounded blocks, lit on the left, dark in their joints, sitting down into the turf */
-function outcrop(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, rnd: Rand): void {
+export function outcrop(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, rnd: Rand): void {
   dab(ctx, x + 3 * s, y + 0.6 * s, 14 * s, 2.2 * s, '#2A3226', 0.35, rnd, 2);
   const n = rnd.int(2, 4);
   for (let k = 0; k < n; k++) {
@@ -570,7 +591,7 @@ function outcrop(ctx: CanvasRenderingContext2D, x: number, y: number, s: number,
 }
 
 /** a gorse bush: a clump of dark, spiky strokes, a lit green top, yellow flowers (a few even in late autumn) */
-function gorse(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rnd: Rand): void {
+export function gorse(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rnd: Rand): void {
   dab(ctx, x + r * 0.3, y + r * 0.15, r * 1.2, r * 0.3, '#26302A', 0.35, rnd, 2);
   const n = Math.round(10 + r * 3);
   for (let i = 0; i < n; i++) {
@@ -700,6 +721,9 @@ function paintLookout(ctx: CanvasRenderingContext2D, x: number, y: number, s: nu
 }
 
 /** the cliff: jointed granite facets between the shore and the cliff top, then boulders, weed and foam at the foot */
+/** the harbor frame's y below which the spur's cliff stands in the sea (on the coast) */
+const SEA_FROM = 600;
+
 function paintCliff(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
   const shore = SHORE_J.slice().reverse(); // from the tip down to the mole's root
   // the cliff stands tallest under the knolls and falls away to low rocks by the harbor
@@ -755,8 +779,9 @@ function paintCliff(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
   }
   speckle(ctx, rnd, 690, 230, 310, 340, 1400, '#2A2A2A', 0.3, '#F2ECDA', 0.3, 0.45);
   // the wet, weeded foot: dark where the sea washes it
-  const foot = shore.map(([x, y]) => [x + 3, y - 2] as Pt);
-  brushBand(ctx, foot, (t) => 5 + 7 * t, '#26302E', 0.5, rnd, { layers: 2, bristles: 4, amp: 0.04 });
+  // (on the coast the sea reaches only the spur's lowest reach: above it the spur stands over the lee shore's land)
+  const foot = shore.filter(([, y]) => y > SEA_FROM).map(([x, y]) => [x + 3, y - 2] as Pt);
+  if (foot.length > 1) brushBand(ctx, foot, (t) => 5 + 7 * t, '#26302E', 0.5, rnd, { layers: 2, bristles: 4, amp: 0.04 });
   ctx.restore();
   // the turf lip along the cliff top: a dark ragged overhang with a lit edge
   const lip = shore.map(top);
@@ -765,6 +790,7 @@ function paintCliff(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
   // boulders, in clusters of different sizes, weed on them, shingle between
   for (let k = 0; k < shore.length; k += pos.int(2, 6)) {
     const [x, y] = shore[k]!;
+    if (y < SEA_FROM - 30) continue;
     const sc = 0.45 + depthAt(y) * 0.8;
     const n = pos.chance(0.35) ? 0 : pos.int(1, 4);
     dab(ctx, x - 1, y, rnd.range(4, 9) * sc, 1.5 * sc, rnd.pick(['#4F5A3A', '#5E6B3C', '#6B5A36']), 0.55, rnd, 2, -0.6);
@@ -784,7 +810,7 @@ function paintCliff(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand): void {
   for (let k = 0; k < shore.length - 1; ) {
     const len = pos.int(2, 6);
     const seg = shore.slice(k, Math.min(shore.length, k + len + 1)).map(([x, y]) => [x - 5, y + 4] as Pt);
-    if (seg.length > 1) brushBand(ctx, seg, (t) => (0.6 + 1.8 * Math.sin(Math.PI * t)) * (0.5 + depthAt(seg[0]![1])), '#F2F5F0', 0.6, rnd, { layers: 2, bristles: 3, bristleAlpha: 0.4, amp: 0.08 });
+    if (seg.length > 1 && seg[0]![1] > SEA_FROM) brushBand(ctx, seg, (t) => (0.6 + 1.8 * Math.sin(Math.PI * t)) * (0.5 + depthAt(seg[0]![1])), '#F2F5F0', 0.6, rnd, { layers: 2, bristles: 3, bristleAlpha: 0.4, amp: 0.08 });
     k += len + pos.int(2, 5);
   }
 }
@@ -830,11 +856,13 @@ export function paintTree(ctx: CanvasRenderingContext2D, x: number, y: number, s
 }
 
 /** the main hill: base, washes, fields, moor, the lane, the cloud's shadow and the haze. The town goes on this. */
-export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tick: () => Promise<void>, view: ViewRect): Promise<void> {
+export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tick: () => Promise<void>, view: ViewRect, far = true): Promise<void> {
   const pos = new Rand(seed);
   const rnd = new Rand(seed + 1);
   ctx.save();
-  paintFarHead(ctx, new Rand(seed + 2));
+  // (on the coast the far headland is not this hill's: the coast's own far hills stand behind it)
+  if (far) paintFarHead(ctx, new Rand(seed + 2));
+  else void new Rand(seed + 2);
   await tick();
   const land = hillPoly();
   gradeFill(ctx, land, 0, 70, 0, 620, [
@@ -860,6 +888,38 @@ export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tic
   await tick();
   paintMoor(ctx, pos, rnd, view);
   paintMoorland(ctx, seed, view);
+  // the east shoulder's flank: rough grazing, bracken and heather down to the sea, gorse and granite in it, the odd
+  // tumbled wall (the fields stop short of it)
+  const fp = new Rand(seed + 41);
+  const fr = new Rand(seed + 42);
+  for (let i = 0; i < 520; i++) {
+    const x = fp.range(1880, 2620);
+    const y = fp.range(ridgeY(x) + 6, 740);
+    const u = clamp((x - 1900) / 300, 0, 1);
+    const sc = 0.55 + depthAt(y) * 0.95;
+    const col = fp.pick(['#A8693C', '#B8964E', '#8C8A50', '#7A8A4A', '#6E7E46', '#8A6A5C', '#9C9258', '#5E6A44']);
+    heathDrift(ctx, x, y, fr.range(16, 40) * sc, fr.range(5, 11) * sc, mix(col, '#4A5440', 0.2 * u), fr, Math.round(30 + 30 * sc), sc);
+  }
+  // old walls across the flank, tumbled and grown over, following the slope's contour
+  for (let i = 0; i < 9; i++) {
+    const x0 = fp.range(1920, 2480);
+    const len = fp.range(60, 160);
+    const dy = fp.range(20, 200);
+    const wl: Pt[] = [];
+    for (let x = x0; x <= x0 + len; x += 10) wl.push([x, Math.min(736, ridgeY(x) + dy + (x - x0) * 0.08)]);
+    pen(ctx, wl.map(([a, b]) => [a + 0.5, b + 1] as Pt), fr, { color: '#3E4636', alpha: 0.25, w: 0.8, dash: [4, 8], gap: [1.5, 6], wob: 0.3 });
+    pen(ctx, wl, fr, { color: '#B8B4A4', alpha: 0.55, w: 1, dash: [4, 8], gap: [1.5, 6], wob: 0.3 });
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = fp.range(1920, 2600);
+    const y = fp.range(ridgeY(x) + 10, 730);
+    gorse(ctx, x, y, fr.range(3, 7) * (0.55 + depthAt(y) * 0.95), fr);
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = fp.range(1960, 2560);
+    const y = fp.range(ridgeY(x) + 20, 700);
+    outcrop(ctx, x, y, 0.55 + depthAt(y) * 0.95, fr);
+  }
   // the rough ground behind the headland: heath and rough grazing (the headland's own colours, a little greener) up
   // to the field wall, so the headland and the fields grade into each other instead of meeting at a seam
   for (let i = 0; i < 70; i++) {
@@ -910,7 +970,7 @@ export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tic
   }
   // the town's ground under the gardens: a quieter, earthier green
   {
-    const tg = [1000, 600, 1000, 430, 1300, 400, PAINT.x1, 380, PAINT.x1, 640, 1000, 640];
+    const tg = [1000, 600, 1000, 430, 1300, 400, 2000, 380, 2000, 640, 1000, 640];
     wash(ctx, tg, '#6E7A50', 0.35, rnd, 2, 0.01);
   }
   // the farm track from the top of the town up through the fields
@@ -923,7 +983,7 @@ export async function paintHill(ctx: CanvasRenderingContext2D, seed: number, tic
   hz.addColorStop(0, rgba(HAZE, 0.42));
   hz.addColorStop(1, rgba(HAZE, 0));
   ctx.fillStyle = hz;
-  ctx.fillRect(PAINT.x0, 40, PAINT.x1 - PAINT.x0, 270);
+  ctx.fillRect(HOME_PLAN.x0, 40, HOME_PLAN.x1 - HOME_PLAN.x0, 270);
   ctx.restore();
   // the skyline: a faint broken pen line, then the heath and thorns standing on it
   pen(ctx, RIDGE_S.filter(([x]) => x > 860), rnd, { alpha: 0.2, w: 0.4, dash: [10, 30], gap: [3, 12] });
@@ -950,5 +1010,191 @@ export async function paintHeadland(ctx: CanvasRenderingContext2D, seed: number,
   const corner = [988, 566, 1000, 560, 1004, 640, 998, 646, 986, 640];
   paintForm(ctx, corner, '#7E8284', rnd, { alpha: 0.95, layers: 2, lite: true, speck: 20, ink: '#2E2A26', inkA: 0.45, inkW: 0.4, shade: '#2E3A40' });
   for (let y = 570; y < 640; y += 7) pen(ctx, [[987, y], [1001, y - 1]], rnd, { alpha: 0.35, w: 0.35, dash: [3, 5], gap: [1, 3] });
+  ctx.restore();
+}
+
+/**
+ * The east shoulder (harbor frame): the hill's lower slope past the basin, where the town stops. Rough pasture and
+ * heath turning down toward the sea, in the light on its upper left and in a cool shade where it turns away; gorse
+ * and granite in it; its foot a low cliff of jointed rock with boulders, weed and foam at the water. Its back edge is
+ * a fold of the slope, told by a change of light rather than a line, with gorse breaking it.
+ */
+export function paintEastShoulder(ctx: CanvasRenderingContext2D, seed: number): void {
+  const pos = new Rand(seed);
+  const rnd = new Rand(seed + 1);
+  const foot = (x: number): number => QUAY_FRONT.waterY + 1 + 2.4 * Math.sin(x * 0.05) + 1.6 * Math.sin(x * 0.13 + 1);
+  // the shoulder: from its back edge down to the shore, and east under the hill's flank
+  // (a band along the town's end: the hill's own fields go on beyond it)
+  const poly: number[] = [];
+  for (const [x, y] of SHOULDER_S) poly.push(x, y);
+  for (let i = SHOULDER_S.length - 1; i >= 0; i--) {
+    const [x, y] = SHOULDER_S[i]!;
+    poly.push(x + 150 + (744 - y) * 0.3, Math.min(744, y + 40));
+  }
+  ctx.save();
+  tracePoly(ctx, poly);
+  ctx.clip();
+  for (let i = 0; i < 40; i++) {
+    const y = pos.range(380, 735);
+    const x = shoulderX(y) + pos.range(0, 120);
+    const sc = 0.55 + depthAt(y) * 0.95;
+    dab(ctx, x, y, rnd.range(14, 30) * sc, rnd.range(4, 9) * sc, pos.pick(['#8E8A56', '#9C9258', '#7A7E4C']), 0.35, rnd, 3, 0.6);
+  }
+  // the slope turning away from the light toward the sea: soft cool blooms gathering down and to the right
+  for (let i = 0; i < 70; i++) {
+    const y = pos.range(380, 735);
+    const x = shoulderX(y) + pos.range(0, 170);
+    const u = clamp((x - shoulderX(y)) / 200, 0, 1);
+    const sc = 0.55 + depthAt(y) * 0.95;
+    dab(ctx, x, y, rnd.range(8, 20) * sc, rnd.range(3, 7) * sc, pos.chance(0.5) ? '#5E6A44' : '#4E5C40', 0.08 + 0.16 * u, rnd, 3, 0.7);
+  }
+  // heath in drifts: bracken rust, straw grass, heather, olive turf
+  const drift = ['#B8693C', '#A8582E', '#C9A65A', '#D6C27C', '#8A6260', '#7A6A70', '#7A8A4A', '#5E7040', '#9C8A50'];
+  for (let i = 0; i < 90; i++) {
+    const y = pos.range(380, 728);
+    const xa = shoulderX(y) + 4;
+    const x = pos.range(xa, xa + 160);
+    const sc = 0.55 + depthAt(y) * 0.95;
+    const shade = clamp((x - xa) / 600, 0, 0.5);
+    heathDrift(ctx, x, y, rnd.range(10, 24) * sc, rnd.range(4, 8) * sc, mix(pos.pick(drift), '#3A4636', shade), rnd, Math.round(30 + 34 * sc), sc);
+  }
+  for (let i = 0; i < 20; i++) {
+    const y = pos.range(400, 720);
+    const x = pos.range(shoulderX(y) + 10, shoulderX(y) + 180);
+    const sc = 0.55 + depthAt(y) * 0.95;
+    gorse(ctx, x, y, rnd.range(3, 7) * sc, rnd);
+  }
+  for (const [ox, oy] of [[1900, 520], [2010, 470], [2140, 560], [2290, 610], [2400, 520], [1830, 650], [2480, 680]] as Pt[]) {
+    outcrop(ctx, ox, oy, 0.55 + depthAt(oy) * 0.95, rnd);
+  }
+  ctx.restore();
+  // the fold at its back edge: lit on the town's side, gorse along it here and there
+  for (let i = 0; i < 12; i++) {
+    const y = 380 + i * 30 + pos.range(-8, 8);
+    const sc = 0.55 + depthAt(Math.min(610, y)) * 0.95;
+    gorse(ctx, shoulderX(y) + 2, y + 2, rnd.range(3, 6) * sc, rnd);
+  }
+  // the low cliff at its foot: jointed blocks, darker and wetter at the bottom, then boulders and foam
+  const cliffTop = (x: number): number => foot(x) - 10 - 9 * (0.5 + 0.5 * Math.sin(x * 0.021 + 0.7)) * clamp((x - BASIN.x1) / 60, 0, 1);
+  const face: number[] = [];
+  for (let x = BASIN.x1 - 4; x <= 2626; x += 8) face.push(x, cliffTop(x));
+  for (let x = 2626; x >= BASIN.x1 - 4; x -= 8) face.push(x, foot(x) + 1.5);
+  gradeFill(ctx, face, 0, 700, 0, 744, [
+    [0, '#7A7A70', 0.97],
+    [1, '#4E5658', 0.98],
+  ]);
+  ctx.save();
+  tracePoly(ctx, face);
+  ctx.clip();
+  for (let x = BASIN.x1 - 4; x < 2626; ) {
+    const w = pos.range(10, 34);
+    const t0 = cliffTop(x);
+    const t1 = cliffTop(x + w);
+    const reach = pos.range(0.5, 1);
+    const b0 = foot(x) + 1.5;
+    const b1 = foot(x + w) + 1.5;
+    const block = [x + 1, b0, x + 1 + pos.range(-1, 2), b0 + (t0 - b0) * reach, x + w * 0.5, Math.min(t0, t1) + (b0 - t0) * (1 - reach) - 1, x + w - 1, b1 + (t1 - b1) * reach * pos.range(0.85, 1), x + w - 1, b1];
+    paintForm(ctx, block, mix('#B0A894', '#80807A', pos.range(0, 0.5)), rnd, { alpha: 0.85, layers: 2, speck: 6, ink: '#2A2826', inkA: 0.2, inkW: 0.3, light: '#E2DAC4', shade: '#3A3E42', lightA: 0.26, shadeA: 0.36, dash: [2, 10] });
+    x += w;
+  }
+  brushBand(ctx, Array.from({ length: 60 }, (_, i) => BASIN.x1 + (i * (2626 - BASIN.x1)) / 59).map((x) => [x, foot(x) - 1.6] as Pt), () => 4.2, '#26302E', 0.5, rnd, { layers: 2, bristles: 3, amp: 0.04 });
+  ctx.restore();
+  // the turf lip over it
+  const lip: Pt[] = [];
+  for (let x = BASIN.x1; x <= 2622; x += 8) lip.push([x, cliffTop(x)]);
+  brushBand(ctx, lip.map(([x, y]) => [x, y + 1.2] as Pt), () => 2, '#3E4A30', 0.55, rnd, { layers: 2, bristles: 3, amp: 0.05 });
+  // boulders and foam along the foot
+  for (let x = BASIN.x1 + 4; x < 2618; x += pos.range(14, 70)) {
+    const y = foot(x);
+    const n = pos.chance(0.3) ? 0 : pos.int(1, 3);
+    for (let r = 0; r < n; r++) {
+      const bx = x + rnd.range(-6, 6);
+      const by = y + rnd.range(-1, 2);
+      const br = rnd.range(2, 6) * (r === 0 ? 1 : 0.6);
+      const rock = [bx - br * 1.2, by + br * 0.2, bx - br, by - br * 0.6, bx - br * 0.2, by - br * 0.9, bx + br * 0.8, by - br * 0.6, bx + br * 1.2, by + br * 0.2];
+      paintForm(ctx, rock, rnd.pick(['#6E6A62', '#5E5E5A', '#7A746A']), rnd, { alpha: 0.95, layers: 2, lite: true, speck: 3, ink: '#24221E', inkA: 0.35, inkW: 0.3, light: '#C8C4B6', shade: '#2A2C2E' });
+      brush(ctx, [[bx - br * 0.7, by - br * 0.55], [bx, by - br * 0.82]], Math.max(0.4, br * 0.18), '#E8ECE6', 0.5, 0.8);
+    }
+    brushBand(ctx, [[x - 8, y + 2.5], [x, y + 3], [x + 8, y + 2.2]], (t) => 0.8 + 1.6 * Math.sin(Math.PI * t), '#F2F5F0', 0.55, rnd, { layers: 2, bristles: 2, amp: 0.08 });
+  }
+}
+
+/**
+ * The east shoulder's life (harbor frame), over its fields (home.ts lays those with the coast's farm code): a track
+ * winding down through the walls to a gate on the cliff top, gorse and bracken in the rough ground, granite, a thorn
+ * leaning off the sea, sheep.
+ */
+export function paintShoulderLife(ctx: CanvasRenderingContext2D, seed: number): void {
+  const pos = new Rand(seed);
+  const rnd = new Rand(seed + 1);
+  const X0 = 2000;
+  const X1 = 2430;
+  const foot = (x: number): number => QUAY_FRONT.waterY + 1 + 2.4 * Math.sin(x * 0.05) + 1.6 * Math.sin(x * 0.13 + 1);
+  const bottom = (x: number): number => foot(x) - 30 - 9 * (0.5 + 0.5 * Math.sin(x * 0.021 + 0.7));
+  const top = (x: number): number => ridgeY(x) + 7;
+  const region: number[] = [];
+  for (let x = X0; x <= X1; x += 10) region.push(x, top(x));
+  for (let x = X1; x >= X0; x -= 10) region.push(x, bottom(x));
+  ctx.save();
+  tracePoly(ctx, region);
+  ctx.clip();
+  // the track: from near the skyline in the first strip, down in long turns to a gate on the cliff top
+  {
+    const t0: Pt = [X0 + 70, top(X0 + 70) + 30];
+    const pts: Pt[] = [t0];
+    let x = t0[0];
+    let y = t0[1];
+    let dir = 1;
+    while (y < bottom(x) - 14) {
+      y = Math.min(bottom(x) - 4, y + pos.range(34, 52));
+      x += dir * pos.range(40, 80);
+      dir = -dir;
+      pts.push([x, y]);
+    }
+    const track = smoothPts(pts, 6);
+    const half = (p: Pt): number => 1.1 + 2.6 * depthAt(p[1]);
+    const band = (pad: number): number[] => {
+      const a: number[] = [];
+      const b: number[] = [];
+      for (const p of track) {
+        a.push(p[0] - half(p) - pad, p[1]);
+        b.push(p[0] + half(p) + pad, p[1]);
+      }
+      for (let k = b.length - 2; k >= 0; k -= 2) a.push(b[k]!, b[k + 1]!);
+      return a;
+    };
+    wash(ctx, band(0.5), '#8A7650', 0.5, rnd, 2, 0.01);
+    wash(ctx, band(-0.2), '#C9B280', 0.62, rnd, 2, 0.01);
+    brush(ctx, track.map(([a, b]) => [a, b] as Pt), 0.8, '#9A9A5C', 0.45, 0.4);
+    const end = track[track.length - 1]!;
+    // a gate where it meets the cliff top, a thorn and gorse beside it
+    brush(ctx, [[end[0] - 5, end[1] + 2], [end[0] - 5, end[1] - 6]], 0.9, '#3A3028', 0.9, 0.9);
+    brush(ctx, [[end[0] + 5, end[1] + 2], [end[0] + 5, end[1] - 6]], 0.9, '#3A3028', 0.9, 0.9);
+    brush(ctx, [[end[0] - 5, end[1] - 5], [end[0] + 5, end[1] - 5.2]], 0.7, '#D8D0B8', 0.8, 0.9);
+    brush(ctx, [[end[0] - 5, end[1] - 2.4], [end[0] + 5, end[1] - 2.6]], 0.7, '#D8D0B8', 0.8, 0.9);
+    gorse(ctx, end[0] + 14, end[1] - 1, 4.5, rnd);
+    paintTree(ctx, end[0] - 20, end[1] - 2, 0.9, rnd, 'thorn');
+  }
+  // gorse and bracken along the walls and down the rough ground, a granite boulder here and there, sheep
+  for (let i = 0; i < 46; i++) {
+    const x = pos.range(X0, X1);
+    const y = pos.range(top(x) + 10, bottom(x));
+    const sc = 0.55 + depthAt(y) * 0.95;
+    if (pos.chance(0.55)) gorse(ctx, x, y, pos.range(3, 6.5) * sc, rnd);
+    else heathDrift(ctx, x, y, pos.range(10, 24) * sc, pos.range(3, 6) * sc, pos.pick(['#B8693C', '#A8582E', '#C9A65A', '#8A6260', '#7A8A4A']), rnd, Math.round(24 + 20 * sc), sc);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = pos.range(X0 + 30, X1 - 40);
+    outcrop(ctx, x, pos.range(top(x) + 40, bottom(x) - 10), 0.6 + depthAt(top(x) + 120) * 0.8, rnd);
+  }
+  for (let i = 0; i < 12; i++) {
+    const x = pos.range(X0 + 20, X1);
+    const y = pos.range(top(x) + 20, bottom(x) - 6);
+    const s = 0.6 + depthAt(y) * 0.9;
+    dab(ctx, x, y, 2.3 * s, 1.3 * s, '#ECE6D4', 0.9, rnd, 2);
+    dab(ctx, x - 1.9 * s, y - 0.2 * s, 0.8 * s, 0.7 * s, '#3A3430', 0.9, rnd, 1);
+    brush(ctx, [[x - 0.6 * s, y + 1 * s], [x - 0.6 * s, y + 1.9 * s]], 0.3 * s, '#3A3430', 0.8, 0.9);
+    brush(ctx, [[x + 0.9 * s, y + 1 * s], [x + 0.9 * s, y + 1.9 * s]], 0.3 * s, '#3A3430', 0.8, 0.9);
+  }
   ctx.restore();
 }

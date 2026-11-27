@@ -1,15 +1,17 @@
 /**
  * The sea. Two parts:
- *  - paintSeaWash: the sea as a watercolor, painted once into the back layer: a pewter wash graded from the pale
- *    horizon to deep slate under the bay, long dragged bands of darker and lifted-out colour spaced by perspective,
- *    cat's-paw patches where the wind darkens the water, the silver of the sky lying on it under the low sun;
+ *  - SeaWash: the sea as a watercolor, painted once into a tile that repeats along the course (its strokes wrap round
+ *    its ends, so no seam shows): a pewter wash graded from the pale horizon to deep slate in front, long dragged bands
+ *    of darker and lifted-out colour spaced by perspective, cat's-paw patches where the wind darkens the water; and
+ *    the silver of the sky lying on it under the low sun, a sprite that stays under the sun as the view moves;
  *  - SeaMarks: the water's life, per frame: a pool of small painted brush-mark sprites (long swell streaks, lifted
  *    pale strokes, chop, whitecaps and breaking crests) that drift with the wind and heave with the swell. Drift is an
  *    integral of the wind (so a change of weather only ever changes the rate), the heave is a sum of travelling
  *    waves that the boats ride too (swellAt), and whitecaps fade in with the storm.
  */
 import { Rand, clamp } from '../../scene/prng';
-import { deform, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { rgba } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
 import { HORIZON, PAINT, depthScale } from './geom';
 import { granulate, ribbon, spriteCtx } from './boatInk';
 import { archLine, brushBand, brushProfile, bloom } from './paintkit';
@@ -44,72 +46,155 @@ const SEA_STOPS: [number, string, number][] = [
   [PAINT.y1, '#456571', 0.96],
 ];
 
-export async function paintSeaWash(ctx: CanvasRenderingContext2D, rnd: Rand, tick: () => Promise<void>): Promise<void> {
-  const { x0, x1, y1 } = PAINT;
-  ctx.save();
-  // 1. the graded wash
-  const g = ctx.createLinearGradient(0, HORIZON, 0, y1);
-  for (const [y, c, a] of SEA_STOPS) g.addColorStop((y - HORIZON) / (y1 - HORIZON), rgba(c, a));
-  ctx.fillStyle = g;
-  ctx.fillRect(x0, HORIZON, x1 - x0, y1 - HORIZON);
-  // 2. dragged bands: dark and lifted, rows spaced by perspective, longer and heavier toward the viewer
-  let y = HORIZON + 2;
-  let row = 0;
-  while (y < y1) {
-    const t = (y - HORIZON) / (y1 - HORIZON);
-    const sc = depthScale(y);
-    const nBands = Math.round(5 + 5 * (1 - t));
-    for (let i = 0; i < nBands; i++) {
-      const len = (70 + 420 * sc) * rnd.range(0.6, 1.5);
-      const bx = rnd.range(x0 - len * 0.5, x1 - len * 0.5);
-      const by = y + rnd.range(-0.5, 0.5) * (4 + 26 * sc);
-      const th = (1.2 + 9 * sc) * rnd.range(0.6, 1.3);
-      const dark = rnd.chance(0.55);
-      const col = dark ? rnd.pick(['#3F5863', '#4C6872', '#557783']) : rnd.pick(['#D4DFE0', '#E3E9E4', '#C3D3D6']);
-      const al = (dark ? 0.2 : 0.3) * rnd.range(0.55, 1) * (dark ? 0.6 + 0.6 * t : 1);
-      brushBand(ctx, archLine(bx, by, len, rnd.range(0.2, 1.6) * sc, rnd.range(0.2, 1.2) * sc, rnd.range(0, 6), 10), brushProfile(th, 0.28), col, al, rnd, { layers: 2, bristles: Math.round(1 + 4 * sc), bristleAlpha: al * 0.8, amp: 0.05 });
+/** the wrapped copies of a stroke from x0 to x1 in a tile of period P (itself, and once more past either end) */
+const wraps = (x0: number, x1: number, P: number): number[] => {
+  const o = [0];
+  if (x0 < WM) o.push(P);
+  if (x1 > P - WM) o.push(-P);
+  return o;
+};
+/** the tile's margin either side (world units): the wrapped strokes run on into it, so its edges sample real paint */
+const WM = 4;
+
+export class SeaWash {
+  private tile: HTMLCanvasElement | null = null;
+  private P = 1;
+  private res = 1;
+  private y0 = HORIZON - 6;
+  private y1 = 1080;
+  private sheen: { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number } | null = null;
+
+  /** paint the tile (period PAINT's width, from the horizon to PAINT.y1) at `res` device px per world unit */
+  async prepare(res: number, rnd: Rand, tick: () => Promise<void>, alive: () => boolean): Promise<void> {
+    const P = PAINT.x1 - PAINT.x0;
+    const y0 = this.y0;
+    const y1 = PAINT.y1;
+    const cv = makeCanvas(Math.ceil((P + 2 * WM) * res), Math.ceil((y1 - y0) * res));
+    const ctx = cv.getContext('2d')!;
+    ctx.setTransform(res, 0, 0, res, WM * res, -y0 * res);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const dens = P / 2370;
+    // 1. the graded wash
+    const g = ctx.createLinearGradient(0, HORIZON, 0, y1);
+    for (const [y, c, a] of SEA_STOPS) g.addColorStop(clamp((y - HORIZON) / (y1 - HORIZON), 0, 1), rgba(c, a));
+    ctx.fillStyle = g;
+    ctx.fillRect(-WM, HORIZON, P + 2 * WM, y1 - HORIZON);
+    // 2. dragged bands: dark and lifted, rows spaced by perspective, longer and heavier toward the viewer
+    let y = HORIZON + 2;
+    let row = 0;
+    while (y < y1) {
+      const t = (y - HORIZON) / (y1 - HORIZON);
+      const sc = depthScale(y);
+      const nBands = Math.round((5 + 5 * (1 - t)) * dens);
+      for (let i = 0; i < nBands; i++) {
+        const len = (70 + 420 * sc) * rnd.range(0.6, 1.5);
+        const bx = rnd.range(-len * 0.5, P - len * 0.5);
+        const by = y + rnd.range(-0.5, 0.5) * (4 + 26 * sc);
+        const th = (1.2 + 9 * sc) * rnd.range(0.6, 1.3);
+        const dark = rnd.chance(0.55);
+        const col = dark ? rnd.pick(['#3F5863', '#4C6872', '#557783']) : rnd.pick(['#D4DFE0', '#E3E9E4', '#C3D3D6']);
+        const al = (dark ? 0.2 : 0.3) * rnd.range(0.55, 1) * (dark ? 0.6 + 0.6 * t : 1);
+        const line = archLine(bx, by, len, rnd.range(0.2, 1.6) * sc, rnd.range(0.2, 1.2) * sc, rnd.range(0, 6), 10);
+        const seed = rnd.int(0, 1e9);
+        for (const o of wraps(bx, bx + len, P)) {
+          brushBand(ctx, line.map(([px, py]) => [px + o, py] as [number, number]), brushProfile(th, 0.28), col, al, new Rand(seed), { layers: 2, bristles: Math.round(1 + 4 * sc), bristleAlpha: al * 0.8, amp: 0.05 });
+        }
+      }
+      y += 2.4 + 22 * Math.pow(t, 1.25) + rnd.range(0, 3 + 8 * t);
+      if (++row % 12 === 0) {
+        await tick();
+        if (!alive()) return;
+      }
     }
-    y += 2.4 + 22 * Math.pow(t, 1.25) + rnd.range(0, 3 + 8 * t);
-    if (++row % 12 === 0) await tick();
+    // 3. cat's-paws: soft dark patches where gusts darken the water
+    for (let i = 0; i < Math.round(26 * dens); i++) {
+      const py = HORIZON + 24 + Math.pow(rnd.next(), 0.8) * (y1 - HORIZON - 40);
+      const sc = depthScale(py);
+      const px = rnd.range(0, P);
+      const rx = rnd.range(120, 360) * (0.5 + sc);
+      const ry = rnd.range(5, 22) * (0.4 + sc);
+      const col = rnd.pick(['#34505C', '#3E5B66', '#4D6A74']);
+      const al = rnd.range(0.11, 0.2);
+      const seed = rnd.int(0, 1e9);
+      for (const o of wraps(px - rx * 1.4, px + rx * 1.4, P)) bloom(ctx, px + o, py, rx, ry, col, al, new Rand(seed), 5);
+    }
+    await tick();
+    // 4. the far edge: the horizon haze
+    const hz = ctx.createLinearGradient(0, HORIZON - 5, 0, HORIZON + 22);
+    hz.addColorStop(0, 'rgba(236,233,222,0)');
+    hz.addColorStop(0.35, 'rgba(236,233,222,0.7)');
+    hz.addColorStop(1, 'rgba(236,233,222,0)');
+    ctx.fillStyle = hz;
+    ctx.fillRect(-WM, HORIZON - 5, P + 2 * WM, 27);
+    granulate(cv, 11, res, 0.32);
+    // the sky lying on the water: a pale silver sheen under the low sun, and glints in it (its own small sprite)
+    {
+      const sx0 = -260;
+      const sw = 900;
+      const sy0 = HORIZON - 4;
+      const sh = 260;
+      const q = Math.min(res, 1.2);
+      const scv = makeCanvas(Math.ceil(sw * q), Math.ceil(sh * q));
+      const sg = scv.getContext('2d')!;
+      sg.setTransform(q, 0, 0, q, -sx0 * q, -sy0 * q);
+      sg.lineCap = 'round';
+      bloom(sg, 190, HORIZON + 48, 420, 44, '#F6F3E6', 0.36, rnd, 6);
+      bloom(sg, 250, HORIZON + 130, 320, 36, '#EDEFE6', 0.22, rnd, 5);
+      for (let i = 0; i < 120; i++) {
+        const px = 190 + rnd.gauss() * 190;
+        const py = HORIZON + 6 + Math.pow(rnd.next(), 1.3) * 220;
+        const sc = depthScale(py);
+        const len = (12 + 70 * sc) * rnd.range(0.5, 1.4);
+        brushBand(sg, archLine(px, py, len, 0.4 * sc, 0.5 * sc, rnd.range(0, 6), 6), brushProfile((0.8 + 3 * sc) * rnd.range(0.6, 1.1), 0.3), '#FBF9F0', rnd.range(0.25, 0.55), rnd, { layers: 2, bristles: 1 });
+      }
+      this.sheen = { cv: scv, x: sx0, y: sy0, w: sw, h: sh };
+    }
+    this.tile = cv;
+    this.res = res;
+    this.P = P;
+    this.y1 = y1;
   }
-  // 3. cat's-paws: soft dark patches where gusts darken the water
-  for (let i = 0; i < 26; i++) {
-    const py = HORIZON + 24 + Math.pow(rnd.next(), 0.8) * (y1 - HORIZON - 40);
-    const sc = depthScale(py);
-    bloom(ctx, rnd.range(x0, x1), py, rnd.range(120, 360) * (0.5 + sc), rnd.range(5, 22) * (0.4 + sc), rnd.pick(['#34505C', '#3E5B66', '#4D6A74']), rnd.range(0.11, 0.2), rnd, 5);
+
+  get ready(): boolean {
+    return !!this.tile;
   }
-  // 4. the sky lying on the water: a pale silver sheen under the low sun at the left, and glints in it
-  bloom(ctx, 190, HORIZON + 48, 420, 44, '#F6F3E6', 0.36, rnd, 6);
-  bloom(ctx, 250, HORIZON + 130, 320, 36, '#EDEFE6', 0.22, rnd, 5);
-  for (let i = 0; i < 120; i++) {
-    const px = 190 + rnd.gauss() * 190;
-    const py = HORIZON + 6 + Math.pow(rnd.next(), 1.3) * 220;
-    const sc = depthScale(py);
-    const len = (12 + 70 * sc) * rnd.range(0.5, 1.4);
-    brushBand(ctx, archLine(px, py, len, 0.4 * sc, 0.5 * sc, rnd.range(0, 6), 6), brushProfile((0.8 + 3 * sc) * rnd.range(0.6, 1.1), 0.3), '#FBF9F0', rnd.range(0.25, 0.55), rnd, { layers: 2, bristles: 1 });
+
+  /** the world rows the wash covers */
+  get rows(): { y0: number; y1: number } {
+    return { y0: this.y0, y1: this.y1 };
   }
-  await tick();
-  // 5. the far edge: the horizon haze, and a low far headland at the left that the sea runs out to
-  const hz = ctx.createLinearGradient(0, HORIZON - 5, 0, HORIZON + 22);
-  hz.addColorStop(0, 'rgba(236,233,222,0)');
-  hz.addColorStop(0.35, 'rgba(236,233,222,0.7)');
-  hz.addColorStop(1, 'rgba(236,233,222,0)');
-  ctx.fillStyle = hz;
-  ctx.fillRect(x0, HORIZON - 5, x1 - x0, 27);
-  const head: number[] = [];
-  const hx0 = -90;
-  const hx1 = 205;
-  for (let i = 0; i <= 18; i++) {
-    const t = i / 18;
-    head.push(hx0 + (hx1 - hx0) * t, HORIZON + 1 - 9 * Math.pow(Math.sin(Math.PI * t), 1.3) - 3 * Math.sin(t * 17) * Math.sin(Math.PI * t));
+
+  /** the wash across the view (world transform set) */
+  draw(ctx: CanvasRenderingContext2D, view: { x0: number; x1: number }): void {
+    const t = this.tile;
+    if (!t) return;
+    const P = this.P;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'medium';
+    // on whole device pixels, each copy's edges rounded as its neighbour's (no hairline between them)
+    const m = ctx.getTransform();
+    const Y0 = Math.round(m.d * this.y0 + m.f);
+    const Y1 = Math.round(m.d * this.y1 + m.f);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (let k = Math.floor(view.x0 / P); k * P < view.x1; k++) {
+      const X0 = Math.round(m.a * k * P + m.e);
+      const X1 = Math.round(m.a * (k + 1) * P + m.e);
+      const r = this.res;
+      ctx.drawImage(t, WM * r, 0, P * r, t.height, X0, Y0, X1 - X0, Y1 - Y0);
+    }
+    ctx.restore();
   }
-  head.push(hx1, HORIZON + 3, hx0, HORIZON + 3);
-  ctx.fillStyle = rgba('#A9B4B8', 0.5);
-  for (let i = 0; i < 3; i++) {
-    tracePoly(ctx, deform(head, rnd, 3, 0.02));
-    ctx.fill();
+
+  /** the sun's sheen on the water (drawn in the sky's space, so it stays under the sun) */
+  drawSheen(ctx: CanvasRenderingContext2D, alpha: number): void {
+    const s = this.sheen;
+    if (!s || alpha < 0.01) return;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(s.cv, s.x, s.y, s.w, s.h);
+    ctx.globalAlpha = 1;
   }
-  ctx.restore();
 }
 
 /* ------------------------------------------------------------------ the animated marks */
@@ -332,11 +417,13 @@ export class SeaMarks {
         });
       }
     };
-    add('swell', 190, 1, [0.45, 0.9], 1.5);
-    add('lift', 150, 1, [0.4, 0.85], 1.35);
-    add('chop', 150, 1, [0.4, 0.8], 1.2);
-    add('cap', 200, 0.85, [0.55, 1], 1.35);
-    add('crest', 70, 0.95, [0.6, 1], 1.15);
+    // (as many to the world unit along the course as there were across the harbor)
+    const k = (PAINT.x1 - PAINT.x0 + 600) / 2970;
+    add('swell', Math.round(190 * k), 1, [0.45, 0.9], 1.5);
+    add('lift', Math.round(150 * k), 1, [0.4, 0.85], 1.35);
+    add('chop', Math.round(150 * k), 1, [0.4, 0.8], 1.2);
+    add('cap', Math.round(200 * k), 0.85, [0.55, 1], 1.35);
+    add('crest', Math.round(70 * k), 0.95, [0.6, 1], 1.15);
     // draw order: far to near
     this.marks.sort((a, b) => a.y - b.y);
   }
@@ -357,7 +444,7 @@ export class SeaMarks {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
     const span = PAINT.x1 - PAINT.x0 + 600;
-    const left = PAINT.x0 - 300;
+    const vl = view.x0 - 300;
     const storm = env.storm;
     // the gentle marks are always there; caps come in with the wind; crests with the storm
     const capLevel = clamp(env.wind * 1.15 - 0.12, 0, 1);
@@ -377,7 +464,8 @@ export class SeaMarks {
       } else if (m.kind === 'chop') a *= 0.55 + 0.5 * env.wind;
       const w = m.spr.w * m.sc;
       const h = m.spr.h * m.sc;
-      const x = left + ((((m.x0 - left + phase * m.sp) % span) + span) % span);
+      // the marks repeat every span along the course: this one's copy nearest the view
+      const x = vl + ((((m.x0 - vl + phase * m.sp) % span) + span) % span);
       if (x + w < view.x0 || x > view.x1) continue;
       // the swell lifts and drops each mark; the larger the swell the more it rolls (and a cap runs with its wave)
       const y = m.y + swellAt(x + w / 2, m.y, t, env) * 1.3 + Math.sin(t * 1.1 + m.phase) * 0.35 * m.sc * env.swell;

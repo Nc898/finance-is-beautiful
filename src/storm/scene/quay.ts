@@ -1,5 +1,5 @@
 /**
- * The quay, the foreground: a working granite quay, painted once over the boats' water.
+ * The quay (harbor frame): a working granite quay along the harbor front, inside its sea wall (mole.ts), painted once.
  *  - the harbor front along the back: a footway of pale flags at the house fronts, then the road of granite setts in
  *    rows (seen from a little above: far wider than deep), puddles lying in it, a wet gutter, flush kerbstones;
  *  - the quay floor: big worn flags in courses that grow toward the viewer, each its own wash, wet and darker toward
@@ -11,8 +11,9 @@
  * The places in FIGURE_SPOTS are left bare for the fishermen a later builder adds.
  */
 import { Rand, clamp } from '../../scene/prng';
-import { makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
-import { FIGURE_SPOTS, HARBOR_FRONT_Y, PAINT, QUAY, quayEdgeX, quayFace } from './geom';
+import { rgba, tracePoly } from '../../scene/watercolor';
+import { makeCanvas } from './cpu';
+import { BASIN, FIGURE_SPOTS, HARBOR_FRONT_Y, QUAY, QUAY_FRONT, quayEdgeX, quayFace } from './geom';
 import { backrun, dab, pen, quad, wash, type Pt } from './art';
 import { brush, mix, paintForm, speckle } from './boatInk';
 import { brushBand } from './paintkit';
@@ -29,9 +30,10 @@ const GRANITE = ['#A9A598', '#9E9C94', '#B3AC9C', '#94928C', '#A8A090', '#8F9196
 const k = (y: number): number => 0.85 + (y - HARBOR_FRONT_Y) * 0.0062;
 /** the quay's perspective, for what stands on it (the fishermen) */
 export const quayK = k;
-/** where the handcart stands (its axle, world), and its height in the painting; the cart itself is the fishermen's
+/** where the handcart stands (its axle, harbor frame), on the road by the kerb: it is wheeled east along the road,
+ *  behind the east shoulder, to the market; the cart itself is the fishermen's
  *  (fishermen.ts moves it, so it is not painted into the quay) */
-export const CART_HOME = { x: 1170, y: 660 } as const;
+export const CART_HOME = { x: 1170, y: 634 } as const;
 
 /** is a point clear of every figure spot (with a margin)? */
 const clear = (x: number, y: number, m = 0): boolean => Object.values(FIGURE_SPOTS).every((s) => Math.hypot(x - s.x, (y - s.y) * 1.6) > s.r + m);
@@ -42,8 +44,10 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   const section = (n: number): Rand => (pos = new Rand(seed + 101 * n));
   const rnd = new Rand(seed + 1);
   const yb = HARBOR_FRONT_Y;
-  const y1 = PAINT.y1;
-  const x1 = Math.min(PAINT.x1, view.x1 + 40);
+  // the floor runs out to the sea wall's coping; the road runs on along the back of the basin
+  const y1 = QUAY_FRONT.copeY + 1;
+  const x1 = Math.min(QUAY_FRONT.headX + 4, view.x1 + 40);
+  const xRoad = Math.min(BASIN.x1 - 90, view.x1 + 40);
   // the plan runs to a fixed x whatever the screen (so it never reshuffles); only the painting stops at the view
   const XG = Math.max(2000, x1);
   const YG = 1080;
@@ -52,7 +56,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   // 1. one wash under the whole floor, so no paper shows between the stones
   const surface: number[] = [];
   for (let y = yb; y <= y1; y += 20) surface.push(xEdge(y), y);
-  surface.push(x1, y1, x1, yb);
+  surface.push(xEdge(y1), y1, x1, y1, x1, yb + 38, xRoad, yb + 38, xRoad, yb);
   const g = ctx.createLinearGradient(0, yb, 0, y1);
   g.addColorStop(0, rgba('#9C9A90', 1));
   g.addColorStop(0.4, rgba('#8E8E88', 1));
@@ -72,11 +76,11 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   /** across the road: 0 at the footway's kerb, 1 at the gutter */
   const across = (yy: number): number => clamp((yy - footY) / (kerbY - footY), 0, 1);
   ctx.fillStyle = rgba('#6C6E6C', 0.9);
-  ctx.fillRect(xEdge(yb) - 10, yb, x1 - xEdge(yb) + 10, kerbY - yb);
+  ctx.fillRect(xEdge(yb) - 10, yb, xRoad - xEdge(yb) + 10, kerbY - yb);
   {
     // the footway: one course of big pale flags, each its own wash, lit along the far edge
     const fr = new Rand(seed + 4401);
-    for (let x = xEdge(yb) - fr.range(0, 8); x < x1; ) {
+    for (let x = xEdge(yb) - fr.range(0, 8); x < xRoad; ) {
       const w = fr.range(7, 15) * k(yb);
       const c = mix(fr.pick(GRANITE), '#D2CCBA', 0.32);
       ctx.fillStyle = rgba(c, 0.94);
@@ -88,7 +92,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
     }
     // its kerb: a lit top, then the kerb's face, in shadow, down to the road
     const kl: Pt[] = [];
-    for (let x = xEdge(footY) - 4; x <= x1; x += 14) kl.push([x, footY - 0.5]);
+    for (let x = xEdge(footY) - 4; x <= xRoad; x += 14) kl.push([x, footY - 0.5]);
     brushBand(ctx, kl, () => 0.9, '#E6E0CE', 0.7, fr, { layers: 1, amp: 0.01 });
     brushBand(ctx, kl.map(([x, yy]) => [x, yy + 1.1] as Pt), () => 1.1, '#2A3036', 0.45, fr, { layers: 1, amp: 0.01 });
   }
@@ -102,7 +106,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
       const w = pos.range(3.4, 5.2) * (1 + 0.45 * t) * k(y);
       const c = pos.pick(GRANITE);
       const dk = pos.range(0, 0.25);
-      if (x > x1) {
+      if (x > xRoad) {
         x += w;
         continue;
       }
@@ -124,7 +128,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   // road, the camber's crown catching the sky, the gutter side wet and dark
   {
     const rx0 = xEdge(yb) - 10;
-    const rw = x1 - rx0;
+    const rw = xRoad - rx0;
     const fg = ctx.createLinearGradient(0, yb, 0, footY);
     fg.addColorStop(0, 'rgba(26,30,36,0.4)');
     fg.addColorStop(0.45, 'rgba(26,30,36,0.08)');
@@ -168,7 +172,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   // (seen from above: only their tops, a thin band; no face, so no step)
   {
     const gl: Pt[] = [];
-    for (let x = xEdge(kerbY - 1); x <= x1; x += 12) gl.push([x, kerbY - 0.9]);
+    for (let x = xEdge(kerbY - 1); x <= xRoad; x += 12) gl.push([x, kerbY - 0.9]);
     brushBand(ctx, gl, () => 1.5, '#2A3036', 0.42, rnd, { layers: 1, amp: 0.01 });
   }
   for (let x = xEdge(kerbY) - 6; x < XG; ) {
@@ -236,7 +240,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   for (let i = 0; i < 220; i++) {
     const py = kerbY + Math.pow(pos.next(), 1.1) * (YG - kerbY);
     const px = pos.range(xEdge(py), XG);
-    if (px > view.x1 + 40) continue;
+    if (px > Math.min(x1, view.x1 + 40) || py > y1 - 2) continue;
     const sc = k(py);
     const L = rnd.range(4, 12) * sc;
     brush(ctx, [[px, py], [px + L, py + rnd.range(-0.3, 0.3)]], rnd.range(0.4, 0.9) * sc, rnd.pick(['#5E6A4A', '#6D7A52', '#4A5A44', '#3E4A52']), 0.3, 0.8);
@@ -247,7 +251,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
     const py = kerbY + pos.next() * (YG - kerbY);
     const px = pos.range(xEdge(py) + 10, XG);
     const bc = pos.pick(['#4C5E6A', '#6C6A60', '#56626A', '#B8B2A0']);
-    if (px > view.x1 + 200) continue;
+    if (px > view.x1 + 200 || py > y1 + 20) continue;
     backrun(ctx, px, py, rnd.range(50, 150) * k(py) * 0.5, rnd.range(8, 22) * k(py) * 0.5, bc, 0.32, rnd);
   }
   const sheen = ctx.createLinearGradient(xEdge(700), 0, xEdge(700) + 160, 0);
@@ -264,7 +268,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
     const sc = k(py);
     const rx = pos.range(7, 22) * sc;
     const ry = rx * pos.range(0.12, 0.2);
-    if (!clear(px, py, rx * 0.6) || px > view.x1 + 60) continue;
+    if (!clear(px, py, rx * 0.6) || px > Math.min(x1, view.x1 + 60) - rx || py > y1 - ry * 2 - 3) continue;
     const pts: number[] = [];
     for (let a = 0; a < 16; a++) {
       const t = (a / 16) * Math.PI * 2;
@@ -292,9 +296,10 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   await tick();
   section(7);
   // 5. the edge: the wall's face in courses, the coping, steps and ladder
+  const yw = QUAY_FRONT.waterY + 1;
   const face: number[] = [];
-  for (let yy = QUAY.backY; yy <= y1; yy += 16) face.push(quayEdgeX(yy) - quayFace(yy), yy);
-  for (let yy = y1; yy >= QUAY.backY; yy -= 16) face.push(quayEdgeX(yy), yy);
+  for (let yy = QUAY.backY; yy <= yw; yy += 8) face.push(quayEdgeX(yy) - quayFace(yy), yy);
+  for (let yy = yw; yy >= QUAY.backY; yy -= 8) face.push(quayEdgeX(yy), yy);
   ctx.fillStyle = rgba('#6E7478', 0.97);
   tracePoly(ctx, face);
   ctx.fill();
@@ -302,7 +307,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   tracePoly(ctx, face);
   ctx.clip();
   let fy = QUAY.backY;
-  while (fy < y1) {
+  while (fy < yw) {
     const bh = 4.5 + (fy - QUAY.backY) * 0.05;
     let t = pos.range(-0.5, 0);
     while (t < 1.2) {
@@ -323,7 +328,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
     fy += bh;
   }
   // weed at the foot (wrack and green weed), damp streaks running down the face
-  for (let yy = QUAY.backY + 4; yy < y1; yy += pos.range(5, 11)) {
+  for (let yy = QUAY.backY + 4; yy < yw; yy += pos.range(5, 11)) {
     const sc = k(yy);
     const fx = quayEdgeX(yy) - quayFace(yy);
     dab(ctx, fx + rnd.range(0, 5) * sc, yy, rnd.range(4, 9) * sc, rnd.range(1.5, 4) * sc, pos.pick(['#445036', '#56623A', '#3A4A3A', '#6B5A36']), 0.6, rnd, 3, 1.2);
@@ -344,20 +349,20 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
     brush(ctx, [[tread(ya, 0) - 0.5, ya + 0.6], [tread(ya, u) + 0.5, ya + 0.6]], 0.7, '#F0EADA', 0.55, 0.6);
   }
   // the iron ladder further along, and rust stains under it
-  const ly = 800;
+  const ly = 694;
   for (const dx of [0.3, 0.62]) {
-    brush(ctx, [[quayEdgeX(ly) - quayFace(ly) * (1 - dx), ly], [quayEdgeX(ly + 70) - quayFace(ly + 70) * (1 - dx), ly + 70]], 1, '#2A2C2E', 0.9, 0.95);
+    brush(ctx, [[quayEdgeX(ly) - quayFace(ly) * (1 - dx), ly], [quayEdgeX(ly + 44) - quayFace(ly + 44) * (1 - dx), ly + 44]], 1, '#2A2C2E', 0.9, 0.95);
   }
-  for (let r = 0; r < 10; r++) {
+  for (let r = 0; r < 6; r++) {
     const yy = ly + 4 + r * 7;
     brush(ctx, [[quayEdgeX(yy) - quayFace(yy) * 0.7, yy], [quayEdgeX(yy) - quayFace(yy) * 0.38, yy]], 0.7, '#2A2C2E', 0.85, 0.5);
   }
   dab(ctx, quayEdgeX(ly + 40) - quayFace(ly + 40) * 0.5, ly + 46, 4, 18, '#8A4A2A', 0.2, rnd, 2);
   section(9);
   // the coping: one dressed block after another, lit on top, chipped, with a shadow under its lip
-  for (let yy = QUAY.backY - 2; yy < y1; ) {
+  for (let yy = QUAY.backY - 2; yy < y1 - 1; ) {
     const bl = pos.range(12, 22) * k(yy);
-    const yb3 = Math.min(y1, yy + bl);
+    const yb3 = Math.min(y1 - 1, yy + bl);
     const xa = quayEdgeX(yy);
     const xb2 = quayEdgeX(yb3);
     const cw = 3 + (yy - QUAY.backY) * 0.012;
@@ -368,7 +373,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
   }
   brushBand(ctx, Array.from({ length: 30 }, (_, i) => QUAY.backY + ((y1 - QUAY.backY) * i) / 29).map((yy) => [quayEdgeX(yy) - 1.8, yy] as Pt), (t) => 1 + 1.4 * t, '#22282E', 0.4, rnd, { layers: 1 });
   // iron rings let into the coping
-  for (const ry of [736, 868]) {
+  for (const ry of [712]) {
     ctx.strokeStyle = rgba('#2A2C2E', 0.9);
     ctx.lineWidth = 0.9 * k(ry);
     ctx.beginPath();
@@ -376,6 +381,7 @@ export async function paintQuay(ctx: CanvasRenderingContext2D, seed: number, tic
     ctx.stroke();
   }
   await tick();
+  basinWall(ctx, kerbY, section(11), rnd);
   // 6. the working quay
   props(ctx, section(10), rnd, view);
   // what the harbor front's shops set out on the pavement
@@ -600,20 +606,20 @@ function props(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: ViewRe
   // a box to sit on and a few corks at the mender's spot (the spot itself is left clear)
   fishBox(ctx, FIGURE_SPOTS.mend.x - 46, FIGURE_SPOTS.mend.y + 6, 15, 8.4, rnd, false);
   // coiled rope near the edge, and a mooring line from a bollard down over the edge
-  coil(ctx, 1150, 772, 1.35, rnd);
-  for (const by of [662, 790, 920]) {
+  coil(ctx, 1146, 714, 1.15, rnd);
+  for (const by of [662, 712]) {
     const bx = quayEdgeX(by) + 10 * k(by);
     bollard(ctx, bx, by, 0.9 * k(by), rnd);
   }
   {
-    const by = 790;
+    const by = 712;
     const bx = quayEdgeX(by) + 10 * k(by);
     brush(ctx, [[bx, by - 7], [bx - 8, by - 3], [quayEdgeX(by + 6) - 2, by + 8]], 1.2, '#8A7A58', 0.9, 0.4);
   }
   // an upturned punt on trestles further along, tarred, with its gunwale painted
-  if (vis(1700)) {
-    const bx = 1700;
-    const by = back + 30;
+  if (vis(1528)) {
+    const bx = 1528;
+    const by = 712;
     const hull = [bx - 52, by - 6, bx - 40, by - 18, bx - 10, by - 25, bx + 30, by - 23, bx + 54, by - 12, bx + 56, by - 6, bx + 20, by - 3, bx - 20, by - 3];
     dab(ctx, bx + 6, by + 6, 60, 4, '#20262A', 0.35, rnd, 2);
     paintForm(ctx, hull, '#3E3830', rnd, { alpha: 0.97, layers: 3, grain: 7, ink: '#1C1814', inkA: 0.6, inkW: 0.5, speck: 30, light: '#8A7B66' });
@@ -621,9 +627,9 @@ function props(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: ViewRe
     for (const tx of [bx - 30, bx + 30]) brush(ctx, [[tx, by - 3], [tx - 1, by + 7]], 1.8, '#26201A', 0.9, 0.9);
   }
   // gear at the near right: pots, a pile of floats and buoys, a dan pole leaning on them, a stack of boxes
-  if (vis(1400)) {
-    const gx = 1372;
-    const gy = 778;
+  if (vis(1440)) {
+    const gx = 1452;
+    const gy = 716;
     for (let c = 0; c < 3; c++) pot(ctx, gx + c * 13.5, gy, 1.28, rnd, c === 2);
     for (let c = 0; c < 2; c++) pot(ctx, gx + 6.5 + c * 13.5, gy - 9.8, 1.28, rnd);
     brush(ctx, [[gx - 12, gy + 2], [gx + 22, gy - 52]], 1.4, '#6A5440', 0.95, 0.95);
@@ -670,4 +676,35 @@ function props(ctx: CanvasRenderingContext2D, pos: Rand, rnd: Rand, view: ViewRe
   // a fish box and a basket at the head of the steps (where the catch comes up), clear of the hauler's spot
   fishBox(ctx, FIGURE_SPOTS.haul.x + 30, FIGURE_SPOTS.haul.y + 4, 15, 8.4, rnd, true);
   void pos;
+}
+
+/** the basin's back wall: the road's edge along the back of the basin, a coping and a short wet face down to the water */
+function basinWall(ctx: CanvasRenderingContext2D, kerbY: number, pos: Rand, rnd: Rand): void {
+  const x0 = BASIN.x0 - 2;
+  // (it ends where the shoulder's foot runs down into the basin on its slant)
+  const x1 = BASIN.x1 - 94;
+  const top = kerbY + 2.4;
+  const foot = BASIN.backY + 12;
+  const face = [x0, top, x1, top, x1, foot, x0, foot];
+  ctx.fillStyle = rgba('#6E7478', 0.97);
+  tracePoly(ctx, face);
+  ctx.fill();
+  for (let c = 0; c < 3; c++) {
+    const ya = top + 2 + ((foot - top - 2) * c) / 3;
+    const yb = top + 2 + ((foot - top - 2) * (c + 1)) / 3;
+    for (let x = x0 - pos.range(0, 8); x < x1; ) {
+      const w = pos.range(7, 14);
+      const a = Math.max(x0, x);
+      const b = Math.min(x1, x + w);
+      ctx.fillStyle = rgba(mix(pos.pick(['#8B8E90', '#7A8084', '#938F86', '#6F777C']), '#24404C', c * 0.2), 0.95);
+      ctx.fillRect(a + 0.3, ya + 0.3, b - a - 0.6, yb - ya - 0.6);
+      x += w;
+    }
+  }
+  for (let x = x0; x < x1; ) {
+    const w = pos.range(10, 18);
+    paintForm(ctx, quad([x + 0.3, top - 0.6], [x + w - 0.3, top - 0.6], [x + w - 0.3, top + 2], [x + 0.3, top + 2]), mix(pos.pick(GRANITE), '#D2CCBA', 0.35), rnd, { alpha: 0.97, layers: 1, lite: true, speck: 3, ink: '#22262A', inkA: 0.4, inkW: 0.3, light: '#FBF6EA' });
+    x += w;
+  }
+  for (let x = x0; x < x1; x += pos.range(5, 10)) dab(ctx, x, foot - 1, rnd.range(3, 7), rnd.range(1, 2), pos.pick(['#445036', '#56623A', '#3A4A3A']), 0.6, rnd, 3);
 }
