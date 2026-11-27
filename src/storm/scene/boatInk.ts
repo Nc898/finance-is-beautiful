@@ -301,6 +301,8 @@ export interface FormOpts {
   grain?: number;
   grainColor?: string;
   dash?: [number, number];
+  /** the contour's gaps (default 0.5 to 2.2 of the form's unit): big forms (the ship's sails) pass shorter ones */
+  gap?: [number, number];
   /** painted in the mirrored rig (rower and oars): the light comes from the other x */
   flip?: boolean;
   /** small forms: skip the wet-in-wet blooms (storm scene's addition, for the many small parts of 49 boats) */
@@ -384,7 +386,7 @@ export function paintForm(ctx: CanvasRenderingContext2D, poly: number[], base: s
       alpha: o.inkA ?? 0.62,
       w: o.inkW ?? 0.5,
       dash: o.dash ?? [4 * u, 12 * u],
-      gap: [0.5 * u, 2.2 * u],
+      gap: o.gap ?? [0.5 * u, 2.2 * u],
       center: [b.cx, b.cy],
       flip: o.flip,
     });

@@ -53,13 +53,14 @@ interface Look {
 const lvOf = (p: Part, pxPerUnit: number): HTMLCanvasElement => p.lv[clamp(Math.floor(Math.log2(Math.max(1, p.q / Math.max(0.05, pxPerUnit)))), 0, p.lv.length - 1)]!;
 
 /** a square sail warped into its belly: vertical strips of the flat cloth, their heads on the yard's slant, their feet
- *  sagging in the middle with the belly (backed: the other way) and drawn up toward the yard as it is clewed up */
-function drawSquare(g: CanvasRenderingContext2D, s: SailArt, x: number, yard: number, w: number, h: number, tilt: number, belly: number, clew: number, torn: number, px: number): void {
+ *  sagging in the middle with the belly (backed: the other way) and drawn up toward the yard as it is clewed up. Backed
+ *  and hove to (`shv` 0 … 1) the cloth shivers: a small flutter running across it, from `t` and the sail's phase `ph` */
+function drawSquare(g: CanvasRenderingContext2D, s: SailArt, x: number, yard: number, w: number, h: number, tilt: number, belly: number, clew: number, torn: number, px: number, shv = 0, t = 0, ph = 0): void {
   const N = 11;
   const lvC = lvOf(s.cloth, px);
   const lvT = lvOf(s.tears, px);
   const hh = h * (1 - 0.86 * clew);
-  const m = 2;
+  const m = 3.6;
   const full = (u: number): number => clamp(u, 0, 1);
   const draw = (src: HTMLCanvasElement, p: Part): void => {
     const pq = src.width / p.w;
@@ -67,12 +68,17 @@ function drawSquare(g: CanvasRenderingContext2D, s: SailArt, x: number, yard: nu
       const u0 = j / N;
       const u1 = (j + 1) / N;
       const um = (u0 + u1) / 2;
-      const sag = Math.pow(Math.sin(Math.PI * full(um)), 0.75) * 0.1 * h * belly * (1 - clew);
-      const head = yard + tilt * (um - 0.5) * w * 2 - 0.012 * h * belly * Math.sin(Math.PI * full(um));
+      // the flutter travels across the cloth: two slow waves of different pace, strongest in the middle of the sail
+      const fl = shv > 0 ? shv * (0.38 * Math.sin(t * 6.3 + ph - um * 4.1) + 0.22 * Math.sin(t * 10.1 + ph * 1.7 + um * 5.3)) * (0.55 + 0.45 * Math.sin(Math.PI * full(um))) : 0;
+      const b = belly + fl;
+      const sag = Math.pow(Math.sin(Math.PI * full(um)), 0.75) * 0.1 * h * b * (1 - clew);
+      const head = yard + tilt * (um - 0.5) * w * 2 - 0.012 * h * b * Math.sin(Math.PI * full(um));
       const foot = head + hh + sag;
       const sx0 = (-m - p.ox + u0 * (w + 2 * m)) * pq;
       const sxw = ((w + 2 * m) / N) * pq;
-      g.drawImage(src, sx0, (-m - p.oy) * pq, sxw, (h + 2 * m) * pq, x - m + u0 * (w + 2 * m), head - m, (w + 2 * m) / N + 0.45, foot - head + 2 * m);
+      // seen from the quarter the cloth's lee half is foreshortened, its weather half broad: the cloth reads as curved
+      const bx = (u: number): number => u + 0.055 * clamp(b, -1, 1) * Math.sin(Math.PI * u);
+      g.drawImage(src, sx0, (-m - p.oy) * pq, sxw, (h + 2 * m) * pq, x - m + bx(u0) * (w + 2 * m), head - m, (bx(u1) - bx(u0)) * (w + 2 * m) + 0.45, foot - head + 2 * m);
     }
   };
   draw(lvC, s.cloth);
@@ -83,12 +89,37 @@ function drawSquare(g: CanvasRenderingContext2D, s: SailArt, x: number, yard: nu
   }
 }
 
+/** a headsail furled along its stay: the roll of canvas tiled from the tack toward the head (three variants, each tile
+ *  a little thicker or thinner), grown as the sail is drawn in */
+function furl(g: CanvasRenderingContext2D, s: ForeAft, rolls: Part[], sq: number, px: number): void {
+  const dx = s.head[0] - s.tack[0];
+  const dy = s.head[1] - s.tack[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const n = Math.max(2, Math.round(len / 21));
+  const ang = Math.atan2(dy, dx);
+  const seg = len / n;
+  g.globalAlpha = clamp((sq - 0.08) / 0.5, 0, 1);
+  for (let i = 0; i < n; i++) {
+    const p = rolls[(i + Math.round(len)) % rolls.length]!;
+    const f = (i + 0.5) / n;
+    const th = (0.5 + 0.7 * sq) * (0.88 + 0.24 * (((i * 7) % 5) / 4)) * (1.12 - 0.22 * f);
+    g.save();
+    g.translate(s.tack[0] + dx * f, s.tack[1] + dy * f);
+    g.rotate(ang);
+    g.scale((seg + 1.6) / 24, th);
+    g.drawImage(lvOf(p, px), -14, -4.5, 28, 10);
+    g.restore();
+  }
+  g.globalAlpha = 1;
+}
+
 /** a fore-and-aft sail, drawn whole, or doused as `down` goes to 1: squeezed in toward its luff (the line from its tack to
- *  its head) until it hangs along the stay in a narrow roll */
-function drawFA(g: CanvasRenderingContext2D, s: ForeAft, down: number, torn: number, px: number): void {
+ *  its head) while a roll of canvas grows along the stay, until it hangs furled, tied with gaskets */
+function drawFA(g: CanvasRenderingContext2D, s: ForeAft, down: number, torn: number, px: number, rolls: Part[]): void {
+  const sq = sm(down);
   g.save();
   if (down > 0.001) {
-    const k = 1 - 0.86 * sm(down);
+    const k = 1 - 0.92 * sq;
     let ux = s.head[0] - s.tack[0];
     let uy = s.head[1] - s.tack[1];
     const l = Math.hypot(ux, uy) || 1;
@@ -107,6 +138,7 @@ function drawFA(g: CanvasRenderingContext2D, s: ForeAft, down: number, torn: num
     g.globalAlpha = 1;
   }
   g.restore();
+  if (sq > 0.08) furl(g, s, rolls, sq, px);
 }
 
 /** the topmast's fall as an angle about its cap (0 standing) */
@@ -122,50 +154,53 @@ export function topPoint(id: MastId, x: number, y: number, mast: number): [numbe
   return [m.x + dx * Math.cos(a) - dy * Math.sin(a), m.cap + dx * Math.sin(a) + dy * Math.cos(a)];
 }
 
-/** the body: every part in its place for this look (the origin at the mainmast's foot on the waterline) */
-function compose(g: CanvasRenderingContext2D, art: ShipArt, L: Look, px: number): void {
-  const under = 1 - L.back;
+/** one square sail in its place: its belly, its clewing up, its fall with the topmast and the bunt it gathers into */
+function drawTier(g: CanvasRenderingContext2D, art: ShipArt, id: 'fore' | 'main', i: number, back: number, mast: number, torn: number, px: number, t: number): void {
+  const m = MASTS[id];
+  const tr = m.tiers[i]!;
+  const upper = i > 0;
+  const a = upper ? fallAngle(id, mast) : 0;
+  const furled = i === 0 || i === 3 ? sm(back) : 0;
+  const wreck = sm(mast) * (upper ? 1 : 0);
+  const clew = Math.max(furled, 0.55 * wreck);
+  // the topsails are backed hove to (their belly the other way), and shiver while they are
+  const backed = i === 1 || i === 2;
+  const belly = (backed ? 1 - 1.7 * sm(back) : 1 - back) * (1 - 0.8 * wreck);
+  const shv = backed ? sm(back) * (1 - wreck) : 0;
+  g.save();
+  if (a !== 0) {
+    g.translate(m.x, m.cap);
+    g.rotate(a);
+    g.translate(-m.x, -m.cap);
+  }
+  drawSquare(g, art.square[id][i]!, m.x - tr.w / 2, tr.yard, tr.w, tr.foot - tr.yard, tr.tilt, belly, clew, Math.max(torn, wreck), px, shv, t, (id === 'main' ? 0.7 : 2.9) + i * 1.9);
+  if (clew > 0.08) {
+    g.globalAlpha = sm((clew - 0.08) / 0.4);
+    const b = art.bunt;
+    g.save();
+    g.translate(m.x - tr.w / 2, tr.yard);
+    g.scale(tr.w / 64, 1);
+    g.drawImage(lvOf(b, px), b.ox, b.oy, b.w, b.h);
+    g.restore();
+    g.globalAlpha = 1;
+  }
+  g.restore();
+}
+
+/** the body, in two pictures with the topsails between them (drawn live: they shiver hove to). `under`: the hull, the
+ *  headsails, the courses and topgallants, the gaff topsail. `over`: the standing rig, the topmasts and the stumps.
+ *  (the origin at the mainmast's foot on the waterline) */
+function composeUnder(g: CanvasRenderingContext2D, art: ShipArt, L: Look, px: number): void {
   const down = sm(L.back);
   const T = L.torn;
   const hull = art.hull;
   g.drawImage(lvOf(hull, px), hull.ox, hull.oy, hull.w, hull.h);
-  // headsails and staysails (hanked down hove to), the spanker
-  art.staysails.forEach((s) => drawFA(g, s, down, T, px));
-  art.jibs.forEach((s) => drawFA(g, s, down, T, px));
-  drawFA(g, art.spanker, 0, T, px);
-  // the square sails: the courses clew up hove to, the topsails are backed, the topgallants furled
-  const sails = (id: 'fore' | 'main'): void => {
-    const m = MASTS[id];
-    m.tiers.forEach((t, i) => {
-      const upper = i > 0;
-      const a = upper ? fallAngle(id, L.mast) : 0;
-      const furl = i === 0 || i === 3 ? sm(L.back) : 0;
-      const wreck = sm(L.mast) * (upper ? 1 : 0);
-      const clew = Math.max(furl, 0.55 * wreck);
-      const belly = (i === 1 || i === 2 ? 1 - 1.7 * sm(L.back) : under) * (1 - 0.8 * wreck);
-      const tr = Math.max(T, wreck);
-      g.save();
-      if (a !== 0) {
-        g.translate(m.x, m.cap);
-        g.rotate(a);
-        g.translate(-m.x, -m.cap);
-      }
-      drawSquare(g, art.square[id][i]!, m.x - t.w / 2, t.yard, t.w, t.foot - t.yard, t.tilt, belly, clew, tr, px);
-      if (clew > 0.08) {
-        g.globalAlpha = sm((clew - 0.08) / 0.4);
-        const b = art.bunt;
-        g.save();
-        g.translate(m.x - t.w / 2, t.yard);
-        g.scale(t.w / 64, 1);
-        g.drawImage(lvOf(b, px), b.ox, b.oy, b.w, b.h);
-        g.restore();
-        g.globalAlpha = 1;
-      }
-      g.restore();
-    });
-  };
-  sails('main');
-  sails('fore');
+  // headsails and staysails (hanked down hove to, furled along their stays), the spanker
+  art.staysails.forEach((s) => drawFA(g, s, down, T, px, art.rolls));
+  art.jibs.forEach((s) => drawFA(g, s, down, T, px, art.rolls));
+  drawFA(g, art.spanker, 0, T, px, art.rolls);
+  // the courses clew up hove to, the topgallants are furled
+  for (const id of ['main', 'fore'] as const) for (const i of [0, 3]) drawTier(g, art, id, i, L.back, L.mast, T, px, 0);
   // the gaff topsail goes down with the mizzen's topmast
   g.save();
   const am = fallAngle('mizzen', L.mast);
@@ -174,8 +209,16 @@ function compose(g: CanvasRenderingContext2D, art: ShipArt, L: Look, px: number)
     g.rotate(am);
     g.translate(-MASTS.mizzen.x, -MASTS.mizzen.cap);
   }
-  drawFA(g, art.gaffTop, Math.max(down * 0.9, 0.7 * sm(L.mast)), Math.max(T, sm(L.mast)), px);
+  drawFA(g, art.gaffTop, Math.max(down * 0.9, 0.7 * sm(L.mast)), Math.max(T, sm(L.mast)), px, art.rolls);
   g.restore();
+}
+
+/** the topsails of both masts, live: continuous in the posture, the fall and the tearing, shivering while backed */
+function drawTopsails(g: CanvasRenderingContext2D, art: ShipArt, back: number, mast: number, torn: number, px: number, t: number): void {
+  for (const id of ['main', 'fore'] as const) for (const i of [1, 2]) drawTier(g, art, id, i, back, mast, torn, px, t);
+}
+
+function composeOver(g: CanvasRenderingContext2D, art: ShipArt, L: Look, px: number): void {
   // the standing rig over the canvas, then the topmasts (turned about the cap once they are down)
   const base = art.base;
   g.drawImage(lvOf(base, px), base.ox, base.oy, base.w, base.h);
@@ -230,6 +273,8 @@ export class MarketShip {
   x0 = 0;
   x1 = 0;
   private cv: HTMLCanvasElement | null = null;
+  /** the picture's second layer, the standing rig over the topsails */
+  private cvT: HTMLCanvasElement | null = null;
   private key = '';
   private ds = 1;
   /** how the picture was last drawn (the mainmast's foot and the truck, in the world) */
@@ -294,18 +339,22 @@ export class MarketShip {
     const W = Math.ceil((B.x1 - B.x0) * SHIP_S * ds);
     const H = Math.ceil((B.y1 - B.y0) * SHIP_S * ds);
     if (!this.cv) this.cv = makeDrawCanvas(W, H);
-    const cv = this.cv;
-    if (cv.width !== W || cv.height !== H) {
-      cv.width = W;
-      cv.height = H;
-    }
-    const g = cv.getContext('2d')!;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, W, H);
-    g.setTransform(SHIP_S * ds, 0, 0, SHIP_S * ds, -B.x0 * SHIP_S * ds, -B.y0 * SHIP_S * ds);
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'medium';
-    compose(g, art, L, SHIP_S * ds);
+    if (!this.cvT) this.cvT = makeDrawCanvas(W, H);
+    // two pictures: the body under the topsails and the rig over them (the topsails are drawn live between, they shiver)
+    [this.cv, this.cvT].forEach((cv, k) => {
+      if (cv.width !== W || cv.height !== H) {
+        cv.width = W;
+        cv.height = H;
+      }
+      const g = cv.getContext('2d')!;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, W, H);
+      g.setTransform(SHIP_S * ds, 0, 0, SHIP_S * ds, -B.x0 * SHIP_S * ds, -B.y0 * SHIP_S * ds);
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'medium';
+      if (k === 0) composeUnder(g, art, L, SHIP_S * ds);
+      else composeOver(g, art, L, SHIP_S * ds);
+    });
     this.key = key;
     this.ds = ds;
     this.paints++;
@@ -371,7 +420,15 @@ export class MarketShip {
     ctx.save();
     ctx.rotate(pitch);
     ctx.transform(1, 0, -lean, 1, 0, 0);
-    ctx.drawImage(cvs, SHIP_BOX.x0 * SHIP_S, SHIP_BOX.y0 * SHIP_S, (cvs.width / this.ds), (cvs.height / this.ds));
+    const bw = cvs.width / this.ds;
+    const bh = cvs.height / this.ds;
+    ctx.drawImage(cvs, SHIP_BOX.x0 * SHIP_S, SHIP_BOX.y0 * SHIP_S, bw, bh);
+    // the topsails, live (they shiver hove to), then the rig over them
+    ctx.save();
+    ctx.scale(SHIP_S, SHIP_S);
+    drawTopsails(ctx, art, this.back, this.mast, L.torn, SHIP_S * ds, t);
+    ctx.restore();
+    ctx.drawImage(this.cvT!, SHIP_BOX.x0 * SHIP_S, SHIP_BOX.y0 * SHIP_S, bw, bh);
     this.dressed(ctx, art, L, t, env, under, back, gust, ds);
     this.lip(ctx, water, t, env, awash, ds);
     this.spray(ctx, water, env, under, back, awash, burst, ds);
