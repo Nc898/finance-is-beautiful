@@ -19,7 +19,7 @@
  */
 import { clamp, lerp, sstep } from '../../vine/scene/gardenerMath';
 import { KAPPA } from '../../vine/scene/gardenerDims';
-import { FIGURE_SPOTS, QUAY_FRONT, quayEdgeX, quayFace } from './geom';
+import { FIGURE_SPOTS, QUAY_FRONT, QUAY_STEPS } from './geom';
 import { CART_HOME, quayK } from './quay';
 import { Figure, type Held, type W3 } from './fisherFigure';
 import { buildFisherSet, fillHoods, fillViews, type FisherId } from './fisherArt';
@@ -40,36 +40,34 @@ const quayScale = (y: number): number => personH(y) / 122;
 /** world px per metre on the quay at y */
 const pxm = (y: number): number => personH(y) / 1.75;
 /** the skipper on the sea wall */
-const SKIPPER_H = 17.5;
+const SKIPPER_H = 24;
 /** how far the parapet in front of him stands above his feet (harbor frame): below it he is hidden */
-const SKIPPER_CLIP_H = 5;
+const SKIPPER_CLIP_H = 6.5;
 /** the parapet's top in front of the skipper (harbor frame y): the skipper is drawn clipped above it */
-export const SKIPPER_CLIP = QUAY_FRONT.copeY - 2 - SKIPPER_CLIP_H;
+export const SKIPPER_CLIP = QUAY_FRONT.topY - 2 - SKIPPER_CLIP_H;
 
 /* ------------------------------------------------------------------ places (world) */
 
 const MENDER_YAW = 1.75;
 /** the mender's box seat (its foot's middle), and the heap of his net beside it */
-const SEAT = { x: 1229, y: 696.5 } as const;
-const HEAP = { x: 1251, y: 703.5 } as const;
+const SEAT = { x: 1229, y: 663.5 } as const;
+const HEAP = { x: 1251, y: 670.5 } as const;
 /** where he stands to take up or set down the heap */
-const HEAP_STAND = { x: 1242, y: 700.5 } as const;
+const HEAP_STAND = { x: 1242, y: 667.5 } as const;
 
-/** the quay steps: one point per tread, top (at the quay's edge) to the bottom (at the water) */
+/** the quay steps, let into the wall's face and running down it (quay wall, mole.ts): one point per tread, top (at the
+ *  quay's edge) to the bottom (at the water). The figure keeps the quay's scale down them (quayK is clamped to the strip). */
 const TREADS: P[] = (() => {
   const out: P[] = [];
-  const sy0 = FIGURE_SPOTS.haul.y - 18;
-  const sy1 = sy0 + 46;
-  for (let s = 0; s < 9; s++) {
-    const y = sy0 + ((sy1 - sy0) * (s + 0.5)) / 9;
-    const u = (s + 1) / 10;
-    out.push({ x: quayEdgeX(y) - quayFace(y) * u * (s === 8 ? 0.88 : 0.55), y });
+  for (let s = 0; s < QUAY_STEPS.n; s++) {
+    const t = (s + 0.5) / QUAY_STEPS.n;
+    out.push({ x: QUAY_STEPS.x + QUAY_STEPS.dx * (s + 0.5) + QUAY_STEPS.w / 2, y: QUAY_STEPS.y0 + (QUAY_STEPS.y1 - QUAY_STEPS.y0) * t + 1.2 });
   }
   return out;
 })();
-const STAIR_HEAD = { x: 1012, y: 663 } as const;
+const STAIR_HEAD = { x: QUAY_STEPS.x - 6, y: 668 } as const;
 /** the punt at the foot of the steps (its waterline's middle), and its hold's hatch (local metres from that) */
-const PUNT_AT = { x: 957.5, y: 712 } as const;
+const PUNT_AT = { x: QUAY_STEPS.x + QUAY_STEPS.dx * 8.5 + QUAY_STEPS.w / 2 - 21, y: 745 } as const;
 const HATCH_X = 1.42;
 
 /** the stack: its foot, the hauler's place to set a box on it, the stacker's place beside it */
@@ -80,15 +78,15 @@ const PICK = { x: STACK.x + 8.5, y: STACK.y + 0.6 } as const;
 const STACK_YAW = Math.PI / 2;
 const STACKER_HOME = { x: PICK.x + 3, y: PICK.y - 1 } as const;
 /** where the hauler waits with a box while the stacker is at the stack */
-const DROP_WAIT = { x: DROP.x - 26, y: DROP.y + 14 } as const;
+const DROP_WAIT = { x: DROP.x - 26, y: DROP.y - 9 } as const;
 /** the handcart: its axle at home, the lane it runs along, where the stacker stands to load it (behind it) */
 const CART_Y = CART_HOME.y;
 const LOAD = { x: CART_HOME.x - 1, y: CART_Y - 5 } as const;
 const CART_MAX = 4;
 
 /** the routes: the hauler's along the front of the quay, the stacker's behind the stack and along the back */
-const HAUL_OUT: P[] = [{ x: 1036, y: 674 }, { x: 1130, y: 692 }, { x: 1320, y: 692 }, DROP];
-const HAUL_BACK: P[] = [{ x: 1320, y: 694 }, { x: 1130, y: 694 }, { x: 1034, y: 675 }, STAIR_HEAD];
+const HAUL_OUT: P[] = [{ x: 1062, y: 664 }, { x: 1100, y: 657 }, { x: 1320, y: 657 }, { x: 1356, y: 662 }, DROP];
+const HAUL_BACK: P[] = [{ x: 1356, y: 662 }, { x: 1320, y: 657 }, { x: 1100, y: 657 }, { x: 1060, y: 664 }, STAIR_HEAD];
 const STACKER_TO_CART: P[] = [{ x: PICK.x + 2, y: CART_Y - 9 }, { x: 1210, y: CART_Y - 8 }, LOAD];
 const STACKER_FROM_CART: P[] = [{ x: 1210, y: CART_Y - 8 }, { x: PICK.x + 2, y: CART_Y - 9 }, PICK];
 
@@ -204,7 +202,7 @@ export class HarborLife {
   constructor() {
     const sk = this.skipperSpot();
     this.mender = new Figure('mender', SEAT.x, SEAT.y + 2.5, MENDER_YAW, 11, quayScale);
-    this.hauler = new Figure('hauler', STAIR_HEAD.x + 20, STAIR_HEAD.y + 8, Math.PI, 23, quayScale);
+    this.hauler = new Figure('hauler', STAIR_HEAD.x + 20, STAIR_HEAD.y - 1, Math.PI, 23, quayScale);
     this.stacker = new Figure('stacker', STACKER_HOME.x, STACKER_HOME.y, Math.PI, 37, quayScale);
     this.skipper = new Figure('skipper', sk.x, sk.y, sk.yaw, 51, () => SKIPPER_H / 122);
     this.mender.glances = false;
@@ -235,13 +233,13 @@ export class HarborLife {
   /** the skipper on the sea wall's walkway, behind its parapet (his legs hidden by it: see SKIPPER_CLIP), looking out
    *  over the water toward the course */
   skipperSpot(): { x: number; y: number; yaw: number } {
-    return { x: FIGURE_SPOTS.skipper.x, y: QUAY_FRONT.copeY - 2, yaw: Math.PI / 2 - 0.5 };
+    return { x: FIGURE_SPOTS.skipper.x, y: QUAY_FRONT.topY - 2, yaw: Math.PI / 2 - 0.5 };
   }
 
   /** the top of the parapet beside the skipper (world), for a hand */
   parapet(dx: number): W3 {
     const x = FIGURE_SPOTS.skipper.x + dx;
-    return { x, y: QUAY_FRONT.copeY - 1.8, h: SKIPPER_CLIP_H + 0.6 };
+    return { x, y: QUAY_FRONT.topY - 1.8, h: SKIPPER_CLIP_H + 0.6 };
   }
 
   /* ---------------------------------------------------------------- painting */
@@ -685,7 +683,7 @@ class Mender extends Worker implements WorkerBase {
           this.heapShown = 0;
           f.hold(1, null, 0, 0.6);
           const d = this.life.doors.mender;
-          this.setRoute([{ x: HEAP_STAND.x + 4, y: 690 }, { x: d.x - 4, y: 642 }, d]);
+          this.setRoute([{ x: HEAP_STAND.x + 4, y: 661 }, { x: d.x - 4, y: 642 }, d]);
           this.go('toDoor');
         }
         break;
@@ -704,7 +702,7 @@ class Mender extends Worker implements WorkerBase {
         f.hold(0, this.bundleGrip(), 1, 0.3);
         if (!m.shelter && this.t > 3) {
           const d = this.life.doors.mender;
-          this.setRoute([{ x: d.x - 4, y: 642 }, { x: HEAP_STAND.x + 4, y: 690 }, HEAP_STAND]);
+          this.setRoute([{ x: d.x - 4, y: 642 }, { x: HEAP_STAND.x + 4, y: 661 }, HEAP_STAND]);
           this.go('toHeap');
         }
         break;
@@ -864,7 +862,7 @@ class Hauler extends Worker implements WorkerBase {
       this.go('sheltered');
       return;
     }
-    const at = { x: STAIR_HEAD.x + 24, y: STAIR_HEAD.y + 9 };
+    const at = { x: STAIR_HEAD.x + 24, y: STAIR_HEAD.y - 1 };
     f.placeAt(at.x, at.y, Math.PI - 0.3, { hood: f.hasHood && m.hood ? 1 : 0, hunch: clamp((m.storm - 0.08) / 0.4, 0, 1) * 0.8 });
     this.setRoute([STAIR_HEAD]);
     this.go('toSteps');
@@ -1051,7 +1049,7 @@ class Hauler extends Worker implements WorkerBase {
         if (this.hoodWork(h)) break;
         if (!m.shelter && this.t > 3) {
           const d = this.life.doors.hauler;
-          this.setRoute([{ x: d.x - 6, y: 648 }, { x: DROP.x - 2, y: DROP.y + 8 }, ...HAUL_BACK]);
+          this.setRoute([{ x: d.x - 6, y: 648 }, { x: DROP.x - 2, y: DROP.y - 8 }, ...HAUL_BACK]);
           this.go('toSteps');
         }
         break;
@@ -1063,8 +1061,8 @@ class Hauler extends Worker implements WorkerBase {
     const d = this.life.doors.hauler;
     const p = this.fig.pos();
     const r: P[] = [];
-    if (p.x < 1300) r.push({ x: 1300, y: Math.max(684, p.y) });
-    r.push({ x: DROP.x - 2, y: DROP.y + 8 }, { x: d.x - 6, y: 648 }, d);
+    if (p.x < 1300) r.push({ x: 1300, y: Math.max(657, Math.min(664, p.y)) });
+    r.push({ x: DROP.x - 2, y: DROP.y - 8 }, { x: d.x - 6, y: 648 }, d);
     this.setRoute(r);
     this.go('toShelter');
   }

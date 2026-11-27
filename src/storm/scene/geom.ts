@@ -47,9 +47,10 @@ export const frameX = (x: number): number => HOME.hx + (x - HOME.x) / HOME.k;
 export const frameY = (y: number): number => HOME.hy + (y - HOME.y) / HOME.k;
 /** the harbor frame's rect the home painting covers (and the world rect it lands on, homeX/homeY of it) */
 export const HOME_PLAN = { x0: 420, x1: 2620, y0: -20, y1: 820 } as const;
-/** the sea wall along the quay's front: its coping, its foot in the water, and the quay's head where it ends (the
- *  lighthouse stands on it); the basin lies east of it, the east headland beyond (all harbor frame) */
-export const QUAY_FRONT = { copeY: 726, waterY: 740, x0: 1004, headX: 1600 } as const;
+/** the sea wall along the quay's front, seen from the sea (all harbor frame): the quay's own wall stands tall from the
+ *  water (waterY) to its top edge (topY), where the narrow strip of the quay's top lies behind it; from the quay's head
+ *  (headX) the low breakwater (coping at copeY) runs on to the light; the basin lies behind that, the east headland beyond */
+export const QUAY_FRONT = { copeY: 726, topY: 674, waterY: 740, x0: 1004, headX: 1600 } as const;
 /** the basin between the quay's head and the east headland, in front of the harbor front's east end (harbor frame) */
 export const BASIN = { x0: 1600, x1: 1880, backY: 646 } as const;
 
@@ -65,11 +66,10 @@ export function moleY(x: number): number {
 }
 /** height of the sea wall's face, from the water to the top of its parapet's walkway */
 export function moleFace(x: number): number {
-  void x;
-  return QUAY_FRONT.waterY - QUAY_FRONT.copeY + 2;
+  return QUAY_FRONT.waterY - (x < QUAY_FRONT.headX ? QUAY_FRONT.topY : QUAY_FRONT.copeY) + 2;
 }
 /** the walkway along the top of the sea wall: where the skipper can stand (harbor frame x range) */
-export const MOLE_WALK = { x0: 1280, x1: 1560 } as const;
+export const MOLE_WALK = { x0: 1440, x1: 1580 } as const;
 /** the light on the breakwater's round head, as tall as the approved one (the breakwater runs on from the quay's head) */
 export const LIGHTHOUSE = { x: 1786, baseY: 723, height: 128, baseW: 34 } as const;
 
@@ -98,10 +98,13 @@ export function quayFace(y: number): number {
   return 16 + Math.max(0, y - QUAY.backY) * 0.1;
 }
 /** where fishermen can stand and work on the quay (world rect) and on the harbor wall's walkway */
-export const QUAY_FIGURE_ZONE = { x0: 1110, x1: 1480, y0: 650, y1: 770 } as const;
+export const QUAY_FIGURE_ZONE = { x0: 1040, x1: 1440, y0: 650, y1: 673 } as const;
 /** the lifeboat station: the foot of its boathouse's front, on a platform at the foot of the headland's cliff; its
  *  slipway runs down to the left into the water between the headland and the mole (no boat sails there) */
 export const LIFEBOAT = { x: 906, y: 455 } as const;
+/** the flight of steps let into the quay wall's face (harbor frame): n treads running down from the quay's top edge (y0,
+ *  at x) to the water (y1), each dx further along and w wide; the hauler climbs them from the punt at their foot */
+export const QUAY_STEPS = { x: 1062, y0: 674, y1: 734, n: 9, dx: 4.6, w: 13 } as const;
 /** the harbor-front road along the back of the quay: the town's lowest row of buildings stands on it (y of their fronts) */
 export const HARBOR_FRONT_Y = 607;
 /**
@@ -113,10 +116,10 @@ export const HARBOR_FRONT_Y = 607;
  *  - skipper: on the mole's walkway (MOLE_WALK), looking out to sea.
  */
 export const FIGURE_SPOTS = {
-  mend: { x: 1236, y: 700, r: 24 },
-  haul: { x: 1072, y: 676, r: 22 },
-  stack: { x: 1400, y: 662, r: 20 },
-  skipper: { x: 1468, y: 720, r: 14 },
+  mend: { x: 1236, y: 667, r: 24 },
+  haul: { x: 1052, y: 667, r: 22 },
+  stack: { x: 1400, y: 659, r: 20 },
+  skipper: { x: 1500, y: 672, r: 14 },
 } as const;
 
 /* ------------------------------------------------------------------ the fleet's water */

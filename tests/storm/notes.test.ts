@@ -79,6 +79,10 @@ describe('the labels\' words', () => {
     const t10 = labelText(10, monthRow(10, 0, LAST));
     expect(t10.spreadHead).toBe('Portfolios of 10 industries');
     expect(t10.fleetNote).toMatch(/^Best industry: \S/);
+    // at the moment the money goes to sea every industry is level: no best or worst is named
+    const t0 = labelText(10, monthRow(10, 0, -1));
+    expect(t0.fleetNote).toBe('Every industry level at the start');
+    expect(t0.fleetWorst).toBe('');
     expect(t10.fleetWorst).toMatch(/^Worst industry: \S/);
     expect(t10.fleetCourse).toMatch(/^(Past the \$[\d,.]+( million)? buoy|Leaving home port|Just behind home|Behind the \$[\d,]+ stake)$/);
   });

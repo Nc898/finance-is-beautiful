@@ -167,13 +167,15 @@ export function labelText(n: number, row: MonthRow): LabelText {
   }
   const { best, worst } = bestAndWorst(row.boats);
   const single = n === 1;
+  const level = best.multiple === worst.multiple;
   const sp = row.spread;
   return {
     fleetCount: industriesPhrase(n),
     fleetValue: formatCurrency(row.fleetValue),
     fleetCourse: courseLine(courseD(row.fleetValue)),
-    fleetNote: single ? boatName(best.industry) : `Best industry: ${boatName(best.industry)}`,
-    fleetWorst: single ? '' : `Worst industry: ${boatName(worst.industry)}`,
+    // (at the moment the money goes to sea every industry is level: there is no best or worst yet)
+    fleetNote: single ? boatName(best.industry) : level ? 'Every industry level at the start' : `Best industry: ${boatName(best.industry)}`,
+    fleetWorst: single || level ? '' : `Worst industry: ${boatName(worst.industry)}`,
     wholeCourse: courseLine(courseD(row.wholeValue)),
     spreadHead: single ? 'Single industries' : `Portfolios of ${n} industries`,
     spreadRange: rangeParts(sp),
@@ -182,7 +184,7 @@ export function labelText(n: number, row: MonthRow): LabelText {
     wholeSub: `All ${FLEET_MAX} industries, equal shares`,
     date: row.shortLabel,
     sentence: `${row.label}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}. ${courseLine(courseD(row.fleetValue))}. ${
-      single ? `Its industry is ${boatName(best.industry)}.` : `Its best industry is ${boatName(best.industry)}, its worst ${boatName(worst.industry)}.`
+      single ? `Its industry is ${boatName(best.industry)}.` : level ? 'Every industry is level at the start.' : `Its best industry is ${boatName(best.industry)}, its worst ${boatName(worst.industry)}.`
     } Portfolios of ${industriesPhrase(n)} range ${rangeSentence(sp)}. ${behindSentence(sp)}. The whole market is worth ${formatCurrency(row.wholeValue)}. ${courseLine(courseD(row.wholeValue))}.`,
   };
 }
