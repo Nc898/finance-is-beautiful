@@ -8,7 +8,8 @@ sailed is what it is worth**. Once approved, this replaces the Scene, labels and
 - **Why:** the demo did not meet the bar for readability and ease of understanding. Bad periods looked understated,
   the diversification lesson was not obvious, there was no destination and no comparison of two.
 - **Direction:** "The voyage" (over keeping the harbor with a comparison added, or distance as time).
-- **The comparison:** your portfolio in one lane, the whole market (all 49 industries as one convoy) in the other.
+- **The comparison:** your portfolio in one lane, the whole market in the other. (2026-11-27, the owner's choice in
+  review: the market is ONE big ship, not a convoy of 49: the convoy crowded into a mass. See "The market's ship".)
   The slider and the picks stay.
 - **The course:** a buoy at every doubling, and two harbors as destinations: $100,000 and $1 million.
 - **The spread:** ghost sails of other portfolios your size, with the spread box kept, smaller.
@@ -52,10 +53,16 @@ finish behind it.
 - **Your convoy:** your n boats sail in a tight formation centered on your portfolio's position. They pool their catch,
   so the convoy moves as one (buy and hold, equal shares at the start: the convoy's position is the portfolio's
   value). One industry is a lone boat. Each boat keeps its name.
-- **The market's convoy:** all 49 boats, the same formation rules, in the far lane, labeled once "The market".
+- **The market's ship** (2026-11-27, replacing the market's convoy): one three-masted sailing ship in the far lane, in
+  the boats' ink and wash, labeled "The market", with a line of 49 small pennants dressed between its masts (one per
+  industry) and the market's flag at the mainmast head, exactly at the market's position on the course. Its size shows
+  that it carries all 49 industries, never more money: both lanes start at $10,000 and position stays the only measure
+  of value (said on the page: "One ship carries all 49 industries."). It takes the market's weather and the damage
+  stages by the market's own fall (torn sails at 20%, the fore and mizzen topmasts down at 50%, as in 1974), is driven
+  back hove to as the boats are, and has its own squall. Nothing tows it.
 - **Towing:** a boat in your convoy whose own industry is battered (see damage) is taken in tow by its neighbor, a line
   visible between them. So a convoy keeps its wrecks with it: the cause is on screen. A lone boat has no one to tow it.
-- **With 49 industries** your convoy is the market's, side by side and level. **With none** (Clear selection) your
+- **With 49 industries** your convoy sails level with the market's ship. **With none** (Clear selection) your
   lane is empty until you tick industries.
 
 ## Ghost sails (the spread made visible)
@@ -113,7 +120,7 @@ every time, so scrubbing rebuilds it exactly:
 
 ## Intro and "How this is calculated"
 - Intro, how to read it: "How far a boat sails is what it is worth. Each buoy is a doubling. A fall of half is one
-  buoy back." Then the comparison: your portfolio against the market's convoy.
+  buoy back." Then the comparison: your portfolio against the market's ship.
 - Panel: the position formula, the buoys, the ghosts ("40 of the 2,000 portfolios your size the range counts").
 
 ## Kept as they are

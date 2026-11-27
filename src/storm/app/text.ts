@@ -193,8 +193,8 @@ export function labelText(n: number, row: MonthRow): LabelText {
 export function sceneSummary(n: number, draw: number, month: number): string {
   const t = labelText(n, portfolioRow(n, draw, statementMonth(month)));
   const course = 'A long coast seen from the sea. How far a boat has sailed is what it is worth, and each buoy is a doubling.';
-  if (n === 0) return `${course} Your lane is empty; the whole market sails in the other. ${t.sentence}`;
-  return `${course} ${boatsPhrase(n)} sail in your lane, each one a real US industry, among pale sails for other portfolios your size; the whole market sails in the other lane. ${t.sentence}`;
+  if (n === 0) return `${course} Your lane is empty; the whole market sails as one ship in the other. ${t.sentence}`;
+  return `${course} ${boatsPhrase(n)} sail in your lane, each one a real US industry, among pale sails for other portfolios your size; the whole market sails as one ship in the other lane. ${t.sentence}`;
 }
 
 /** Spoken after a scrub: "March 1974. Your 10 boats are worth ..." */

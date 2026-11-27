@@ -1,6 +1,6 @@
 /**
- * The boats on the course (docs/STORM_VOYAGE_SPEC.md): two convoys, each in its lane (geom.ts LANES), yours near
- * (frame.yours) and the market's far (frame.market), every boat at BOAT_SCALE; the ghost sails in your lane; a squall
+ * The boats on the course (docs/STORM_VOYAGE_SPEC.md): your convoy in the near lane (frame.yours, geom.ts LANES) and the
+ * market as ONE ship in the far lane (frame.market, ship.ts: its boats are not drawn); your boats at boatScale(n); the ghost sails in your lane; a squall
  * over a convoy that is falling hard; the lightning on your boats.
  *
  * The course's x IS the money: every frame each boat sits at courseX(convoy.d) plus its place in the formation
@@ -23,7 +23,7 @@
  *                                         frame: the StormFrame; view: the world rect in view; settled: frame.scrubbed
  *                                         || reducedMotion || the first frame
  *   strike(industry, st) / clearStrikes() as today (frame.strikes are your boats; index.ts times the volley)
- *   drawMarket(ctx, env, tSec, view)      the market's lane: its squall cloud and rain, its boats and towlines
+ *   drawMarket(ctx, env, tSec, view)      the market's lane: its squall's rain and the ship
  *     (the floats between the lanes here, if they go between the lanes)
  *   drawYours(ctx, env, tSec, view)       your lane: its squall, the ghost sails behind, your boats and towlines
  *   (or draw(ctx, env, tSec, view), both in that order)
@@ -45,6 +45,7 @@ import { BoatPainter, DEPTH, sm, type BoatPose, type Drawn } from './boatDraw';
 import { HALF, ROWS, STATION_COUNT, hullLen, rowY, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
 import { GhostSails } from './ghosts';
 import { Squalls, paintFlag } from './squall';
+import { MarketShip } from './ship';
 import type { Env } from './env';
 
 /**
@@ -156,6 +157,8 @@ export class Fleet {
   private clock = 0;
   private ghosts = new GhostSails();
   private squalls = new Squalls();
+  /** the market: one ship in its lane (ship.ts), not 49 boats */
+  private ship = new MarketShip();
   private flags: Record<LaneId, Part | null> = { yours: null, market: null };
   private ghostList: StormFrame['ghosts'] = [];
   /** when the portfolio's size (or draw) changes, the ghosts are other portfolios: the old ones fade as the new come */
@@ -199,6 +202,8 @@ export class Fleet {
     P.water = paintWater(this.q);
     P.damage = paintDamage(this.q);
     this.flags = { yours: paintFlag(this.q, FLAG_COLORS.yours, 1), market: paintFlag(this.q, FLAG_COLORS.market, 2) };
+    await tick();
+    await this.ship.prepare(this.q, tick, P.water, this.flags.market);
     await tick();
     await this.squalls.prepare(this.q, tick);
     this.ghosts.prepare(this.q, tick, alive);
@@ -246,7 +251,7 @@ export class Fleet {
 
   /** is every boat of this frame painted (the harness waits for it) */
   painted(): boolean {
-    return this.arts.size >= 49;
+    return this.arts.size >= 49 && this.ship.art !== null;
   }
 
   /** reconcile both convoys with the frame and move them; `settled` places everything (a scrub, reduced motion) */
@@ -261,7 +266,7 @@ export class Fleet {
     }
     this.ghostList = frame.ghosts;
     this.ghostFade = settled ? 1 : Math.min(1, this.ghostFade + dt / GHOST_S);
-    this.updateLane(this.lanes.market, frame.market, dt, view, settled);
+    this.updateMarket(frame.market, dt, settled);
     this.updateLane(this.lanes.yours, frame.yours, dt, view, settled);
     this.painter.dropViews(tSec);
     this.painter.forget((u) => (u >= 100 ? this.lanes.market.agents.has(u - 100) : this.lanes.yours.agents.has(u)));
@@ -269,6 +274,18 @@ export class Fleet {
     this.painter.budget = settled ? 400 : 2;
     this.ms.update = performance.now() - t0;
     void env;
+  }
+
+  /** the market's ship: it takes the market's convoy (position, posture, condition, squall); the lane keeps its place
+   *  and squall for the clouds and the name */
+  private updateMarket(cv: Convoy, dt: number, settled: boolean): void {
+    const L = this.lanes.market;
+    this.ship.update(dt, cv, settled);
+    L.X = this.ship.X;
+    L.hasX = true;
+    L.squall = this.ship.squall;
+    L.x0 = this.ship.x0;
+    L.x1 = this.ship.x1;
   }
 
   private spawn(L: LaneState, industry: number, station: number): Agent {
@@ -630,8 +647,17 @@ export class Fleet {
     for (const L of [this.lanes.market, this.lanes.yours]) if (L.squall > 0.01) this.squalls.drawSky(ctx, L.id, L.x0, L.x1, L.squall, t, view);
   }
 
+  /** the market's lane: its squall's rain behind, the ship, the rain in front */
   drawMarket(ctx: CanvasRenderingContext2D, env: Env, t: number, view: View): void {
-    this.drawLane(ctx, this.lanes.market, env, t, view);
+    const L = this.lanes.market;
+    const t0 = performance.now();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'low';
+    const sq = L.squall;
+    if (sq > 0.01) this.squalls.drawBack(ctx, L.id, L.x0, L.x1, sq, t, env, view);
+    this.ship.draw(ctx, env, t, view);
+    if (sq > 0.01) this.squalls.drawFront(ctx, L.id, L.x0, L.x1, sq, t, env, view);
+    this.ms.market = performance.now() - t0;
   }
 
   drawYours(ctx: CanvasRenderingContext2D, env: Env, t: number, view: View): void {
@@ -745,6 +771,7 @@ export class Fleet {
 
   /** a convoy's flagship in the world, null while it is not on the water */
   flagship(lane: LaneId): { x: number; y: number; top: number; s: number; still: boolean } | null {
+    if (lane === 'market') return this.ship.anchor();
     const L = this.lanes[lane];
     return this.anchor(L.agents.get(L.flag), L.scale);
   }
@@ -767,7 +794,7 @@ export class Fleet {
   /** dev: what the harness reads */
   debug(lane: LaneId): { n: number; lines: number; shown: number; squall: number; x0: number; x1: number } {
     const L = this.lanes[lane];
-    return { n: L.agents.size, lines: L.lines.size, shown: [...L.lines.values()].filter((l) => l.w > 0.99).length, squall: L.squall, x0: L.x0, x1: L.x1 };
+    return { n: lane === 'market' ? 1 : L.agents.size, lines: L.lines.size, shown: [...L.lines.values()].filter((l) => l.w > 0.99).length, squall: L.squall, x0: L.x0, x1: L.x1 };
   }
 
   renders(): number {
