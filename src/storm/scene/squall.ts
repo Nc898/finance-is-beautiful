@@ -9,7 +9,7 @@
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { rgba, tracePoly } from '../../scene/watercolor';
 import { makeCanvas } from './cpu';
-import { LANES } from './geom';
+import { HORIZON, LANES } from './geom';
 import { INK, toPart, type Part } from './boatArt';
 import { granulate, paintForm, spriteCtx } from './boatInk';
 import type { LaneId } from './formation';
@@ -143,21 +143,28 @@ export class Squalls {
     }
   }
 
-  /** where the cloud hangs over a lane's convoy: its middle, its width, the y of its base (world) */
-  private place(lane: LaneId, x0: number, x1: number, t: number): { cx: number; w: number; base: number } {
-    const b = LANES[lane];
+  /** where the cloud hangs over a lane's convoy: its middle, its width, the y of its base (world). The cloud is in the
+   *  sky, low over the horizon behind the land (painted in front of the coast it laid a grey veil over the town and the
+   *  hills); its rain falls from high in the picture onto the boats. */
+  private place(lane: LaneId, x0: number, x1: number, t: number): { cx: number; w: number; base: number; rainTop: number } {
     const w = Math.max(360, x1 - x0 + 260);
-    return { cx: (x0 + x1) / 2 + 18 * Math.sin(t * 0.11 + (lane === 'yours' ? 0 : 2)), w, base: b.y0 - (lane === 'yours' ? 226 : 126) };
+    return { cx: (x0 + x1) / 2 + 18 * Math.sin(t * 0.11 + (lane === 'yours' ? 0 : 2)), w, base: HORIZON - (lane === 'yours' ? 6 : 22), rainTop: 150 };
   }
 
-  /** the cloud and the rain behind the boats */
+  /** the rain behind the boats (the cloud is drawn in the sky: drawSky) */
   drawBack(ctx: CanvasRenderingContext2D, lane: LaneId, x0: number, x1: number, sq: number, t: number, env: Env, view: { x0: number; x1: number }): void {
+    const { cx, w, rainTop } = this.place(lane, x0, x1, t);
+    if (cx + w < view.x0 || cx - w > view.x1) return;
+    this.rain(ctx, lane, cx, w, rainTop, LANES[lane].y0 + (LANES[lane].y1 - LANES[lane].y0) * 0.5, sq, t, env, 0);
+  }
+
+  /** the squall's cloud, in the sky behind the land (drawn before the coast) */
+  drawSky(ctx: CanvasRenderingContext2D, lane: LaneId, x0: number, x1: number, sq: number, t: number, view: { x0: number; x1: number }): void {
     const c = this.clouds[lane === 'yours' ? 0 : 1];
     if (!c) return;
     const { cx, w, base } = this.place(lane, x0, x1, t);
     if (cx + w < view.x0 || cx - w > view.x1) return;
     const k = clamp(sq * 1.2, 0, 1);
-    this.rain(ctx, lane, cx, w, base, LANES[lane].y0 + (LANES[lane].y1 - LANES[lane].y0) * 0.5, sq, t, env, 0);
     ctx.save();
     ctx.globalAlpha = 0.95 * k;
     ctx.translate(cx, base);
@@ -169,9 +176,9 @@ export class Squalls {
 
   /** the thinner rain in front of the boats */
   drawFront(ctx: CanvasRenderingContext2D, lane: LaneId, x0: number, x1: number, sq: number, t: number, env: Env, view: { x0: number; x1: number }): void {
-    const { cx, w, base } = this.place(lane, x0, x1, t);
+    const { cx, w, rainTop } = this.place(lane, x0, x1, t);
     if (cx + w < view.x0 || cx - w > view.x1) return;
-    this.rain(ctx, lane, cx, w, base + 30, LANES[lane].y1 + 6, sq * 0.6, t, env, 1);
+    this.rain(ctx, lane, cx, w, rainTop + 30, LANES[lane].y1 + 6, sq * 0.6, t, env, 1);
   }
 
   /** streaks falling from the cloud's base to the water, slanted downwind, each on its own clock */

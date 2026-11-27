@@ -625,6 +625,11 @@ export class Fleet {
     this.drawYours(ctx, env, t, view);
   }
 
+  /** the squalls' clouds, in the sky behind the land: index.ts draws them before the coast */
+  drawSquallSky(ctx: CanvasRenderingContext2D, t: number, view: View): void {
+    for (const L of [this.lanes.market, this.lanes.yours]) if (L.squall > 0.01) this.squalls.drawSky(ctx, L.id, L.x0, L.x1, L.squall, t, view);
+  }
+
   drawMarket(ctx: CanvasRenderingContext2D, env: Env, t: number, view: View): void {
     this.drawLane(ctx, this.lanes.market, env, t, view);
   }

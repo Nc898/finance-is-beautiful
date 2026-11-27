@@ -291,6 +291,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       // the far hills, fading into the rain as the weather closes in
       // (the ranges behind the coast: the far moors are lost first; the nearer ridges keep some of their form)
       const haze = clamp(env.storm * 0.62 + env.overcast * 0.14, 0, 0.66);
+      // a convoy's squall cloud hangs in the sky over its stretch of the coast, behind the land
+      fleet.drawSquallSky(ctx, tSec, view);
       coast.drawFar(ctx, view, haze, sky.hazeColor(env));
       prof('far');
       if (holding && holdCv) {
