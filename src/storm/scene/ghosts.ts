@@ -9,7 +9,7 @@ import { Rand, clamp, hashSeed } from '../../scene/prng';
 import { deform, rgba, tracePoly } from '../../scene/watercolor';
 import { makeCanvas } from './cpu';
 import type { Ghost } from '../types';
-import { courseX } from './geom';
+import { COURSE, FORMATION_HALF_D, courseX } from './geom';
 import { bandOf } from './formation';
 import { brush, granulate, paintForm, spriteCtx } from './boatInk';
 import { toPart, type Part } from './boatArt';
@@ -127,10 +127,21 @@ export class GhostSails {
     })();
   }
 
-  draw(ctx: CanvasRenderingContext2D, ghosts: readonly Ghost[], t: number, env: Env, view: { x0: number; x1: number }, fade = 1, s = 0.7): void {
+  /**
+   * `homeX`: your convoy's place (world x). A ghost among your own boats is drawn fainter, and ghosts lying on top of
+   * one another share their ink (each at 1/sqrt of the crowd): at the start every portfolio is at $10,000, and forty
+   * pale sails stacked in one place read as a white cloud. The scatter, once they spread, is as before.
+   */
+  draw(ctx: CanvasRenderingContext2D, ghosts: readonly Ghost[], t: number, env: Env, view: { x0: number; x1: number }, fade = 1, s = 0.7, homeX = NaN): void {
     if (!ghosts.length || fade < 0.01) return;
     const b = bandOf('yours');
+    const crowdD = 0.08;
+    const halfX = FORMATION_HALF_D * COURSE.league;
     for (const g of ghosts) {
+      let crowd = 0;
+      for (const o of ghosts) if (Math.abs(o.d - g.d) < crowdD) crowd++;
+      const near = Number.isFinite(homeX) ? clamp(Math.abs(courseX(g.d) - homeX) / halfX, 0, 1) : 1;
+      const share = (0.35 + 0.65 * near) / Math.sqrt(Math.max(1, crowd));
       const x = courseX(g.d);
       if (x < view.x0 - 80 || x > view.x1 + 80) continue;
       let a = this.arts.get(g.id);
@@ -144,7 +155,7 @@ export class GhostSails {
       ctx.translate(x, yw + (1 + 3 * dd) * s);
       ctx.rotate(rock);
       ctx.scale(s, s * (1 - 0.18 * dd));
-      ctx.globalAlpha = (0.55 - 0.1 * dd) * fade;
+      ctx.globalAlpha = (0.55 - 0.1 * dd) * fade * share;
       const p = a.part;
       const lvl = clamp(Math.floor(Math.log2(Math.max(1, p.q / Math.max(0.05, s * this.q * 1.6)))), 0, p.lv.length - 1);
       ctx.drawImage(p.lv[lvl]!, p.ox, p.oy, p.w, p.h);

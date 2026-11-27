@@ -650,8 +650,9 @@ export class Fleet {
     if (sq > 0.01) this.squalls.drawBack(ctx, L.id, L.x0, L.x1, sq, t, env, view);
     if (L.id === 'yours') {
       const tg = performance.now();
-      if (this.ghostFade < 1) this.ghosts.draw(ctx, this.ghostOld, t, env, view, 1 - sm(this.ghostFade), L.scale);
-      this.ghosts.draw(ctx, this.ghostList, t, env, view, sm(this.ghostFade), L.scale);
+      const homeX = L.hasX ? L.X : NaN;
+      if (this.ghostFade < 1) this.ghosts.draw(ctx, this.ghostOld, t, env, view, 1 - sm(this.ghostFade), L.scale, homeX);
+      this.ghosts.draw(ctx, this.ghostList, t, env, view, sm(this.ghostFade), L.scale, homeX);
       this.ms.ghosts = performance.now() - tg;
     }
     const list = [...L.agents.values()].filter((a) => a.art && !Number.isNaN(a.off)).sort((a, b) => a.y - b.y || a.industry - b.industry);
