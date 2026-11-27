@@ -11,8 +11,8 @@ import { tracePoly } from '../../scene/watercolor';
 import { dab, pen, wash, type Pt } from './art';
 import { brush, flat, mix } from './boatInk';
 import { brushBand } from './paintkit';
-import { HOME_SPAN, LAND_X0, LAND_X1, cliffY, farmAt, inTownFoot, landAt, topY } from './coastProfile';
-import { heathDrift, outcrop } from './terrain';
+import { HOME_SPAN, LAND_X0, LAND_X1, cliffY, farmAt, inTownFoot, landAt, rockAt, topY } from './coastProfile';
+import { gorse, heathDrift, outcrop, paintTree } from './terrain';
 import type { Mark } from './coastPlan';
 
 const HAZE = '#C9CDC6';
@@ -250,43 +250,19 @@ export function farmMarks(sp: FarmSpec): Mark[] {
     kept[i] = true;
     const hedge = nh(cx * 0.004, 0.3) > 0.32;
     const slant = Math.tan(lay.ang) * 0.3;
+    const st = clamp((cy - top(cx)) / Math.max(20, bottom(cx) - top(cx)), 0, 1);
+    let c0 = mix(rough ? mix(col, '#8E7A4E', 0.5) : col, HAZE, 0.48 * (1 - st) * (1 - st));
+    if (sp.tone) c0 = mix(c0, sp.tone, sp.toneA ?? 0.3);
+    const F: FieldCtx = { poly2, xa, xb, ya, yb, cx, cy, h, st, c0, col, rough, seed, slant, hedge };
+    // (a field is three marks, each a short slice: its wash and modelling, its grass and crop strokes, its walls and life)
+    out.push({ x0: xa - 12, x1: xb + 12, paint: (ctx) => paintFieldBase(ctx, F) });
+    out.push({ x0: xa - 12, x1: xb + 12, paint: (ctx) => paintFieldTexture(ctx, F, 0) });
+    out.push({ x0: xa - 12, x1: xb + 12, paint: (ctx) => paintFieldTexture(ctx, F, 1) });
     out.push({
       x0: xa - 12,
       x1: xb + 12,
       paint: (ctx) => {
-        const r = new Rand(seed);
-        const st = clamp((cy - top(cx)) / Math.max(20, bottom(cx) - top(cx)), 0, 1);
-        let c0 = mix(rough ? mix(col, '#8E7A4E', 0.5) : col, HAZE, 0.48 * (1 - st) * (1 - st));
-        if (sp.tone) c0 = mix(c0, sp.tone, sp.toneA ?? 0.3);
-        if (rough) {
-          wash(ctx, poly2, c0, r.range(0.22, 0.34), r, 2, 0.02);
-          const sc = 0.5 + 0.35 * st;
-          for (let k = 0; k < 2; k++) heathDrift(ctx, cx + r.gauss() * (xb - xa) * 0.18, cy + r.gauss() * h * 0.15, (xb - xa) * 0.2, h * 0.16, r.pick(['#B8693C', '#A8582E', '#C9A65A', '#8A6260', '#7A8A4A', '#9C8A50']), r, Math.round(16 + 16 * sc), sc);
-          if (r.chance(0.4)) outcrop(ctx, cx + r.gauss() * (xb - xa) * 0.15, cy + r.gauss() * h * 0.12, 0.45 + 0.4 * st, r);
-        } else {
-          wash(ctx, poly2, c0, r.range(0.42, 0.66), r, 2, 0.014);
-          ctx.save();
-          tracePoly(ctx, poly2);
-          ctx.clip();
-          dab(ctx, xa + (xb - xa) * 0.3, cy - h * 0.2, (xb - xa) * 0.4, h * 0.35, mix(c0, '#FFF6DC', 0.45), 0.18, r, 3);
-          dab(ctx, xb - (xb - xa) * 0.25, cy + h * 0.25, (xb - xa) * 0.35, h * 0.3, mix(c0, '#2E3A30', 0.4), 0.14, r, 3);
-          if (col === '#957254' || col === '#A2683E') {
-            // ploughed: furrows along the field's long way
-            const m = Math.max(3, Math.round(h / 3.2));
-            for (let f = 1; f < m; f++) {
-              const ln: Pt[] = [];
-              for (let xx = xa - 4; xx <= xb + 4; xx += 8) ln.push([xx, ya + (h * f) / m + (xx - cx) * slant]);
-              pen(ctx, ln, r, { color: '#4A3428', alpha: 0.26, w: 0.35, dash: [6, 14], gap: [0.6, 3], wob: 0.15 });
-            }
-          } else {
-            for (let j = 0; j < 5 + 14 * st; j++) {
-              const px = r.range(xa, xb);
-              const py = cy + r.range(-0.45, 0.45) * h;
-              brush(ctx, [[px, py], [px + 1.2, py - 1.4 - st]], 0.5 + 0.4 * st, mix(c0, '#3E4A30', 0.35), 0.26, 0.85);
-            }
-          }
-          ctx.restore();
-        }
+        const r = new Rand(seed + 5);
         // its walls: each shared side once (by the lower label), its own farm's edge now and then
         walls.forEach((w, k) => {
           if (w.pts.length < 2) return;
@@ -294,11 +270,156 @@ export function farmMarks(sp: FarmSpec): Mark[] {
           // (every drawn side gets a faint broken ink line under its wall or hedge: the drawing under the wash)
           pen(ctx, w.pts, r, { color: '#3A4030', alpha: 0.16 + 0.14 * st, w: 0.35, dash: [10, 30], gap: [0.6, 2.5], wob: 0.35 });
           boundary(ctx, w.pts, new Rand(seed + 101 * (k + 1)), Math.min(1, st + (sp.wall ?? 0)), hedge || (rough && r.chance(0.5)));
+          alongWall(ctx, w.pts, r, F);
         });
+        sheep(ctx, F, r);
       },
     });
   });
   return out;
+}
+
+
+interface FieldCtx {
+  poly2: number[];
+  xa: number;
+  xb: number;
+  ya: number;
+  yb: number;
+  cx: number;
+  cy: number;
+  h: number;
+  st: number;
+  c0: string;
+  col: string;
+  rough: boolean;
+  seed: number;
+  slant: number;
+  hedge: boolean;
+}
+
+/** a field's wash and its modelling: a lit brow at its upper left, a damp hollow at its foot, blooms of tone between */
+function paintFieldBase(ctx: CanvasRenderingContext2D, F: FieldCtx): void {
+  const { poly2, xa, xb, cy, h, st, c0, rough } = F;
+  const r = new Rand(F.seed);
+  const w = xb - xa;
+  wash(ctx, poly2, c0, rough ? r.range(0.22, 0.34) : r.range(0.42, 0.66), r, 2, rough ? 0.02 : 0.014);
+  ctx.save();
+  tracePoly(ctx, poly2);
+  ctx.clip();
+  dab(ctx, xa + w * 0.28, F.ya + h * 0.22, w * 0.42, h * 0.3, mix(c0, '#FFF6DC', 0.5), 0.2, r, 3);
+  dab(ctx, xb - w * 0.24, F.yb - h * 0.2, w * 0.38, h * 0.28, mix(c0, '#2A3A30', 0.45), 0.17, r, 3);
+  // (a few long, faint smears along the contour: small round blooms read as blotches dotting every field)
+  for (let k = 0; k < 3; k++) {
+    const lit = r.chance(0.5);
+    dab(ctx, xa + r.range(0.2, 0.8) * w, cy + r.range(-0.35, 0.35) * h, w * r.range(0.28, 0.5), h * r.range(0.05, 0.1), mix(c0, lit ? '#F4E8B8' : '#34443A', 0.3 + 0.2 * st), r.range(0.07, 0.13), r, 2);
+  }
+  ctx.restore();
+}
+
+/** whether a point is inside a polygon (flat x, y list) */
+function inside(poly: number[], x: number, y: number): boolean {
+  let c = false;
+  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
+    const xi = poly[i]!;
+    const yi = poly[i + 1]!;
+    const xj = poly[j]!;
+    const yj = poly[j + 1]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** a field's inside life: mown or ploughed stripes along the slope, tussocks, blades and grain */
+function paintFieldTexture(ctx: CanvasRenderingContext2D, F: FieldCtx, part: 0 | 1): void {
+  const { poly2, xa, xb, ya, cx, cy, h, st, c0, col, rough, slant } = F;
+  const r = new Rand(F.seed + 3 + part);
+  const w = xb - xa;
+  const area = w * h;
+  // (only the stripes and furrows are clipped to the field: the strokes are kept inside by a test, which is far cheaper)
+  if (part === 0) {
+    ctx.save();
+    tracePoly(ctx, poly2);
+    ctx.clip();
+  }
+  if (part === 0 && (col === '#957254' || col === '#A2683E')) {
+    const m = Math.min(16, Math.max(3, Math.round(h / 3)));
+    for (let f = 1; f < m; f++) {
+      const ln: Pt[] = [];
+      for (let xx = xa - 4; xx <= xb + 4; xx += 8) ln.push([xx, ya + (h * f) / m + (xx - cx) * slant]);
+      pen(ctx, ln, r, { color: '#4A3428', alpha: 0.26, w: 0.4, dash: [6, 14], gap: [0.6, 3], wob: 0.15 });
+      brush(ctx, ln.map(([a, b]) => [a, b - 0.8] as Pt), 0.5, '#D8B88A', 0.14, 0.7);
+    }
+  } else if (part === 0 && !rough) {
+    // stripes of a mown or grazed field, alternate light and dark along the contour, each its own width
+    const m = Math.min(8, Math.max(2, Math.round(h / (4.6 + 3 * st))));
+    for (let f = 0; f < m; f++) {
+      if (r.chance(0.35)) continue;
+      const ln: Pt[] = [];
+      const yy = ya + (h * (f + 0.5)) / m;
+      for (let xx = xa - 4; xx <= xb + 4; xx += 10) ln.push([xx, yy + (xx - cx) * slant + 0.8 * Math.sin(xx * 0.09 + f)]);
+      brush(ctx, ln, (h / m) * r.range(0.35, 0.6), mix(c0, f % 2 ? '#F2EAB8' : '#2E3E30', 0.4), r.range(0.13, 0.24), 0.6);
+    }
+  }
+  if (part === 0) ctx.restore();
+  if (part === 0 && rough) {
+    const sc = 0.5 + 0.35 * st;
+    for (let k = 0; k < 2; k++) heathDrift(ctx, cx + r.gauss() * w * 0.18, cy + r.gauss() * h * 0.15, w * 0.2, h * 0.16, r.pick(['#B8693C', '#A8582E', '#C9A65A', '#8A6260', '#7A8A4A', '#9C8A50']), r, Math.round(16 + 16 * sc), sc);
+    if (r.chance(0.4)) outcrop(ctx, cx + r.gauss() * w * 0.15, cy + r.gauss() * h * 0.12, 0.45 + 0.4 * st, r);
+  }
+  // tussocks and blades, denser the nearer and the rougher
+  // (low tufts leaning along the slope, faint: upright blades read as rain falling on the fields)
+  const n = Math.round(clamp(area / (rough ? 120 : 190), 5, 34) * (0.7 + 0.6 * st));
+  for (let j = 0; j < n; j++) {
+    const px = xa + r.next() * w;
+    const py = cy + r.range(-0.5, 0.5) * h;
+    if (!inside(poly2, px, py)) continue;
+    const dk = r.chance(0.5);
+    const L = (rough ? 3.4 : 2.4) * (0.7 + st) * r.range(0.7, 1.3);
+    brush(ctx, [[px, py], [px + L * r.range(0.6, 1.1), py - L * r.range(0.2, 0.4)]], 0.6 + 0.5 * st, mix(c0, dk ? '#2A3622' : '#F2E8A8', 0.6), r.range(0.18, 0.3), 0.85);
+    if (rough && j % 4 === 0) dab(ctx, px, py + 0.4, L * 1.2, L * 0.4, mix(c0, '#6A5A36', 0.5), 0.3, r, 2);
+  }
+  if (part === 1) {
+    const ns = Math.round(clamp(area / 12, 14, 160));
+    for (let j = 0; j < ns; j++) {
+      const px = xa + r.next() * w;
+      const py = ya + r.next() * h;
+      if (!inside(poly2, px, py)) continue;
+      ctx.fillStyle = r.chance(0.35) ? `rgba(255,246,220,${(0.2 * r.range(0.5, 1)).toFixed(2)})` : `rgba(42,50,40,${(0.22 * r.range(0.5, 1)).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(px, py, (0.2 + 0.2 * st) * r.range(0.8, 1.6), 0.2 + 0.2 * st, r.range(0, 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** along a wall: gorse and an odd thorn or ash standing on it, a stone or two fallen */
+function alongWall(ctx: CanvasRenderingContext2D, pts: Pt[], r: Rand, F: FieldCtx): void {
+  const sc = 0.45 + 0.6 * F.st;
+  for (let k = 1; k < pts.length - 1; k++) {
+    if (!r.chance(0.16)) continue;
+    const [x, y] = pts[k]!;
+    const q = r.next();
+    if (q < 0.5) gorse(ctx, x, y - 0.5, r.range(1.8, 3.6) * sc, r);
+    else if (q < 0.7) paintTree(ctx, x, y, sc * r.range(0.3, 0.5), r, r.pick<'thorn' | 'sycamore'>(['thorn', 'sycamore']));
+    else dab(ctx, x + r.range(-1, 1), y + 0.5, r.range(0.8, 1.6) * sc, r.range(0.5, 0.9) * sc, '#B8B2A0', 0.8, r, 1);
+  }
+}
+
+/** sheep: tiny pale dabs with a dark head, a few in some of the fields */
+function sheep(ctx: CanvasRenderingContext2D, F: FieldCtx, r: Rand): void {
+  if (F.h < 8 || !r.chance(0.5)) return;
+  const sc = 0.5 + 0.7 * F.st;
+  const n = r.int(1, 4);
+  const bx = F.xa + r.range(0.2, 0.8) * (F.xb - F.xa);
+  const by = F.cy + r.range(-0.2, 0.3) * F.h;
+  for (let k = 0; k < n; k++) {
+    const x = bx + r.range(-8, 8) * sc;
+    const y = by + r.range(-2, 2) * sc;
+    dab(ctx, x, y + 0.5, 1.5 * sc, 0.6 * sc, '#2A3228', 0.3, r, 1);
+    dab(ctx, x, y, 1.3 * sc, 0.9 * sc, '#F2EEE2', 0.92, r, 1);
+    dab(ctx, x - 1.4 * sc, y - 0.2 * sc, 0.5 * sc, 0.45 * sc, '#3A342E', 0.85, r, 1);
+  }
 }
 
 /** the farms along the coast: each its own length, its own layout, the rough ground between them */
@@ -315,7 +436,9 @@ export function fieldMarks(seedOf: (k: number, i: number) => number): Mark[] {
     x = x1 + pos.range(60, 380);
     const mx = (fx0 + x1) / 2;
     if (farmAt(mx) < 0.4 || landAt(mx) < 0.6 || pos.chance(0.14)) continue;
-    const lay = layoutFor(pos);
+    // (closes smaller than a farm's whole slope would give: the land is a patchwork, not a few great pieces)
+    const l0 = layoutFor(pos);
+    const lay = { ang: l0.ang, sp: l0.sp * 0.72, sq: l0.sq * 0.8 };
     const w0 = WH * Math.pow(pos.range(0.03, 0.2), WEXP);
     const w1 = WH * Math.pow(pos.range(0.78, 0.97), WEXP);
     out.push(
@@ -370,6 +493,50 @@ export function leeFarmMarks(seedOf: (k: number, i: number) => number): Mark[] {
         wall: 0.3,
       }),
     );
+  }
+  return out;
+}
+
+/**
+ * The ground between and under the farms: rough pasture with its own life, in small patches of tussocks and blades
+ * lit on the upper left, damp darker hollows, bare turf, a gorse bush or a ewe now and then. Laid under the fields so
+ * the land between farms is never a flat wash.
+ */
+export function groundMarks(seedOf: (k: number, i: number) => number): Mark[] {
+  const out: Mark[] = [];
+  const pos = new Rand(5233);
+  let i = 0;
+  for (let x = LAND_X0; x < LAND_X1; x += pos.range(10, 22)) {
+    if (landAt(x) < 0.5 || rockAt(x) > 0.85) continue;
+    const span = cliffY(x) - topY(x);
+    if (span < 20) continue;
+    for (let q = 0; q < 2; q++) {
+      const y = topY(x) + 3 + (span - 6) * Math.pow(pos.next(), 0.85);
+      if (inTownFoot(x, y, 6)) continue;
+      const st = clamp((y - topY(x)) / Math.max(10, span), 0, 1);
+      const seed = seedOf(31, i++);
+      const w = pos.range(16, 40) * (0.6 + 0.8 * st);
+      out.push({
+        x0: x - w - 6,
+        x1: x + w + 6,
+        paint: (ctx) => {
+          const r = new Rand(seed);
+          const hz = 0.45 * (1 - st);
+          dab(ctx, x - w * 0.2, y - 1, w * 0.8, (2 + 3 * st) * 1.4, mix('#E8E0A0', HAZE, hz), 0.16, r, 3);
+          dab(ctx, x + w * 0.3, y + 2 + 2 * st, w * 0.7, (1.6 + 2.4 * st) * 1.3, mix('#3A4A30', HAZE, hz), 0.15, r, 3);
+          const n = Math.round(9 + 12 * st);
+          for (let k = 0; k < n; k++) {
+            const px = x + r.gauss() * w * 0.5;
+            const py = y + r.gauss() * (2 + 3 * st);
+            const dk = r.chance(0.5);
+            const L = (1.6 + 2 * st) * r.range(0.7, 1.4);
+            brush(ctx, [[px, py], [px + r.range(0.3, 1.5), py - L]], 0.6 + 0.5 * st, mix(dk ? '#3E5030' : '#D8D08C', HAZE, hz), r.range(0.3, 0.5), 0.85);
+          }
+          if (r.chance(0.12)) gorse(ctx, x + r.gauss() * w * 0.4, y, r.range(2, 4.4) * (0.5 + st), r);
+          else if (r.chance(0.08)) dab(ctx, x + r.gauss() * w * 0.4, y, 1.2 * (0.5 + st), 0.9 * (0.5 + st), '#F2EEE2', 0.9, r, 1);
+        },
+      });
+    }
   }
   return out;
 }

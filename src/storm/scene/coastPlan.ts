@@ -17,7 +17,7 @@ import { brushBand, paintStone } from './paintkit';
 import { gorse, heathDrift, outcrop, paintTree } from './terrain';
 import { paintFarm } from './buildings';
 import { cliffMarks } from './coastCliff';
-import { fieldMarks } from './coastFields';
+import { fieldMarks, groundMarks } from './coastFields';
 import { leeMarks } from './coastLee';
 import { HARBOR_TOWNS, LAND_X0, LAND_X1, beachAt, cliffY, farmAt, inTownFoot, landAt, rockAt, shoreY, topY } from './coastProfile';
 
@@ -153,6 +153,7 @@ export function coastPlan(): CoastPlan {
   }
 
   // 2. the fields along the contours, in farms, walled and hedged in broken lines (coastFields.ts)
+  for (const m of groundMarks(seedOf)) land.push(m);
   for (const m of fieldMarks(seedOf)) land.push(m);
 
   // 3. copses and small woods in the hollows, in late-autumn colour; a farm now and then among the fields

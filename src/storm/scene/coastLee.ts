@@ -99,6 +99,14 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
             if (left) facet(ctx, line, (t) => -w * (0.5 + 0.6 * t), () => w * 0.3, r.pick(['#B6A86E', '#A39A62', '#8E9A5E']), 0.17, r, true);
             else facet(ctx, line, () => -w * 0.3, (t) => w * (0.5 + 0.7 * t), r.pick(['#1E2822', '#26302A', '#2E2C2E']), 0.24, r, true);
           }
+        },
+      });
+      // (its heather, crown and scree a mark of their own: no one mark is a long slice)
+      land.push({
+        x0: k.x - k.w * 1.5,
+        x1: k.x + k.w * 1.5,
+        paint: (ctx) => {
+          const r = new Rand(seed + 1);
           // heather and bracken drifting down its lit flank
           for (let q = 0; q < 4; q++) {
             const xs = k.x - k.w * r.range(0.1, 1.1);
@@ -132,15 +140,22 @@ export function leeMarks(seedOf: (k: number, i: number) => number): { land: Mark
           const r = new Rand(seed);
           const y0 = topY(g.x) + 2;
           const y1 = shoreY(g.x) - 8;
-          const line: Pt[] = [];
-          for (let q = 0; q <= 14; q++) {
-            const t = q / 14;
-            line.push([g.x + 26 * Math.sin(t * 4.6 + gi) * t + 9 * Math.sin(t * 12 + gi * 2) * t, y0 + (y1 - y0) * Math.pow(t, 0.9)]);
-          }
+          const line: Pt[] = gullyLine(g, gi, y0, y1);
           // the cut: dark, widening as it comes down, a lit lip on its left side, a pale thread of water in it
           brushBand(ctx, line.map(([a, b]) => [a + 1.4, b] as Pt), (t) => 2 + 8 * t, '#161C1A', 0.34, r, { layers: 3, bristles: 3, amp: 0.12 });
           brushBand(ctx, line.map(([a, b]) => [a - 5 - 8 * (b - y0) / (y1 - y0), b] as Pt), (t) => 2 + 5 * t, '#D2C48A', 0.24, r, { layers: 2, amp: 0.1 });
           brushBand(ctx, line.slice(3).map(([a, b]) => [a + 0.6, b] as Pt), (t) => 0.8 + 0.8 * t, '#C8D4D6', 0.5, r, { layers: 1, bristles: 2, amp: 0.1 });
+        },
+      });
+      // (its thicket, rushes and boulders a mark of their own)
+      land.push({
+        x0: g.x - 90,
+        x1: g.x + 90,
+        paint: (ctx) => {
+          const r = new Rand(seed + 1);
+          const y0 = topY(g.x) + 2;
+          const y1 = shoreY(g.x) - 8;
+          const line: Pt[] = gullyLine(g, gi, y0, y1);
           // thicket and rushes along it, and boulders in its bed
           for (let q = 0; q < 17; q++) {
             const [a, b] = line[r.int(1, 14)]!;
@@ -501,4 +516,14 @@ function leeCountry(land: Mark[], seedOf: (k: number, i: number) => number, phas
     const flip = fx % 2 === 0;
     land.push({ x0: fx - 50, x1: fx + 50, paint: (ctx) => paintFarm(ctx, fx, y, 0.34 + 0.16 * st, seed, flip, 0.18 * (1 - st)) });
   }
+}
+
+/** a gully's winding course from the skyline to the shore */
+function gullyLine(g: { x: number }, gi: number, y0: number, y1: number): Pt[] {
+  const line: Pt[] = [];
+  for (let q = 0; q <= 14; q++) {
+    const t = q / 14;
+    line.push([g.x + 26 * Math.sin(t * 4.6 + gi) * t + 9 * Math.sin(t * 12 + gi * 2) * t, y0 + (y1 - y0) * Math.pow(t, 0.9)]);
+  }
+  return line;
 }

@@ -109,31 +109,40 @@ export function facet(g: CanvasRenderingContext2D, line: Pt[], offL: (t: number)
  * steep. Each spur is its own length, lean and width; none is repeated, and they overlap into one mass.
  */
 function relief(g: CanvasRenderingContext2D, f: (x: number) => number, rnd: Rand, o: { lit: string; shade: string; fold: string; depth: number; step: [number, number]; k: number; litA: number; shadeA: number; soft?: boolean }): void {
-  for (let x = LAND_X0; x < LAND_X1; x += rnd.range(o.step[0], o.step[1])) {
+  const cl = makeNoise2D(rnd.int(1, 9999));
+  for (let x = LAND_X0; x < LAND_X1; ) {
+    // (spurs come in clusters and gaps: the step follows a slow noise, never a steady beat)
+    const gather = cl(x * 0.004, 0.5);
+    x += rnd.range(o.step[0] * 0.35, o.step[1] * (0.6 + 1.9 * gather * gather));
     const y0 = f(x);
-    if (y0 > HORIZON - 3 || rnd.chance(0.28)) continue;
-    // (some are broad masses, most narrower spurs; each with its own strength, so no comb of equal stripes)
-    const big = rnd.chance(0.22);
-    const L = rnd.range(0.3, 1) * o.depth * (big ? 1.15 : 1);
-    const fa = rnd.range(0.35, 1.35) * (big ? 0.7 : 1);
+    if (y0 > HORIZON - 3 || rnd.chance(0.22)) continue;
+    // widths from slender ribs to broad shoulders, lengths from short to the whole face, every angle
+    const wk = Math.pow(rnd.next(), 1.6);
+    const L = (0.12 + 0.9 * rnd.next() * rnd.next() + 0.2 * rnd.next()) * o.depth;
+    const fa = rnd.range(0.3, 1.4);
     const sl = f(x + 14) - f(x - 14);
-    // a spur runs down and away from the summit's lean; the steeper the skyline, the longer and sharper it is
-    const drift = rnd.range(-0.55, 0.9) + clamp(-sl * 0.02, -0.5, 0.5);
+    const drift = rnd.range(-0.9, 1.1) + clamp(-sl * 0.025, -0.6, 0.6);
     const ph = rnd.range(0, 6);
+    const bend = rnd.range(-12, 12);
     const line: Pt[] = [];
     for (let k = 0; k <= 8; k++) {
       const t = k / 8;
-      line.push([x + drift * L * t + 7 * Math.sin(t * 4 + ph) * t, y0 + 1.5 + L * t * (0.85 + 0.15 * Math.sin(ph + t * 3))]);
+      line.push([x + drift * L * t + bend * Math.sin(t * 3 + ph) * t, y0 + 1.5 + L * t * (0.8 + 0.2 * Math.sin(ph + t * 3))]);
     }
-    const w = rnd.range(14, 44) * o.k * (0.5 + 0.5 * L / o.depth) * (big ? 2.6 : 1);
+    const w = (6 + 62 * wk) * o.k;
     const steep = clamp(Math.abs(sl) * 0.06, 0.25, 1);
-    // the lit face to the spur's left, the shaded face to its right (the shade gathers in the fold below the summit)
-    facet(g, line, (t) => -w * (0.45 + 0.7 * t), () => w * 0.04, o.lit, o.litA * fa * (0.7 + 0.6 * steep), rnd, o.soft);
-    facet(g, line, () => -w * 0.04, (t) => w * (0.35 + 0.8 * t), o.shade, o.shadeA * fa * (0.7 + 0.6 * steep), rnd, o.soft);
+    // a spindle: it swells from nothing, is fullest part way down and melts away, so there is no long wedge
+    const sp = (t: number): number => Math.pow(Math.sin(Math.PI * (0.06 + 0.88 * t)), 0.8);
+    const lobe = rnd.range(0.7, 1.3);
+    facet(g, line, (t) => -w * (0.15 + 0.85 * sp(t)) * lobe, () => w * 0.04, o.lit, o.litA * fa * (0.7 + 0.6 * steep), rnd, true);
+    facet(g, line, () => -w * 0.04, (t) => w * (0.1 + 0.8 * sp(t)) * (2 - lobe), o.shade, o.shadeA * fa * (0.7 + 0.6 * steep), rnd, true);
+    // the crest of the spur: a crisp thin line of fold along it, broken (nearer edges are sharper than the haze)
+    if (rnd.chance(0.55)) {
+      pen(g, line.slice(0, 2 + rnd.int(2, 5)).map(([a, b]) => [a - 0.5, b] as Pt), rnd, { color: o.fold, alpha: 0.16 + 0.12 * steep, w: 0.4 * o.k, dash: [6, 10], gap: [0.5, 2], wob: 0.2 });
+    }
     if (rnd.chance(0.3)) {
-      // the gully between spurs: a narrow dark line wandering down, broken
-      const gl = line.slice(0, 3 + rnd.int(2, 4)).map(([a, b], k) => [a + w * 0.95 + 2.5 * Math.sin(k * 1.7 + ph), b] as Pt);
-      facet(g, gl, () => -0.6 * o.k, () => 0.9 * o.k, o.fold, o.shadeA * 1.4, rnd);
+      const gl = line.slice(0, 3 + rnd.int(2, 4)).map(([a, b], k) => [a + w * 0.9 + 2.5 * Math.sin(k * 1.7 + ph), b] as Pt);
+      facet(g, gl, () => -0.6 * o.k, () => 0.9 * o.k, o.fold, o.shadeA * 1.2, rnd, true);
     }
     // crags and scree on the steep upper face
     if (rnd.chance(0.35 * steep)) {
