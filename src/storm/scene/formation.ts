@@ -2,15 +2,16 @@
  * A convoy's formation (pure, deterministic): where each boat sails relative to the convoy's position, so the
  * course's x stays the money (geom.ts: courseX, LANES, boatScale, FORMATION_HALF_D).
  *
- * An orderly fleet in loose, staggered rows: ROWS rows in depth across the lane band (row 0 nearest the viewer, the
- * rows at fixed depths), five places in the even rows and six in the odd ones, set half a place apart, so a nearer boat
- * overlaps only the ends of the boats behind it and there is clear water between hulls. 49 places: the market's 49 and
- * your convoy of 49 are laid out exactly alike. The flagship (the first boat) sails at the front, in the middle, at the
- * convoy's exact position; the k-th boat takes the k-th place, filled from the flag outward and back, so a few boats
- * sail close round the flag.
+ * An orderly fleet in loose, staggered rows: up to ROWS rows in depth across the lane band (row 0 nearest the viewer),
+ * five places in the even rows and four in the odd ones, set half a place apart. The places are a name's width apart
+ * (about NAME_W world px, so the names under the boats read), and the first nine boats sail in two rows, the next
+ * five in a third; only the larger convoys fill the rows beyond, closer in depth. The rows' depths follow how many rows
+ * are in use (rowGap): few rows are far apart in depth (a name under one row never sits on the next row's hulls),
+ * many share the band. 50 places. The flagship (the first boat) sails at the front, in the middle, at the convoy's
+ * exact position; the k-th boat takes the k-th place, filled from the flag outward and back.
  *
- * Across the course the places are spaced by the boats' size (boatScale(n)) and squeezed in only as far as the fleet
- * needs to stay within FORMATION_HALF_D. A boat keeps its row (its depth) while it is in the convoy: it only makes more
+ * Across the course the places are NAME_W apart, wider for the few big boats, and squeezed in only as far as the
+ * fleet needs to stay within FORMATION_HALF_D. A boat keeps its row (its depth) while it is in the convoy: it only makes more
  * or less way along its heading, so no boat moves sideways, and boats in a row keep their order at least SPACE apart.
  * A tow pulls the towed boat astern of its tower (TOW apart), when both are in one row (the tower next ahead) or in
  * neighbouring rows; a tow the formation cannot hold is not shown (the battered boat lies under its jury rig).
@@ -20,7 +21,12 @@ import { COURSE, FORMATION_HALF_D, LANES } from './geom';
 export type LaneId = 'yours' | 'market';
 
 /** rows in depth in each lane band */
-export const ROWS = 9;
+export const ROWS = 11;
+/** world px between the places of a row: room for a name (about 110 px of type) under each boat */
+export const NAME_W = 120;
+/** the most world px between two rows (a convoy of two rows spreads over the whole band: a name of two lines and an
+ *  amount hangs clear of the next row's hulls) */
+const ROW_GAP_MAX = 84;
 /** world px: the most a boat's offset may be either side of the convoy's position */
 export const HALF = FORMATION_HALF_D * COURSE.league;
 /** a hull's length at a boat scale (world px); the least distance between two boats in one row; a towed boat astern */
@@ -38,11 +44,13 @@ export interface Station {
 export const STATIONS: readonly Station[] = (() => {
   const all: Station[] = [];
   for (let row = 0; row < ROWS; row++) {
-    const cols = row % 2 === 0 ? [-2, -1, 0, 1, 2] : [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
+    const cols = row % 2 === 0 ? [-2, -1, 0, 1, 2] : [-1.5, -0.5, 0.5, 1.5];
     for (const col of cols) all.push({ row, col });
   }
-  // nearest the flag first: across a little before back, ahead before astern at equal distance
-  const m = (s: Station): number => Math.abs(s.col) + 0.42 * s.row - (s.col > 0 ? 0.01 : 0);
+  // nearest the flag first, the first two rows (nine boats) before the third (fourteen), then the rest: ahead before
+  // astern at equal distance
+  const depth = (r: number): number => (r < 2 ? 0.95 * r : r === 2 ? 4.1 : 7 + 0.95 * r);
+  const m = (s: Station): number => Math.abs(s.col) + depth(s.row) - (s.col > 0 ? 0.01 : 0);
   return all.sort((a, b) => m(a) - m(b));
 })();
 export const STATION_COUNT = STATIONS.length;
@@ -60,27 +68,38 @@ export function bandOf(lane: LaneId): { y0: number; y1: number } {
   return { y0, y1: y0 + (LANES.market.y1 - LANES.market.y0) };
 }
 
-/** the world y of a row in a lane: row 0 at the band's near edge, the last at its far edge */
-export function rowY(lane: LaneId, row: number): number {
+/** the world px between two neighbouring rows when `used` rows are in use: wide for two, sharing the band for more */
+export function rowGap(lane: LaneId, used: number): number {
   const b = bandOf(lane);
-  return b.y1 - (row * (b.y1 - b.y0)) / (ROWS - 1);
+  return used < 2 ? 0 : Math.min(ROW_GAP_MAX, (b.y1 - b.y0) / (used - 1));
 }
 
-/** each place's own small offsets (in place-widths across, row gaps in depth), so the rows are loose, not ruled */
+/** the world y of a row in a lane when `used` rows are in use: row 0 at the band's near edge, the rest behind it */
+export function rowY(lane: LaneId, row: number, used = ROWS): number {
+  return bandOf(lane).y1 - row * rowGap(lane, used);
+}
+
+/** how many rows the occupied places use (down to the farthest occupied row) */
+export function rowsUsed(occ: readonly boolean[]): number {
+  let used = 1;
+  for (let k = 0; k < STATION_COUNT; k++) if (occ[k]) used = Math.max(used, STATIONS[k]!.row + 1);
+  return used;
+}
+
+/** each place's own small offset across (in place-widths), so the rows are loose, not ruled */
 const jit = (k: number, salt: number): number => (((k * 7919 + salt * 104729) % 1000) / 1000 - 0.5) * 2;
-export const jitterX = (k: number): number => (k === 0 ? 0 : jit(k, 1) * 0.09);
-/** the world y of a place in a lane (its row's depth, a little off it) */
-export function stationY(lane: LaneId, k: number): number {
-  const b = bandOf(lane);
-  const gap = (b.y1 - b.y0) / (ROWS - 1);
-  return rowY(lane, STATIONS[k]!.row) + (k === 0 ? 0 : jit(k, 2) * 0.14 * gap);
+export const jitterX = (k: number): number => (k === 0 ? 0 : jit(k, 1) * 0.03);
+/** the world y of a place in a lane (its row's depth) */
+export function stationY(lane: LaneId, k: number, used = ROWS): number {
+  return rowY(lane, STATIONS[k]!.row, used);
 }
 
-/** the place-width across the course for these places at this boat scale (squeezed to stay within HALF) */
+/** the place-width across the course for these places at this boat scale: a name's width (more for a few big boats),
+ *  squeezed to stay within HALF */
 export function placeWidth(occ: readonly boolean[], s: number): number {
   let maxCol = 0;
   for (let k = 0; k < STATION_COUNT; k++) if (occ[k]) maxCol = Math.max(maxCol, Math.abs(STATIONS[k]!.col));
-  const w = hullLen(s) * 1.16;
+  const w = Math.max(NAME_W, hullLen(s) * 1.4);
   return maxCol > 0 ? Math.min(w, HALF / maxCol) : w;
 }
 
@@ -93,6 +112,8 @@ export interface Tow {
 export interface Solved {
   /** offset (world px) per station, NaN for an empty one */
   x: Float64Array;
+  /** the world y of each row, for the rows in use */
+  y: Float64Array;
   /** the tows the formation holds (the others are not shown) */
   tows: Tow[];
 }
@@ -161,7 +182,9 @@ export function solve(occ: readonly boolean[], tows: readonly Tow[], flag: numbe
   const ok = (t: Tow): boolean => x[t.tower]! - x[t.towed]! >= TOW - 1.5;
   const kept = cand.filter(ok);
   if (kept.length < cand.length) x = run(kept);
-  return { x, tows: kept.filter(ok) };
+  const used = rowsUsed(occ);
+  const y = Float64Array.from({ length: ROWS }, (_, r) => rowY('yours', r, used));
+  return { x, y, tows: kept.filter(ok) };
 }
 
 /** the places of a convoy of n boats (the k-th boat at the k-th place), for the settled formation */

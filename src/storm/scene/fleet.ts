@@ -11,8 +11,10 @@
  * Damage is each boat's own fall from its best (damage.ts), eased, so the same month paints the same boats. A tow
  * (CourseBoat.towedBy) pulls the towed boat astern of its tower and a line is thrown across (0.6 s) and hauled back
  * when it ends. A joining boat sails in from beyond the picture's left edge along its own row, already under way; a
- * leaving one drops astern clear of the convoy and comes round (its turning views) to sail off to the left, or, with a
- * boat astern of it in its row, sails on ahead and off. A scrub or reduced motion places everything settled.
+ * leaving one picks its way out by where the clear water is: ahead along its row if nothing is ahead of it there, else
+ * (comes round by its turning views) astern with its bow leading, else, lying between two boats, out along the clear
+ * water beside its row; it picks up way from rest to about LEAVE_SPEED and is removed once off the picture. A scrub or
+ * reduced motion places everything settled.
  *
  * API (what index.ts calls, in this order each frame):
  *   prepare(q, tick, alive, first)        while building: the boats' sprites, the turning views, the damage parts,
@@ -42,7 +44,7 @@ import { paintBoat, paintCargo, paintWater, specFor, type BoatArt, type Part } f
 import { VIEW_ANGLES, paintBase, type BaseView, type Deck } from './boatViews';
 import { paintDamage } from './damage';
 import { BoatPainter, DEPTH, sm, type BoatPose, type Drawn } from './boatDraw';
-import { HALF, ROWS, STATION_COUNT, hullLen, rowY, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
+import { STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
 import { GhostSails } from './ghosts';
 import { Squalls, paintFlag } from './squall';
 import { MarketShip } from './ship';
@@ -70,7 +72,14 @@ export const FLAG_COLORS = { yours: '#C4472F', market: '#2C4F6E' } as const;
 /** how fast a boat makes way relative to its convoy to change its place, join or leave (world px a second) */
 const STATION_SPEED = 34;
 const JOIN_SPEED = 150;
-const LEAVE_SPEED = 104;
+/** a leaving boat's cruising way, how fast it picks it up from rest (px/s, px/s/s) and how fast it comes round to sail
+ *  off astern (radians a second); the depth it bears off at to reach the clear water beside its row (px/s) */
+const LEAVE_SPEED = 250;
+const LEAVE_ACC = 330;
+const LEAVE_TURN = 2.6;
+const BEAR_OFF = 22;
+/** the depth (world px) within which two hulls are in one another's water */
+const HULL_D = 11;
 /** the posture's blend (seconds from under sail to hove to), a tow line's passing, the squall's coming and going */
 const POSTURE_S = 0.4;
 const LINE_S = 0.6;
@@ -325,21 +334,43 @@ export class Fleet {
     return k;
   }
 
-  /** the clear water beside a boat's row that it sails in or out along (between its row and the next, or in front) */
-  private laneY(L: LaneState, station: number): number {
-    const row = stationRT(station).row;
-    const y = rowY(L.id, row);
-    const gap = (rowY(L.id, 0) - rowY(L.id, ROWS - 1)) / (ROWS - 1);
-    return row === 0 ? y + gap / 2 : y - gap / 2;
+  /** the world y of a row now (the formation spreads the rows over the band by how many are in use) */
+  private rowAt(L: LaneState, station: number): number {
+    return L.solved ? L.solved.y[stationRT(station).row]! : stationY(L.id, station);
   }
 
-  /** a boat leaving: it bears away into the clear water beside its row, sails on ahead of the convoy and off */
-  private startLeaving(L: LaneState, a: Agent): void {
+  /** the clear water beside a boat's row that it sails in or out along (between its row and the next, or in front) */
+  private laneY(L: LaneState, station: number): number {
+    const sy = L.solved?.y;
+    const gap = sy && sy[0]! - sy[1]! > 0.5 ? sy[0]! - sy[1]! : 24;
+    const y = this.rowAt(L, station);
+    return stationRT(station).row === 0 ? y + gap / 2 : y - gap / 2;
+  }
+
+  /**
+   * A boat leaving picks its way out by where the clear water is: sailing on ahead along its row if no boat is ahead of
+   * it there, else turning to sail off astern if none is astern, else (it lies between two boats) bearing off into the
+   * clear water beside its row and sailing out along that, bow to the right.
+   */
+  private startLeaving(L: LaneState, a: Agent, view: View): void {
+    // not on the water yet, or off the picture already: it is simply not there (nothing is seen to pop)
+    if (Number.isNaN(a.off) || (!a.vis && (a.x < view.x0 || a.x > view.x1))) {
+      L.agents.delete(a.industry);
+      return;
+    }
     a.mode = 'out';
-    a.leave = 'ahead';
     a.strike = null;
-    a.outY = this.laneY(L, a.station);
-    if (Number.isNaN(a.off)) a.off = -HALF - 400;
+    const tol = Math.min(HULL_D, 4 + (L.solved ? Math.max(0, L.solved.y[0]! - L.solved.y[1]!) * 0.2 : 0));
+    let ahead = false;
+    let astern = false;
+    for (const b of L.agents.values()) {
+      if (b === a || b.mode === 'out' || Number.isNaN(b.off) || Math.abs(b.y - a.y) > tol) continue;
+      if (b.off > a.off) ahead = true;
+      else astern = true;
+    }
+    a.outY = a.y;
+    a.leave = !ahead ? 'ahead' : !astern ? 'astern' : 'ahead';
+    if (ahead && astern) a.outY = this.laneY(L, a.station);
   }
 
   private updateLane(L: LaneState, cv: Convoy | null, dt: number, view: View, settled: boolean): void {
@@ -352,7 +383,7 @@ export class Fleet {
     }
     const X = L.X;
     if (settled) for (const k of [...L.agents.keys()]) if (!want.has(k)) L.agents.delete(k);
-    for (const a of L.agents.values()) if (!want.has(a.industry) && a.mode !== 'out') this.startLeaving(L, a);
+    for (const a of L.agents.values()) if (!want.has(a.industry) && a.mode !== 'out') this.startLeaving(L, a, view);
     // the stations: canonical when settled; otherwise every boat keeps its own, and a joining one takes a free one
     if (settled) {
       boats.forEach((b, k) => {
@@ -475,7 +506,7 @@ export class Fleet {
         a.mast = a.jury = a.dd >= DAMAGE.mast ? 1 : 0;
         a.off = target;
         a.vOff = 0;
-        a.y = stationY(L.id, a.station);
+        a.y = this.rowAt(L, a.station);
         a.hd = 0;
         a.flagA = isFlag;
         a.speed = cv && cv.dRate > 0 ? 30 : 0;
@@ -520,7 +551,9 @@ export class Fleet {
     }
     for (const [k, a] of L.agents) {
       if (a.mode !== 'out') continue;
-      if (a.x < view.x0 - 220 || a.x > view.x1 + 220 || Math.abs(a.off) > 2400) L.agents.delete(k);
+      // removed once it is off the picture, on the side it is sailing to
+      const gone = hullLen(L.scale) * 0.6;
+      if ((a.vOff > 0 && a.x > view.x1 + gone) || (a.vOff < 0 && a.x < view.x0 - gone) || Math.abs(a.off) > 2400) L.agents.delete(k);
     }
     L.x0 = Number.isFinite(x0) ? x0 - hullLen(L.scale) / 2 : X;
     L.x1 = Number.isFinite(x1) ? x1 + hullLen(L.scale) / 2 : X;
@@ -545,11 +578,11 @@ export class Fleet {
     const toward = (v: number, acc: number): void => {
       a.vOff += clamp(v - a.vOff, -acc * dt, acc * dt);
     };
-    const row = stationY(L.id, a.station);
+    const row = this.rowAt(L, a.station);
     let vy = 0;
     if (a.mode === 'at') {
       toward(clamp((target - a.off) * 1.8, -STATION_SPEED, STATION_SPEED), 50);
-      vy = clamp((row - a.y) * 2, -3, 3);
+      vy = clamp((row - a.y) * 2.5, -12, 12);
     } else if (a.mode === 'in') {
       const lane = this.laneY(L, a.station);
       const d = target - a.off;
@@ -569,19 +602,27 @@ export class Fleet {
         a.y = row;
       }
     } else {
-      // leaving: bear off into the clear water beside its row, then sail on ahead of the convoy and off the picture
-      if (Math.abs(a.outY - a.y) > 0.05) {
-        const step = clamp(a.outY - a.y, -6 * dt, 6 * dt);
+      // leaving: bear off into the clear water beside its row if it lies between two boats (holding its way until it
+      // is clear of their water), then pick up way, eased from rest, and sail off the picture: ahead, or, turned round
+      // (its turning views), astern with its bow leading
+      const dir = a.leave === 'astern' ? -1 : 1;
+      const bearing = Math.abs(a.outY - a.y) > 0.3;
+      if (bearing) {
+        const step = clamp(a.outY - a.y, -BEAR_OFF * dt, BEAR_OFF * dt);
         if (this.depthClear(L, a, a.y + step, len)) vy = step / dt;
-        toward(26, 40);
-      } else toward(LEAVE_SPEED, 45);
-      if (a.off > HALF + len + 16) vy += 7 * Math.min(1, (a.off - HALF - len - 16) / 60);
+      }
+      const turned = dir > 0 || Math.abs(a.hd - Math.PI) < 0.9;
+      const clear = !bearing || Math.abs(a.outY - a.y) < Math.abs(a.outY - this.rowAt(L, a.station)) * 0.45;
+      toward(turned && clear ? dir * LEAVE_SPEED : dir * 12, turned && clear ? LEAVE_ACC : 60);
     }
     a.off += a.vOff * dt;
     a.y += vy * dt;
-    // the bow points along the way it is making through the water (relative to its convoy)
-    const goal = Math.abs(vy) > 0.05 || Math.abs(a.vOff) > 0.5 ? Math.atan2(vy / DEPTH, Math.max(Math.abs(a.vOff), 10)) : 0;
-    a.hd = a.hd + clamp(goal - a.hd, -1.2 * dt, 1.2 * dt);
+    // the bow points along the way it is making through the water (relative to its convoy); a boat leaving astern
+    // comes round, toward the viewer, to sail off to the left
+    const turn = a.mode === 'out' && a.leave === 'astern';
+    const goal = turn ? Math.PI : Math.abs(vy) > 0.05 || Math.abs(a.vOff) > 0.5 ? Math.atan2(vy / DEPTH, Math.max(Math.abs(a.vOff), 10)) : 0;
+    const rate = turn ? LEAVE_TURN : 1.2;
+    a.hd = a.hd + clamp(goal - a.hd, -rate * dt, rate * dt);
   }
 
   /** is the water at depth y free of every other hull of the lane near this boat's x */
@@ -599,11 +640,21 @@ export class Fleet {
   private keepClear(L: LaneState): void {
     const SPACE = spaceOf(L.scale);
     const all = [...L.agents.values()].filter((a) => !Number.isNaN(a.off));
+    // how near in depth counts as "the same water": a leaver sailing between two rows is clear of both
+    const gap = L.solved ? L.solved.y[0]! - L.solved.y[1]! : 0;
+    const tol = gap > 0.5 ? Math.min(HULL_D, gap * 0.4) : HULL_D;
     for (const a of all) {
       if (a.mode === 'at') continue;
+      const outAstern = a.mode === 'out' && a.leave === 'astern';
       for (const b of all) {
-        if (b === a || Math.abs(b.y - a.y) > 3.5 || b.off <= a.off) continue;
-        if (a.off > b.off - SPACE) {
+        if (b === a || Math.abs(b.y - a.y) > (a.mode === 'out' ? tol : 3.5)) continue;
+        if (outAstern) {
+          // sailing off astern: never into a boat astern of it
+          if (b.off < a.off && a.off < b.off + SPACE) {
+            a.off = b.off + SPACE;
+            a.vOff = Math.max(a.vOff, b.vOff);
+          }
+        } else if (b.off > a.off && a.off > b.off - SPACE) {
           a.off = b.off - SPACE;
           a.vOff = Math.min(a.vOff, b.vOff);
         }
@@ -759,7 +810,7 @@ export class Fleet {
   }
 
   private anchor(a: Agent | undefined, s: number): { x: number; y: number; top: number; s: number; still: boolean } | null {
-    if (!a || a.mode === 'out' || !a.vis) return null;
+    if (!a || !a.vis) return null;
     const still = a.mode === 'at' && Math.abs(a.vOff) < 4;
     return { x: a.drawn.x, y: a.drawn.y, top: Math.min(a.drawn.topY, a.drawn.y - 20 * s), s, still };
   }

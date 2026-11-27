@@ -683,10 +683,15 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; hid: boolean; settle: number };
   const names = new Map<number, BoatName>();
   const NAME_GAP = 2;
+  /** a long name wraps to a second line past this width (px, by the name's size), so neighbours in a row never touch */
+  const NAME_MAX_W = { s: 78, m: 88, l: 104 } as const;
   /** when the names were last placed (for the easing at the edge) */
   let namesAt = 0;
   /** past this many boats the farthest ones keep only their names (the hover tag still gives their money) */
   const FAR_AMOUNTS_UP_TO = 20;
+  /** past this many boats the convoy sails in three or more rows, close in depth: a name hangs under its hull as one
+   *  line, so it never sits on the next row's hulls (the hover tag and the panel still give the money) */
+  const AMOUNTS_UP_TO = 9;
 
   function updateNames(): void {
     if (!lastSnap) return;
@@ -703,6 +708,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       if (!n) {
         const el = document.createElement('span');
         el.className = 'boat-name';
+        el.style.whiteSpace = 'normal';
+        el.style.textWrap = 'balance';
+        el.style.lineHeight = '1.05';
         el.dataset.industry = String(b.industry);
         const label = document.createElement('span');
         label.className = 'boat-name-label';
@@ -737,9 +745,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       if (n.el.hidden) n.el.hidden = false;
       // three sizes by how tall the boat stands, so near boats carry larger names than far ones (a boat near a
       // threshold keeps its size, so a name does not flip back and forth as its boat bobs)
-      const band = (h: number) => (h > 90 ? 'l' : h > 45 ? 'm' : 's');
+      const band = (h: number) => (h > 80 ? 'l' : h > 34 ? 'm' : 's');
       const size = band(at.height * 1.05) === band(at.height * 0.95) || !n.size ? band(at.height) : n.size;
-      const quiet = crowded && size === 's';
+      const quiet = lastSnap.boats.length > AMOUNTS_UP_TO || (crowded && size === 's');
       if (quiet !== (n.el.dataset.quiet === '1')) {
         n.el.dataset.quiet = quiet ? '1' : '';
         remeasure = true;
@@ -747,6 +755,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       if (size !== n.size) {
         n.size = size;
         n.el.dataset.size = size;
+        n.el.style.maxWidth = `${NAME_MAX_W[size as keyof typeof NAME_MAX_W]}px`;
         remeasure = true;
       }
       if (remeasure) {
@@ -756,10 +765,14 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       items.push({ n, at });
     }
     for (const [k, n] of names) {
-      if (!on.has(k)) {
+      if (on.has(k)) continue;
+      // a boat that has left the fleet keeps its name while it sails off (it goes with the boat), and the name is
+      // taken down once the boat is gone from the picture
+      const at = hooks.boatAnchor(k);
+      if (!at) {
         n.el.remove();
         names.delete(k);
-      }
+      } else items.push({ n, at });
     }
     // each name sits just under its own hull, centred, always below its boat, and it never moves aside: it is fixed to its
     // boat. Where a nearer boat's name (or a box) covers it, it fades out, as the farther boat is behind, and comes back
@@ -790,7 +803,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       n.settle = at.still ? Math.min(1, n.settle + step) : 0;
       const reach = n.w * 0.28 + (Math.min(n.w / 2, at.height * 0.3) - n.w * 0.28) * n.settle;
       const x = Math.max(Math.min(range.lo, at.x - reach), Math.min(Math.max(range.hi, at.x + reach) - n.w, at.x - n.w / 2));
-      const y = at.y + at.height * 0.17;
+      // (in three or more rows, close in depth, it hangs a little nearer its hull)
+      const y = at.y + at.height * (lastSnap.boats.length > AMOUNTS_UP_TO ? 0.11 : 0.17);
       const area = n.w * n.h;
       const over = cover(placed, x, y, n.w, n.h);
       const hid = cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.03 : 0.08);
