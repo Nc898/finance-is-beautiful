@@ -11,7 +11,7 @@
  *  - a convoy's flag at the flagship's masthead (or at the jury rig's head), streaming downwind.
  */
 import { clamp } from '../../scene/prng';
-import { makeCanvas } from './cpu';
+import { makeDrawCanvas } from './cpu';
 import { deckY, gun, type BoatArt, type Cargo, type Part, type WaterSprites } from './boatArt';
 import { ELEV, VIEW_COUNT, VIEW_STEP, deckOf, frontWater, halfBeam, hullWidth, projSide, rigTransform, tintView, turnOf, viewIndex, type BaseView, type BoatView, type Deck, type Turn } from './boatViews';
 import { PIVOT_H, STUMP_H, JURY_H, drawWater, stages, waterLevel, type DamageArt, type Stages } from './damage';
@@ -37,6 +37,16 @@ const LOWERED = 1.47;
 const FLAG_STAFF = 12;
 /** a boat's body's cache spans these boat units (the hull, the tallest mast, the mast lowered aft past the stern) */
 const BODY = { x0: -62, x1: 82, y0: -96, y1: 18 } as const;
+/** a whole-boat picture spans these boat units (the body's box, with room for the water at the hull, the spray, the flag) */
+const LOD = { x0: -170, x1: 170, y0: -106, y1: 34 } as const;
+/** a whole boat painted into one canvas (boat units scaled by sq, ds device px each), its anchors at its origin */
+interface Sprite {
+  key: string;
+  cv: HTMLCanvasElement;
+  sq: number;
+  ds: number;
+  out: Drawn;
+}
 /** and its sail's (the cloth, torn or whole, and its patches, in the rig's own frame) */
 const SAIL = { x0: -58, x1: 58, y0: -92, y1: 4 } as const;
 
@@ -139,7 +149,7 @@ export class BoatPainter {
       this.budget--;
       const W = Math.ceil((box.x1 - box.x0) * cq);
       const H = Math.ceil((box.y1 - box.y0) * cq);
-      if (!b) this.bodies.set(id, (b = { key: '', cv: makeCanvas(W, H), half: null, stale: true }));
+      if (!b) this.bodies.set(id, (b = { key: '', cv: makeDrawCanvas(W, H), half: null, stale: true }));
       if (b.cv.width !== W || b.cv.height !== H) {
         b.cv.width = W;
         b.cv.height = H;
@@ -166,7 +176,7 @@ export class BoatPainter {
         // (the half-size canvas is kept and painted over: no new canvas each time the body changes)
         const hw = Math.ceil(b.cv.width / 2);
         const hh = Math.ceil(b.cv.height / 2);
-        if (!b.half) b.half = makeCanvas(hw, hh);
+        if (!b.half) b.half = makeDrawCanvas(hw, hh);
         else if (b.half.width !== hw || b.half.height !== hh) {
           b.half.width = hw;
           b.half.height = hh;
@@ -187,6 +197,126 @@ export class BoatPainter {
   /** let go of the bodies of boats no longer on the water */
   forget(keep: (uid: number) => boolean): void {
     for (const k of [...this.bodies.keys()]) if (!keep(k >> 1)) this.bodies.delete(k);
+    for (const k of [...this.sprites.keys()]) if (!keep(k)) this.sprites.delete(k);
+  }
+
+  /** level of detail: a boat whose hull is under this many device px long is drawn as one picture of the whole boat */
+  lodPx = 70;
+  /** dev: boats drawn as a picture / as their parts (the fleet may zero them), pictures painted in all */
+  lodDraws = 0;
+  fullDraws = 0;
+  lodPaints = 0;
+  /** painting a whole-boat picture: the boat is drawn at its origin on a flat sea, its shadow and wake with it */
+  private neutral = false;
+  private sprites = new Map<number, Sprite>();
+
+  /** the shadow on the water and the wake astern while it makes way (they follow the sea's surface, not the boat) */
+  private shadowWake(ctx: CanvasRenderingContext2D, p: BoatPose, yw: number, wide: number, st: Stages): void {
+    const water = this.water!;
+    const s = p.s;
+    ctx.globalAlpha = 0.55 * p.alpha;
+    this.put(ctx, water.shadow, p.x, yw + 1.5 * s, s * Math.max(0.35, wide), s, s);
+    const wk = clamp(p.speed / 80, 0, 1) * (1 - 0.8 * st.awash);
+    if (wk > 0.05) {
+      ctx.globalAlpha = wk * 0.8 * p.alpha;
+      const k = s * 0.9;
+      ctx.save();
+      ctx.translate(p.x, yw + 1.5 * s);
+      ctx.transform(Math.cos(p.hd) * k, Math.sin(p.hd) * DEPTH * k, -Math.sin(p.hd) * k, Math.cos(p.hd) * k, 0, 0);
+      const lvl = this.level(water.wake, k);
+      ctx.drawImage(safeLv(water.wake, lvl), water.wake.ox, water.wake.oy, water.wake.w, water.wake.h);
+      ctx.restore();
+    }
+  }
+
+  /**
+   * A small boat (a market boat is some 30 to 40 device px long) drawn as one picture: the whole boat painted once
+   * (body, rig, flag, damage, the water at its hull) at the size it is drawn, then each frame that picture, moved with
+   * the boat's bob, pitch and heel. Repainted when what it shows steps (posture, the mast, the damage, the catch, the
+   * flag, the scale), a few at a time (the budget); the shadow and wake are in it. False: draw it in full (a big
+   * boat, one turning or struck, one whose picture is not painted yet while the budget is spent).
+   */
+  private drawLod(ctx0: CanvasRenderingContext2D, p: BoatPose, env: Env, t: number, out: Drawn): boolean {
+    if (this.neutral || this.noCache || !this.water || !this.damage || !this.cargo || p.strike) return false;
+    if (101 * p.s * this.devScale >= this.lodPx) return false;
+    const { mir, pv } = this.seen(p.hd);
+    if (Math.abs(pv) >= 0.01) return false;
+    // what the picture shows, in steps
+    const sq = Math.round(p.s * 20) / 20;
+    const ds = Math.pow(2, Math.round(Math.log2(Math.max(0.05, this.devScale)) * 6) / 6);
+    const q4 = (v: number): number => Math.round(v * 4);
+    const fl = p.flag ? Math.round(p.flagA * 10) : 0;
+    const key = `${p.art.spec.seed}|${mir}|${sq}|${ds.toFixed(3)}|${q4(p.back)}|${Math.round(p.mast * 10)}|${Math.round(p.jury * 10)}|${Math.round(p.load * 25)}|${Math.round(p.dd * 24)}|${fl}|${q4(env.wind)}${q4(env.storm)}${q4(env.squall)}${q4(env.swell)}|${Math.round(clamp(p.speed / 70, 0, 1) * 10)}`;
+    let e = this.sprites.get(p.uid);
+    if (!e && this.budget <= 0) return false;
+    if (!e || (e.key !== key && this.budget > 0)) {
+      this.budget--;
+      if (!e) this.sprites.set(p.uid, (e = { key: '', cv: makeDrawCanvas(1, 1), sq, ds, out: { x: 0, y: 0, topX: 0, topY: 0, sternX: 0, sternY: 0, bowX: 0, bowY: 0 } }));
+      this.paintLod(e, p, env, t, key, sq, ds);
+    }
+    const st = stages(p.dd);
+    st.lower = p.mast;
+    st.jury = p.jury;
+    const { yw, heave, pitch, sink } = this.motion(p, env, t, st, mir, false);
+    const cP = Math.cos(pitch);
+    const sP = Math.sin(pitch);
+    const ox = p.x;
+    const oy = yw + sink + heave;
+    const r = p.s / e.sq;
+    ctx0.save();
+    ctx0.translate(ox, oy);
+    ctx0.rotate(pitch);
+    ctx0.globalAlpha = p.alpha;
+    ctx0.drawImage(e.cv, LOD.x0 * e.sq * r, LOD.y0 * e.sq * r, (e.cv.width / e.ds) * r, (e.cv.height / e.ds) * r);
+    ctx0.restore();
+    ctx0.globalAlpha = 1;
+    // where it was drawn: the picture's anchors (painted at its origin) carried by the same motion
+    const o = e.out;
+    out.x = p.x;
+    out.y = yw;
+    out.topX = ox + (o.topX * cP - o.topY * sP) * r;
+    out.topY = oy + (o.topX * sP + o.topY * cP) * r;
+    out.sternX = ox + (o.sternX * cP - o.sternY * sP) * r;
+    out.sternY = oy + (o.sternX * sP + o.sternY * cP) * r;
+    out.bowX = ox + (o.bowX * cP - o.bowY * sP) * r;
+    out.bowY = oy + (o.bowX * sP + o.bowY * cP) * r;
+    this.lodDraws++;
+    return true;
+  }
+
+  /** paint a boat's whole picture (at the scale and detail its key says) into its canvas */
+  private paintLod(e: Sprite, p: BoatPose, env: Env, t: number, key: string, sq: number, ds: number): void {
+    const W = Math.ceil((LOD.x1 - LOD.x0) * sq * ds);
+    const H = Math.ceil((LOD.y1 - LOD.y0) * sq * ds);
+    if (e.cv.width !== W || e.cv.height !== H) {
+      e.cv.width = W;
+      e.cv.height = H;
+    }
+    const g = e.cv.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.setTransform(ds, 0, 0, ds, -LOD.x0 * sq * ds, -LOD.y0 * sq * ds);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'medium';
+    const x = p.x;
+    const y = p.y;
+    const s = p.s;
+    const a = p.alpha;
+    p.x = 0;
+    p.y = 0;
+    p.s = sq;
+    p.alpha = 1;
+    this.neutral = true;
+    this.drawFull(g, p, env, t, e.out);
+    this.neutral = false;
+    p.x = x;
+    p.y = y;
+    p.s = s;
+    p.alpha = a;
+    e.key = key;
+    e.sq = sq;
+    e.ds = ds;
+    this.lodPaints++;
   }
 
   private viewFor(industry: number, art: BoatArt, k: number, t: number): BoatView | null {
@@ -235,8 +365,49 @@ export class BoatPainter {
     return { tn: turnOf(pv), mir, pv };
   }
 
-  /** draw one boat (world transform set by the caller); returns where it was drawn */
+  /** where the sea puts the boat now: its waterline's height (yw), how it bobs (heave), its pitch and how low it sits
+   *  (sink); `flat` asks for the boat at rest on a flat sea at the origin (the whole-boat picture is painted so) */
+  private mo = { yw: 0, heave: 0, pitch: 0, sink: 0 };
+  private motion(p: BoatPose, env: Env, t: number, st: Stages, mir: number, flat: boolean): { yw: number; heave: number; pitch: number; sink: number } {
+    const m = this.mo;
+    if (flat) {
+      m.yw = m.heave = m.pitch = m.sink = 0;
+      return m;
+    }
+    const s = p.s;
+    const storm = env.storm;
+    const ph = p.phase;
+    const under = 1 - p.back;
+    const windX = under - p.back;
+    m.yw = p.y + swellAt(p.x, p.y, t, env);
+    const slope = swellSlope(p.x, p.y, t, env);
+    m.heave = Math.sin(t * 1.25 + ph) * (0.7 + 2.6 * storm + 1.4 * env.squall + 1.5 * p.back * (1 - 0.6 * st.awash)) * s;
+    const strk = p.strike;
+    const age = strk ? t - strk.t0 : -1;
+    const knock = strk ? strk.side * strikeHeel(age) : 0;
+    // pitching: the swell's slope, the boat's own rocking (much more hove to, head to the seas), the bow lifting a little
+    // under sail, down by the head and listing as it is battered, and heeled over by a squall's gust
+    const rock = Math.sin(t * 1.1 + ph * 1.7) * (0.012 + 0.06 * storm + 0.04 * env.squall + 0.07 * p.back * (1 - 0.5 * st.awash));
+    const lift = mir * (0.022 * under * (1 - st.awash) - 0.045 * st.awash);
+    const gustK = p.gust * (0.65 + 0.35 * Math.sin(t * 2.1 + ph));
+    // a squall's gust heels the whole boat over downwind (rig and all, so the luff stays on its mast)
+    const heel = 0.07 * gustK * windX;
+    m.pitch = clamp(slope * 0.3 + rock + lift + p.listSide * 0.07 * st.list, -0.22, 0.22) + heel + knock;
+    m.sink = (-1.6 + 4.4 * p.load + st.sink) * s;
+    return m;
+  }
+
+  /** draw one boat (world transform set by the caller); returns where it was drawn. A boat whose hull is small on
+   *  screen is drawn as one cached picture of the whole boat (lod below); every other boat as its parts */
   draw(ctx0: CanvasRenderingContext2D, p: BoatPose, env: Env, t: number, out: Drawn): void {
+    if (this.drawLod(ctx0, p, env, t, out)) return;
+    this.fullDraws++;
+    this.drawFull(ctx0, p, env, t, out);
+  }
+
+  private drawFull(ctx0: CanvasRenderingContext2D, p: BoatPose, env: Env, t: number, out: Drawn): void {
+    // (neutral: painting the whole-boat picture, the boat at its origin on a flat sea; its motion is applied live)
+    const nu = this.neutral;
     // (the boat's body is drawn into its cache when it changes: ctx is whichever it is drawn into)
     let ctx = ctx0;
     const water = this.water;
@@ -252,54 +423,29 @@ export class BoatPainter {
     // the wind as the boat feels it: from astern while it gains (blowing to the right), ahead while it is driven back
     const windX = under - p.back;
     // the sea under the boat: where the surface is, and how the boat sits in it
-    const yw = p.y + swellAt(p.x, p.y, t, env);
-    const slope = swellSlope(p.x, p.y, t, env);
     const storm = env.storm;
     const ph = p.phase;
-    const heave = Math.sin(t * 1.25 + ph) * (0.7 + 2.6 * storm + 1.4 * env.squall + 1.5 * p.back * (1 - 0.6 * st.awash)) * s;
-    const strk = p.strike;
+    const strk = nu ? null : p.strike;
     const age = strk ? t - strk.t0 : -1;
-    const knock = strk ? strk.side * strikeHeel(age) : 0;
     const { tn: tn0, mir, pv } = this.seen(p.hd);
-    // pitching: the swell's slope, the boat's own rocking (much more hove to, head to the seas), the bow lifting a little
-    // under sail, down by the head and listing as it is battered, and heeled over by a squall's gust
-    const rock = Math.sin(t * 1.1 + ph * 1.7) * (0.012 + 0.06 * storm + 0.04 * env.squall + 0.07 * p.back * (1 - 0.5 * st.awash));
-    const lift = mir * (0.022 * under * (1 - st.awash) - 0.045 * st.awash);
-    const gustK = p.gust * (0.65 + 0.35 * Math.sin(t * 2.1 + ph));
-    // a squall's gust heels the whole boat over downwind (rig and all, so the luff stays on its mast)
-    const heel = 0.07 * gustK * windX;
-    const pitch = clamp(slope * 0.3 + rock + lift + p.listSide * 0.07 * st.list, -0.22, 0.22) + heel + knock;
+    const mo = this.motion(p, env, t, st, mir, nu);
+    const { yw, heave, pitch, sink } = mo;
     const sc = strk ? scorch(age) : 0;
-    // lower in the water as it fills with catch, and as it ships water
-    const sink = (-1.6 + 4.4 * p.load + st.sink) * s;
     const views = Math.abs(pv) > 0.01 && this.bases.has(deckOf(art.spec));
     const flatTurn = !views && Math.abs(pv) > 0.01;
     const tn: Turn = flatTurn ? SIDE : tn0;
     const narrow = flatTurn ? Math.max(0.2, Math.abs(Math.cos(pv))) : 1;
     const wide = hullWidth(tn) * narrow;
-    const base = yw + sink + heave;
     // boat units to the world, through the boat's transform (for its anchors)
     const cP = Math.cos(pitch);
     const sP = Math.sin(pitch);
+    const base = yw + sink + heave;
     const toW = (bx: number, by: number): [number, number] => {
       const lx = bx * mir * narrow * s;
       const ly = by * s;
       return [p.x + lx * cP - ly * sP, base + lx * sP + ly * cP];
     };
-    ctx.globalAlpha = 0.55 * p.alpha;
-    this.put(ctx, water.shadow, p.x, yw + 1.5 * s, s * Math.max(0.35, wide), s, s);
-    // a wake astern while it makes way through the water
-    const wk = clamp(p.speed / 80, 0, 1) * (1 - 0.8 * st.awash);
-    if (wk > 0.05) {
-      ctx.globalAlpha = wk * 0.8 * p.alpha;
-      const k = s * 0.9;
-      ctx.save();
-      ctx.translate(p.x, yw + 1.5 * s);
-      ctx.transform(Math.cos(p.hd) * k, Math.sin(p.hd) * DEPTH * k, -Math.sin(p.hd) * k, Math.cos(p.hd) * k, 0, 0);
-      const lvl = this.level(water.wake, k);
-      ctx.drawImage(safeLv(water.wake, lvl), water.wake.ox, water.wake.oy, water.wake.w, water.wake.h);
-      ctx.restore();
-    }
+    this.shadowWake(ctx, p, yw, wide, st);
     ctx.globalAlpha = p.alpha;
     ctx.save();
     ctx.translate(p.x, base);

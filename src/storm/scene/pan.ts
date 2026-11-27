@@ -6,12 +6,15 @@
  * or when something it shows changes (`tag`). While the zoom is moving (a new scale every frame) the band is painted
  * straight onto the screen as before, so a zoom never stalls on a rebuild.
  */
-import { makeCanvas } from './cpu';
+import { makeDrawCanvas } from './cpu';
 
 /** frames the scale must hold before a band is cached for it */
 const SETTLE_FRAMES = 6;
 /** spare width either side of the screen (device px) */
 const SPARE = 640;
+/** how much smaller or larger a cached band may be drawn while the zoom moves (smaller stays sharp; larger softens) */
+const SCALE_LO = 0.88;
+const SCALE_HI = 1.04;
 
 export class PanCache {
   private cv: HTMLCanvasElement | null = null;
@@ -60,13 +63,27 @@ export class PanCache {
     this.seenF = m.f;
     this.showing = false;
     const c = this.cv;
-    let shift = 0;
+    // where the cached band lands on the screen now: at its own scale a slide on whole pixels; while the camera zooms
+    // (during play it eases all the time) the same band drawn a little smaller or larger, within SCALE_LO … SCALE_HI
+    let r = 1;
+    let dx = 0;
+    let dy = 0;
     let ok = false;
-    if (c && tag === this.tag && Math.abs(S - this.S) < S * 1e-6 && Math.abs(m.f - this.f) < 0.01) {
-      shift = Math.round(m.e - this.e);
-      ok = this.x0 + shift <= 0 && this.x0 + shift + c.width >= cw;
+    if (c && tag === this.tag) {
+      r = S / this.S;
+      const exact = Math.abs(r - 1) < 1e-6 && Math.abs(m.f - this.f) < 0.01;
+      dx = exact ? this.x0 + Math.round(m.e - this.e) : r * (this.x0 - this.e) + m.e;
+      dy = exact ? this.y0 : r * (this.y0 - this.f) + m.f;
+      const ny0 = Math.max(0, S * wy0 + m.f);
+      const ny1 = Math.min(ch, S * wy1 + m.f);
+      // (a scaled band is sharp enough within the tolerance; once the zoom settles it is painted again at its scale)
+      const inTol = exact || (r >= SCALE_LO && r <= SCALE_HI && this.held < SETTLE_FRAMES);
+      ok = inTol && dx <= 0.5 && dx + c.width * r >= cw - 0.5 && dy <= ny0 + 0.5 && dy + c.height * r >= ny1 - 0.5;
+      if (exact) r = 1;
     }
-    if (!ok && this.held >= SETTLE_FRAMES) {
+    // out of tolerance, slid past the spare width, or settled at a new scale: paint the band again (at once: painting it
+    // into the cache costs what painting it straight would, and the frames after are one copy)
+    if (!ok) {
       const Y0 = Math.max(0, Math.floor(S * wy0 + m.f));
       const Y1 = Math.min(ch, Math.ceil(S * wy1 + m.f));
       const X0 = -SPARE;
@@ -74,7 +91,7 @@ export class PanCache {
       const wx0 = (X0 - m.e) / S;
       const wx1 = (X0 + W - m.e) / S;
       if (Y1 > Y0 && (!ready || ready(wx0, wx1))) {
-        const cv = c && c.width === W && c.height === Y1 - Y0 ? c : makeCanvas(W, Y1 - Y0);
+        const cv = c && c.width === W && c.height === Y1 - Y0 ? c : makeDrawCanvas(W, Y1 - Y0);
         const g = cv.getContext('2d')!;
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, cv.width, cv.height);
@@ -88,7 +105,9 @@ export class PanCache {
         this.y0 = Y0;
         this.tag = tag;
         this.version++;
-        shift = 0;
+        r = 1;
+        dx = X0;
+        dy = Y0;
         ok = true;
       }
     }
@@ -96,20 +115,25 @@ export class PanCache {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
-      ctx.drawImage(this.cv, this.x0 + shift, this.y0);
+      if (r === 1) ctx.drawImage(this.cv, dx, dy);
+      else {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
+        ctx.drawImage(this.cv, dx, dy, this.cv.width * r, this.cv.height * r);
+      }
       ctx.restore();
       this.showing = true;
-      this.shiftNow = shift;
+      this.drawn = { x: dx, y: dy, w: this.cv.width * r, h: this.cv.height * r };
       return;
     }
     draw(ctx, -m.e / S, (cw - m.e) / S);
   }
 
-  /** the slide of the band just shown (device px), for a layer made from it */
-  shiftNow = 0;
+  /** where the band just shown lies on the screen (device px) */
+  private drawn = { x: 0, y: 0, w: 0, h: 0 };
 
-  /** the band as cached (for a layer made from it), and where it lies on the screen now */
-  get image(): { cv: HTMLCanvasElement; x: number; y: number } | null {
-    return this.cv && this.showing ? { cv: this.cv, x: this.x0 + this.shiftNow, y: this.y0 } : null;
+  /** the band as cached (for a layer made from it), and where it lies on the screen now (its size as drawn) */
+  get image(): { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number } | null {
+    return this.cv && this.showing ? { cv: this.cv, ...this.drawn } : null;
   }
 }

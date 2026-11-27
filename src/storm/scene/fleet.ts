@@ -266,7 +266,7 @@ export class Fleet {
     this.painter.dropViews(tSec);
     this.painter.forget((u) => (u >= 100 ? this.lanes.market.agents.has(u - 100) : this.lanes.yours.agents.has(u)));
     this.painter.flashes = [];
-    this.painter.budget = settled ? 400 : 12;
+    this.painter.budget = settled ? 400 : 2;
     this.ms.update = performance.now() - t0;
     void env;
   }
@@ -478,7 +478,7 @@ export class Fleet {
         const row = stationRT(a.station).row;
         const rank = joinRank.get(row) ?? 0;
         joinRank.set(row, rank + 1);
-        a.off = Math.min(view.x0 - 110 - X, target - 260) - (rank + ((row * 5) % 9) / 9) * (hullLen(L.scale) * 1.15 + 20);
+        a.off = Math.min(view.x0 - hullLen(L.scale) * 0.55 - X, target - 260) - (rank + ((row * 5) % 9) / 9) * (hullLen(L.scale) * 1.15 + 20);
         a.vOff = JOIN_SPEED * 0.9;
         a.y = this.laneY(L, a.station);
       }

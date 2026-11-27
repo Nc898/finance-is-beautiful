@@ -8,7 +8,7 @@
  */
 import { Rand, clamp } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
-import { makeCanvas } from './cpu';
+import { makeCanvas, makeDrawCanvas } from './cpu';
 import { LIGHTHOUSE, MOLE, QUAY, QUAY_FRONT, quayEdgeX, quayFace } from './geom';
 import { granulate, spriteCtx } from './boatInk';
 import { swellAt } from './sea';
@@ -156,9 +156,10 @@ export class Weather {
     if (!this.puff || !chimneys.length) return;
     const n = PLUME_PUFFS;
     const F = PLUME_FRAMES;
-    // quantized so the strip is repainted only when the weather really moves (a step of the wind leans it 0.6 units)
-    const wind = Math.round(env.wind * 100) / 100;
-    const over = Math.round(env.overcast * 20) / 20;
+    // quantized so the strip is repainted only when the weather really moves (a step of the wind leans it 3 units of a
+    // chimney's size: at a hundredth it was repainted nearly every frame while playing)
+    const wind = Math.round(env.wind * 20) / 20;
+    const over = Math.round(env.overcast * 10) / 10;
     let sMax = 0;
     for (const c of chimneys) sMax = Math.max(sMax, c.s);
     const res = Math.max(0.25, ctx.getTransform().a * sMax);
@@ -199,7 +200,7 @@ export class Weather {
     // a pixel of padding round each frame, so neighbours never bleed into one another when it is scaled
     const fw = Math.ceil(uw * res) + 2;
     const fh = Math.ceil(uh * res) + 2;
-    const cv = prev && prev.cv.width === fw * F && prev.cv.height === fh ? prev.cv : makeCanvas(fw * F, fh);
+    const cv = prev && prev.cv.width === fw * F && prev.cv.height === fh ? prev.cv : makeDrawCanvas(fw * F, fh);
     const g = cv.getContext('2d')!;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, cv.width, cv.height);

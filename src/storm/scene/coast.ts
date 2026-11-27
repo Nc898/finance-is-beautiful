@@ -10,7 +10,7 @@
  */
 import { Rand, clamp } from '../../scene/prng';
 import { tracePoly } from '../../scene/watercolor';
-import { makeCanvas } from './cpu';
+import { makeCanvas, makeDrawCanvas } from './cpu';
 import { HORIZON } from './geom';
 import { granulate } from './boatInk';
 import { BACK_Y0, BACK_Y1, paintBack } from './coastBack';
@@ -97,7 +97,7 @@ export class CoastLand implements Coast {
     hazeColor = hazeColor.replace(/\d+/g, (v) => String(Math.min(255, Math.round(Number(v) / 4) * 4)));
     const key = `${this.farPan.version}|${hazeColor}`;
     if (!this.farStrip || this.farStrip.key !== key) {
-      const cv = this.farStrip?.cv ?? makeCanvas(img.cv.width, img.cv.height);
+      const cv = this.farStrip?.cv ?? makeDrawCanvas(img.cv.width, img.cv.height);
       if (cv.width !== img.cv.width || cv.height !== img.cv.height) {
         cv.width = img.cv.width;
         cv.height = img.cv.height;
@@ -114,7 +114,7 @@ export class CoastLand implements Coast {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = haze;
-    ctx.drawImage(this.farStrip.cv, img.x, img.y);
+    ctx.drawImage(this.farStrip.cv, img.x, img.y, img.w, img.h);
     ctx.restore();
   }
 
