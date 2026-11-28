@@ -274,6 +274,8 @@ export class MarketShip {
   /** the waves: the lane's under it (set by the fleet each frame) and the one that strikes it, sized by the market's own fall */
   ride = 0;
   rideSlope = 0;
+  /** the smooth month (a travelling wave's place is a function of it) */
+  month = 0;
   waves: WaveArt | null = null;
   readonly hit = new HitWaves();
   private speed = 0;
@@ -398,14 +400,14 @@ export class MarketShip {
     const lift = -0.016 * under * (1 - awash) + 0.02 * awash;
     const gust = sq * (0.65 + 0.35 * Math.sin(t * 2 + ph));
     const hp = this.hit.pose;
-    const pitch = clamp(slope * 0.22 + rock + lift, -0.12, 0.12) + 0.035 * gust * (under - back) + hp.pitch * 0.5;
+    const pitch = clamp(slope * 0.22 + rock + lift, -0.12, 0.12) + 0.035 * gust * (-1) + hp.pitch * 0.5;
     const sink = (1.2 + 1.6 * sm((this.dd - DAMAGE.torn) / 0.3) + 1.6 * sm((this.dd - DAMAGE.mast) / 0.3) + 6 * awash + hp.sink * 3) * SHIP_S;
     const oy = yw + heave + sink;
-    const lean = (0.028 * under * (1 - awash) - 0.026 * back + 0.05 * gust * (under - back)) * (1 + storm * 0.6);
+    const lean = (0.028 * under * (1 - awash) - 0.026 * back + 0.05 * gust * (-1)) * (1 + storm * 0.6);
     const burst = Math.pow(Math.max(0, Math.sin(t * 0.95 + ph * 1.7)), 3);
     const wv = this.waves;
     const hitting = wv !== null && this.hit.active;
-    if (hitting) this.hit.drawBehind(ctx, wv, this.X + 150 * SHIP_S, y, WAVE_S * SHIP_S);
+    if (hitting) this.hit.drawBehind(ctx, wv, this.X + 150 * SHIP_S, y, WAVE_S * SHIP_S, view.x1, this.month, true, true);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
@@ -442,7 +444,7 @@ export class MarketShip {
     drawTopsails(ctx, art, this.back, this.mast, L.torn, SHIP_S * ds, t);
     ctx.restore();
     ctx.drawImage(this.cvT!, SHIP_BOX.x0 * SHIP_S, SHIP_BOX.y0 * SHIP_S, bw, bh);
-    this.dressed(ctx, art, L, t, env, under, back, gust, ds);
+    this.dressed(ctx, art, L, t, env, gust, ds);
     this.lip(ctx, water, t, env, awash, ds);
     this.spray(ctx, water, env, under, back, awash, burst, ds);
     ctx.restore();
@@ -463,7 +465,7 @@ export class MarketShip {
   /** the dressing line: 49 small pennants strung over the masts from the jibboom to the mizzen's gaff peak, one for each
    *  industry, bow to stern, flying downwind, and the market's flag at the mainmast head. Drawn live in the ship's
    *  frame (they flutter), over the picture. */
-  private dressed(ctx: CanvasRenderingContext2D, art: ShipArt, L: Look, t: number, env: Env, under: number, back: number, gust: number, ds: number): void {
+  private dressed(ctx: CanvasRenderingContext2D, art: ShipArt, L: Look, t: number, env: Env, gust: number, ds: number): void {
     const mast = this.mast;
     const A: [number, number] = [BOWSPRIT[1][0] - 1, BOWSPRIT[1][1] + 0.4];
     const F = topPoint('fore', MASTS.fore.x, MASTS.fore.truck + 1, mast);
@@ -496,8 +498,8 @@ export class MarketShip {
     ctx.moveTo(pts[0]!, pts[1]!);
     for (let i = 1; i < n; i++) ctx.lineTo(pts[2 * i]!, pts[2 * i + 1]!);
     ctx.stroke();
-    // the pennants stream the way the wind blows: ahead while it gains (the wind from astern), astern when it is driven back
-    const dir = under >= back ? 1 : -1;
+    // the pennants stream the way the wind blows: always astern (to the left), the wind comes from the right
+    const dir = -1;
     const wind = env.wind;
     const px = SHIP_S * ds;
     const lvl = clamp(Math.floor(Math.log2(Math.max(1, art.pennants[0]!.q / Math.max(0.05, px)))), 0, art.pennants[0]!.lv.length - 1);

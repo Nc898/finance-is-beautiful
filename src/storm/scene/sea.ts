@@ -4,6 +4,8 @@
  *    its ends, so no seam shows): a pewter wash graded from the pale horizon to deep slate in front, long dragged bands
  *    of darker and lifted-out colour spaced by perspective, cat's-paw patches where the wind darkens the water; and
  *    the silver of the sky lying on it under the low sun, a sprite that stays under the sun as the view moves;
+ *  - (One direction: the wind, the swell and the marks all come from the right and flow left, toward the boats; the marks
+ *    are placed in mirrored space, u = -x, so the shore logic below reads as before: a mark drifts toward +u.)
  *  - SeaMarks: the water's life, per frame: a pool of small painted brush-mark sprites (long swell streaks, lifted
  *    pale strokes, chop, whitecaps and breaking crests) that drift with the wind and heave with the swell. Drift is an
  *    integral of the wind (so a change of weather only ever changes the rate), the heave is a sum of travelling
@@ -26,9 +28,9 @@ import type { Env } from './env';
 export function swellAt(x: number, y: number, t: number, env: Env): number {
   const sc = depthScale(y);
   const a = (1.1 + 4.2 * (env.swell - 1)) * sc;
-  const w1 = Math.sin(x * 0.011 - t * 0.9 + y * 0.004);
-  const w2 = Math.sin(x * 0.019 - t * 1.37 - y * 0.011 + 1.7);
-  const w3 = Math.sin(x * 0.006 - t * 0.55 + y * 0.002 + 4.1);
+  const w1 = Math.sin(x * 0.011 + t * 0.9 + y * 0.004);
+  const w2 = Math.sin(x * 0.019 + t * 1.37 - y * 0.011 + 1.7);
+  const w3 = Math.sin(x * 0.006 + t * 0.55 + y * 0.002 + 4.1);
   return -a * (0.55 * w1 + 0.3 * w2 + 0.6 * w3);
 }
 /** the slope of the surface along x (radians-ish): boats pitch with it */
@@ -227,6 +229,22 @@ interface Mark {
  *  -Infinity or Infinity is the picture's edge, not a shore. */
 export interface Coast {
   runs(y: number): Float32Array | null;
+}
+
+/** the open water of a row mirrored (u = -x), cached per row: the marks are placed and run into walls in that space */
+const mirrored = new WeakMap<Float32Array, Float32Array>();
+function mirrorRuns(r: Float32Array | null): Float32Array | null {
+  if (!r) return null;
+  let m = mirrored.get(r);
+  if (!m) {
+    m = new Float32Array(r.length);
+    for (let k = 0; k < r.length; k += 2) {
+      m[r.length - 2 - k] = -r[k + 1]!;
+      m[r.length - 1 - k] = -r[k]!;
+    }
+    mirrored.set(r, m);
+  }
+  return m;
 }
 
 const smooth = (v: number): number => {
@@ -440,7 +458,10 @@ export class SeaMarks {
   }
 
   /** draw every mark in view; `phase` is the wind's integral, `t` seconds of wall clock */
-  draw(ctx: CanvasRenderingContext2D, env: Env, phase: number, t: number, view: { x0: number; x1: number; y0: number; y1: number }): void {
+  draw(ctx: CanvasRenderingContext2D, env: Env, phase: number, t: number, viewW: { x0: number; x1: number; y0: number; y1: number }): void {
+    const view = { x0: -viewW.x1, x1: -viewW.x0, y0: viewW.y0, y1: viewW.y1 };
+    ctx.save();
+    ctx.scale(-1, 1);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
     const span = PAINT.x1 - PAINT.x0 + 600;
@@ -468,14 +489,14 @@ export class SeaMarks {
       const x = vl + ((((m.x0 - vl + phase * m.sp) % span) + span) % span);
       if (x + w < view.x0 || x > view.x1) continue;
       // the swell lifts and drops each mark; the larger the swell the more it rolls (and a cap runs with its wave)
-      const y = m.y + swellAt(x + w / 2, m.y, t, env) * 1.3 + Math.sin(t * 1.1 + m.phase) * 0.35 * m.sc * env.swell;
+      const y = m.y + swellAt(-(x + w / 2), m.y, t, env) * 1.3 + Math.sin(t * 1.1 + m.phase) * 0.35 * m.sc * env.swell;
       // the shore: which stretch of open water each end of the mark is in
       let wash = 0;
       let wallX = 0;
       let cut = x + w;
       // seconds since the wave's front hit the wall (it has drifted that far into it at its own speed)
       let hit = -1;
-      const runs = coast ? coast.runs(m.y) : null;
+      const runs = coast ? mirrorRuns(coast.runs(m.y)) : null;
       if (runs) {
         const xr = x + w;
         let inL = -1;
@@ -493,7 +514,7 @@ export class SeaMarks {
         if (inL >= 0) {
           let shore = runs[inL + 1]!;
           for (let r = -1; r <= 1; r++) {
-            const rr = coast!.runs(y + r * h * 0.24);
+            const rr = mirrorRuns(coast!.runs(y + r * h * 0.24));
             if (!rr || rr === runs) continue;
             for (let k = 0; k < rr.length; k += 2) {
               if (x >= rr[k]! && x < rr[k + 1]!) {
@@ -536,7 +557,7 @@ export class SeaMarks {
       if (wash <= 0.02) continue;
       // the swell at the wall lifts the foam up its face and lets it drain back (the same swell the boats ride)
       const amp = Math.max(0.3, (1.1 + 4.2 * (env.swell - 1)) * depthScale(m.y) * 1.45);
-      const surge = clamp(0.5 - (swellAt(wallX - 2, m.y, t, env) / amp) * 0.5, 0, 1);
+      const surge = clamp(0.5 - (swellAt(-wallX + 2, m.y, t, env) / amp) * 0.5, 0, 1);
       if (hit >= 0 && this.splashes.length && this.nCrash < 96) {
         // the crash: the spray bursts up the wall the moment the wave hits (rising in a fifth of a second, while the
         // wave itself fades), then falls back over the next second; a higher swell at the wall throws it higher
@@ -573,6 +594,7 @@ export class SeaMarks {
       }
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   /** the spray of this frame's crashes, over the land and the quay (it is flung up the walls' faces) */
@@ -580,6 +602,8 @@ export class SeaMarks {
     if (!this.nCrash) return;
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
+    ctx.save();
+    ctx.scale(-1, 1);
     const cr = this.crashes;
     for (let i = 0; i < this.nCrash; i++) {
       const o = i * 6;
@@ -587,6 +611,7 @@ export class SeaMarks {
       ctx.drawImage(this.splashes[cr[o + 5]!]!.cv, cr[o]!, cr[o + 1]!, cr[o + 2]!, cr[o + 3]!);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
   }
 }
 

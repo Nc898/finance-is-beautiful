@@ -48,7 +48,7 @@ import { STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneI
 import { GhostSails } from './ghosts';
 import { Squalls, paintFlag } from './squall';
 import { MarketShip, SHIP_Y } from './ship';
-import { HitWaves, LaneSea, seaHeight, waveSize } from './waves';
+import { HitWaves, LaneSea, seaHeight } from './waves';
 import { paintWaveArt, type WaveArt } from './waveArt';
 import type { Env } from './env';
 
@@ -125,7 +125,7 @@ interface Agent {
   strike: Strike | null;
   /** the waves that strike it (waves.ts), and the month and fall of the last one sent */
   hit: HitWaves;
-  wkey: string;
+  wDrawn: number;
   drawn: Drawn;
   vis: boolean;
 }
@@ -185,10 +185,9 @@ export class Fleet {
   private q = 1;
   /** the painted waves, and this frame's: whole month, playing, the waves' pace */
   private waves: WaveArt | null = null;
-  private sm = -1;
-  private playing = false;
+  private month = 0;
+  private drawId = 0;
   private pace = 1;
-  private shipKey = '';
   private ride: [number, number] = [0, 0];
   /** dev: milliseconds of the last update, and of each lane's last draw (ghosts and squalls included in yours) */
   ms = { update: 0, market: 0, yours: 0, ghosts: 0 };
@@ -292,12 +291,12 @@ export class Fleet {
     }
     this.ghostList = frame.ghosts;
     // the waves: played at a pace that follows the timeline (a month is half a second at 1x), never replayed on a scrub
-    this.sm = frame.statementMonth;
-    this.playing = !settled && frame.monthsPerSecond > 0;
+    this.month = frame.month;
+    this.ship.month = frame.month;
     this.pace = clamp(frame.monthsPerSecond / 2, 0.45, 2.2);
     this.lanes.market.sea.update(dt, seaHeight(frame.market.squall), settled, frame.reducedMotion);
     this.lanes.yours.sea.update(dt, seaHeight(frame.yours?.squall ?? 0), settled, frame.reducedMotion);
-    this.updateShipHit(frame.market.squall * SQUALL_FALL, dt, settled);
+    this.updateShipHit(frame.market.squall * SQUALL_FALL, frame.market.fallsAhead, dt, settled);
     this.ghostFade = settled ? 1 : Math.min(1, this.ghostFade + dt / GHOST_S);
     this.updateMarket(frame.market, dt, settled);
     this.updateLane(this.lanes.yours, frame.yours, dt, view, settled);
@@ -321,28 +320,12 @@ export class Fleet {
     L.x1 = this.ship.x1;
   }
 
-  /** the market's ship meets a wave sized by the market's own fall this month (as a boat meets its industry's) */
-  private updateShipHit(fall: number, dt: number, settled: boolean): void {
+  /** the market's ship meets a wave sized by the market's own fall, set out from the edge on the look-ahead */
+  private updateShipHit(fall: number, ahead: readonly number[], dt: number, settled: boolean): void {
     const h = this.ship.hit;
-    if (settled) {
-      h.clear();
-      this.shipKey = `${this.sm}:${fall.toFixed(4)}`;
-      return;
-    }
-    const key = `${this.sm}:${fall.toFixed(4)}`;
-    if (key !== this.shipKey) {
-      this.shipKey = key;
-      if (this.playing) h.spawn(waveSize(fall), this.sm * 7 + 3);
-    }
-    h.update(dt, this.pace);
-  }
-
-  /** a boat's own industry falls in the month being sailed: a wave sized by that fall strikes it (once a month) */
-  private hitWave(a: Agent, fall: number): void {
-    const key = `${this.sm}:${fall.toFixed(4)}`;
-    if (key === a.wkey) return;
-    a.wkey = key;
-    if (this.playing && a.mode === 'at') a.hit.spawn(waveSize(fall), hashSeed(a.industry, this.sm));
+    if (settled) h.clear();
+    h.launch(this.month, fall, ahead, 3, settled);
+    if (!settled) h.update(dt, this.pace, this.month);
   }
 
   private spawn(L: LaneState, industry: number, station: number): Agent {
@@ -370,7 +353,7 @@ export class Fleet {
       listSide: (hashSeed(industry, 8) % 2) * 2 - 1,
       strike: null,
       hit: new HitWaves(),
-      wkey: '',
+      wDrawn: 0,
       drawn: { x: 0, y: 0, topX: 0, topY: 0, sternX: 0, sternY: 0, bowX: 0, bowY: 0, pitch: 0 },
       vis: false,
     };
@@ -554,7 +537,7 @@ export class Fleet {
         }
         a.back = bT < 0 ? a.back : bT;
         a.hit.clear();
-        if (b) a.wkey = `${this.sm}:${b.fall.toFixed(4)}`;
+        if (b) a.hit.launch(this.month, b.fall, b.fallsAhead, hashSeed(ind, 9), true);
         a.mast = a.jury = a.dd >= DAMAGE.mast ? 1 : 0;
         a.off = target;
         a.vOff = 0;
@@ -570,8 +553,8 @@ export class Fleet {
         a.dd += clamp((b.drawdown - a.dd) * kC, -0.3 * dt, 0.3 * dt);
       }
       this.rig(a, dt);
-      if (b) this.hitWave(a, b.fall);
-      a.hit.update(dt, this.pace);
+      if (b && a.mode === 'at') a.hit.launch(this.month, b.fall, b.fallsAhead, hashSeed(ind, 9), false);
+      a.hit.update(dt, this.pace, this.month);
       if (bT >= 0) a.back = clamp(a.back + clamp(bT - a.back, -dt / POSTURE_S, dt / POSTURE_S), 0, 1);
       // the convoy's flag runs up the new flagship's halyard (and down the old one's) in half a second
       a.flagA = clamp(a.flagA + (isFlag ? 1 : -1) * dt * 2, 0, 1);
@@ -809,6 +792,8 @@ export class Fleet {
     const sea = L.sea;
     if (wv) sea.step(view, clamp(L.scale * 0.9 + 0.25, 0.6, 1.1), L, t);
     let seaY = -Infinity;
+    const drawId = ++this.drawId;
+    const anyTravel = wv !== null && list.some((b) => b.hit.travelling);
     for (const a of list) {
       if (wv) {
         sea.draw(ctx, wv, seaY, a.y);
@@ -844,7 +829,15 @@ export class Fleet {
       p.knock = a.hit.pose.pitch;
       p.dip = a.hit.pose.sink;
       const hit = wv && a.hit.active;
-      if (hit) a.hit.drawBehind(ctx, wv, a.x + 50 * L.scale, a.y, L.scale);
+      // the waves still travelling in along this row, behind every boat of it (they rise under the boats they pass)
+      if (anyTravel) {
+        for (const b of list) {
+          if (b.wDrawn === drawId || Math.abs(b.y - a.y) > 2 || !b.hit.travelling) continue;
+          b.wDrawn = drawId;
+          b.hit.drawBehind(ctx, wv, b.x + 50 * L.scale, b.y, L.scale, view.x1, this.month, true, false);
+        }
+      }
+      if (hit) a.hit.drawBehind(ctx, wv, a.x + 50 * L.scale, a.y, L.scale, view.x1, this.month, false, true);
       P.draw(ctx, p, env, t, a.drawn);
       if (hit) a.hit.drawOver(ctx, wv, a.drawn.bowX, a.drawn.bowY, a.drawn.pitch, L.scale);
       a.vis = true;

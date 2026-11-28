@@ -77,7 +77,6 @@ export class LaneSea {
   private fphase = 0;
   private rows: number[] = [];
   private against: Crest[] = [];
-  private follow: Crest[] = [];
   /** this frame's crests: centre x, y (waterline), height a, scale, stretch, sprite, half length (px), following */
   private ix = new Float32Array(320);
   private iy = new Float32Array(320);
@@ -100,7 +99,6 @@ export class LaneSea {
       const sp = (0.8 + 0.4 * (ri / Math.max(1, nRows - 1))) * r.range(0.9, 1.1);
       let x = r.range(0, 260);
       let prev = -1;
-      let k = 0;
       while (x < SPAN - 120) {
         let ci = r.int(0, 5);
         if (ci === prev) ci = (ci + 1 + r.int(0, 4)) % 6;
@@ -108,7 +106,6 @@ export class LaneSea {
         const len = CREST_LENS[ci >> 1]! * r.range(0.65, 1.3);
         const c: Crest = { x0: x, row: ri, th: rowTh + r.next() * 0.55, hgt: r.range(0.7, 1.25), sp, ci, kx: len / CREST_LENS[ci >> 1]!, len, yo: r.range(-4, 4) };
         this.against.push(c);
-        if (k++ % 3 === 0) this.follow.push({ ...c, th: 0, hgt: r.range(0.6, 1), kx: c.kx * 1.2, len: len * 1.2 });
         x += len * r.range(1.05, 1.9) + 20;
       }
     }
@@ -133,7 +130,7 @@ export class LaneSea {
     const lo = Math.max(view.x0, reach.x0 - 520) - 200;
     const hi = Math.min(view.x1, reach.x1 + 1300) + 200;
     const nr = this.rows.length;
-    for (const [cs, travel, dir, flip] of [[this.against, this.phase, -1, 0], [this.follow, this.fphase, 1, 1]] as const) {
+    for (const [cs, travel, dir, flip] of [[this.against, this.phase, -1, 0]] as const) {
       for (const c of cs) {
         const raw = flip ? this.calm : (this.amp - c.th * 0.6) / 0.4;
         const a0 = clamp(raw, 0, 1) * c.hgt;
@@ -208,9 +205,14 @@ export class LaneSea {
 
 /* ------------------------------------------------------------------ the waves that strike one boat */
 
-const T1 = 0.34;
+/** months a wave takes to cross from the picture's edge to its boat (at 1x, two months a second: about a second and a quarter) */
+const TRAVEL_M = 2.5;
 const T_END = 2.1;
 interface Slot {
+  /** the month at whose middle it breaks on the boat (a whole month plus a half) */
+  hitMonth: number;
+  /** whether it has reached the boat, and seconds (at the clock's pace) since */
+  hit: boolean;
   u: number;
   z: number;
   seed: number;
@@ -222,38 +224,70 @@ export interface HitPose {
   /** green water over the bow, 0 … 1 */
   water: number;
 }
+const EDGE_PAD = 180;
 
 export class HitWaves {
   private slots: Slot[] = [];
+  private launched = new Set<number>();
   readonly pose: HitPose = { pitch: 0, sink: 0, water: 0 };
 
   get active(): boolean {
     return this.slots.length > 0;
   }
+  /** waves still travelling in (drawn behind every boat of the row, so they rise under the boats they pass) */
+  get travelling(): boolean {
+    return this.slots.some((s) => !s.hit);
+  }
   clear(): void {
     this.slots.length = 0;
+    this.launched.clear();
     this.pose.pitch = this.pose.sink = this.pose.water = 0;
   }
-  /** a wave of size z strikes (at most three at once: in a long fall the oldest is spent by the time the next comes) */
-  spawn(z: number, seed: number): void {
-    if (z <= 0.01) return;
-    if (this.slots.length >= 3) this.slots.shift();
-    // (a seed made from the month is negative at the start, month -1: kept unsigned, so every sprite pick by seed % n
-    // is a real index)
-    this.slots.push({ u: 0, z, seed: seed >>> 0 });
+  /**
+   * Waves set out from the picture's right edge along the boat's row, in time to break on the boat at the middle of the
+   * month they belong to: this month's fall (fall0, if it was seen early enough) and the WAVE_AHEAD after it. Where the
+   * wave is at any moment is a function of the month alone, so it travels at the clock's pace and holds when paused. A
+   * scrub places the month settled: waves already under way are not replayed (they are marked seen, never launched).
+   */
+  launch(month: number, fall0: number, ahead: readonly number[], seed: number, settled: boolean): void {
+    const mk = Math.floor(month);
+    for (let j = -1; j < ahead.length; j++) {
+      const M = mk + 1 + j;
+      const hitM = M + 0.5;
+      const lead = hitM - month;
+      if (settled) {
+        // placed settled: a wave already under way is never replayed; one still beyond the edge may launch later
+        if (lead < TRAVEL_M) this.launched.add(M);
+        else this.launched.delete(M);
+        continue;
+      }
+      if (this.launched.has(M)) continue;
+      this.launched.add(M);
+      // seen too late to set out from the edge in time (the play began mid-way): none, never one that appears in view
+      if (lead < TRAVEL_M * 0.85) continue;
+      const z = waveSize(j < 0 ? fall0 : ahead[j]!);
+      if (z <= 0.01) continue;
+      if (this.slots.length >= 4) this.slots.shift();
+      this.slots.push({ hitMonth: hitM, hit: false, u: 0, z, seed: (seed + M * 7919) >>> 0 });
+    }
+    if (this.launched.size > 12) for (const m of this.launched) if (m < mk - 4) this.launched.delete(m);
   }
-  /** advance; pace scales their time with the playing speed (a month is shorter at 5x) */
-  update(dt: number, pace: number): void {
+  /** advance; a wave that has reached its boat plays its hit at the clock's pace (a month is shorter at 5x) */
+  update(dt: number, pace: number, month: number): void {
     const p = this.pose;
     p.pitch = p.sink = p.water = 0;
-    for (const s of this.slots) s.u += dt * pace;
-    this.slots = this.slots.filter((s) => s.u < T_END);
     for (const s of this.slots) {
-      const v = s.u - T1;
-      const pre = sm(s.u / T1) * (v < 0 ? 1 : Math.exp(-v / 0.2));
+      if (!s.hit && month >= s.hitMonth) s.hit = true;
+      else if (s.hit) s.u += dt * pace;
+    }
+    this.slots = this.slots.filter((s) => !s.hit || s.u < T_END);
+    for (const s of this.slots) {
+      const lead = s.hitMonth - month;
+      const pre = s.hit ? Math.exp(-s.u / 0.2) : sm((1 - lead / TRAVEL_M - 0.75) / 0.25);
       p.pitch += -0.08 * s.z * pre;
       p.sink += -2 * s.z * pre;
-      if (v > 0) {
+      if (s.hit) {
+        const v = s.u;
         p.pitch += 0.34 * s.z * Math.exp(-v / 0.5) * Math.sin((2 * Math.PI * v) / 0.95) * sm(v / 0.12);
         p.sink += 8 * s.z * sm(v / 0.15) * Math.exp(-v / 0.45);
         p.water += s.z * sm(v / 0.1) * (1 - sm((v - 0.3) / 0.8));
@@ -263,19 +297,22 @@ export class HitWaves {
     p.water = Math.min(1, p.water);
   }
 
-  /** each wave's crest, size and brightness now */
-  private shape(s: Slot, bowX: number, hull: number): { xc: number; a: number; al: number } {
-    const v = s.u - T1;
-    const e = sm(s.u / T1);
-    const xc = bowX + 1.05 * hull * (1 - e) - Math.max(0, v) * 0.55 * hull;
-    const a = s.z * (0.4 + 0.6 * e) * (1 - 0.6 * sm((v - 0.5) / 1.2));
-    return { xc, a, al: sm(s.u / 0.12) * (1 - sm((s.u - 1.4) / 0.65)) };
+  /** each wave's crest, size and brightness now: travelling in from the edge (a function of the month), then astern */
+  private shape(s: Slot, bowX: number, hull: number, edgeX: number, month: number): { xc: number; a: number; al: number } {
+    if (!s.hit) {
+      const pr = clamp(1 - (s.hitMonth - month) / TRAVEL_M, 0, 1);
+      return { xc: bowX + (edgeX + EDGE_PAD - bowX) * (1 - pr), a: s.z * (0.4 + 0.6 * pr), al: 1 };
+    }
+    const v = s.u;
+    return { xc: bowX - v * 0.55 * hull, a: s.z * (1 - 0.6 * sm((v - 0.5) / 1.2)), al: 1 - sm((v - 1.4) / 0.65) };
   }
 
-  /** the waves behind the boat (the part of the sea it is in), before it is drawn; y is its waterline */
-  drawBehind(ctx: CanvasRenderingContext2D, art: WaveArt, bowX: number, y: number, s: number): void {
+  /** the waves behind the boat (the part of the sea it is in), before it is drawn; y is its waterline; `pre` and
+   *  `post` choose the ones still travelling in and the ones that have reached it */
+  drawBehind(ctx: CanvasRenderingContext2D, art: WaveArt, bowX: number, y: number, s: number, edgeX: number, month: number, pre: boolean, post: boolean): void {
     for (const sl of this.slots) {
-      const w = this.shape(sl, bowX, 101 * s);
+      if (sl.hit ? !post : !pre) continue;
+      const w = this.shape(sl, bowX, 101 * s, edgeX, month);
       putWave(ctx, art, w.a, sl.seed % 3, w.xc, y + 2 * s, s * (0.3 + 0.32 * w.a), w.al * 0.96, false, false);
     }
   }
@@ -294,8 +331,8 @@ export class HitWaves {
       ctx.restore();
     }
     for (const sl of this.slots) {
-      const v = sl.u - T1;
-      if (v < 0 || v > 1.1) continue;
+      const v = sl.u;
+      if (!sl.hit || v > 1.1) continue;
       const r = new Rand(sl.seed * 31 + 7);
       const n = Math.round(3 + 4 * Math.min(1, s));
       for (let i = 0; i < n; i++) {
@@ -319,9 +356,9 @@ export class HitWaves {
   drawShip(ctx: CanvasRenderingContext2D, art: WaveArt, bowX: number, sternX: number, y: number, pitch: number, s: number): void {
     const L = bowX - sternX;
     for (const sl of this.slots) {
-      const v = sl.u - T1;
-      if (v < -0.04 || v > 1.6) continue;
-      const al = sm((v + 0.04) / 0.12) * (1 - sm((v - 0.7) / 0.9)) * sl.z;
+      const v = sl.u;
+      if (!sl.hit || v > 1.6) continue;
+      const al = sm(v / 0.1) * (1 - sm((v - 0.7) / 0.9)) * sl.z;
       if (al < 0.02) continue;
       const cs = art.crests.break[4 + (sl.seed % 2)]!;
       const cx = bowX - 0.12 * L - Math.max(0, v) * 0.5 * L;

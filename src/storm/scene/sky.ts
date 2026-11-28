@@ -547,7 +547,7 @@ export class Sky {
       const h = c.spr.h * c.ky;
       // the clouds repeat every span along the course: this one's copy nearest the view
       const vl = view.x0 - 400;
-      const x = vl + (((c.x0 - vl + phase * c.sp) % span) + span) % span;
+      const x = vl + (((c.x0 - vl - phase * c.sp) % span) + span) % span;
       if (x + w < view.x0 || x > view.x1 || c.y + h < view.y0 || c.y > HORIZON + 4) continue;
       ctx.globalAlpha = clamp(alpha * c.a * appear, 0, 1);
       // the level whose pixels are closest to (and no fewer than) the screen's, along the axis that needs more
@@ -596,7 +596,7 @@ export class Sky {
       const n = Math.floor(RAIN_DROPS * dens * clamp(w / 900, 0.4, 1.4));
       if (n < 1) continue;
       const vl = view.x0 - 400;
-      const x = vl + (((c.x0 - vl + phase * c.sp) % span) + span) % span;
+      const x = vl + (((c.x0 - vl - phase * c.sp) % span) + span) % span;
       if (x + w < view.x0 - 120 || x > view.x1 + 40) continue;
       const h = c.spr.h * c.ky;
       const yb = c.y + h * (heavy ? 0.79 : 0.75);
@@ -615,9 +615,9 @@ export class Sky {
         const len = Math.min(len0 * r[j * 4 + 3]!, yl - y);
         if (len < 1) continue;
         // under the body of the cloud (its sprite has a margin), drifting with the wind as it falls
-        const dx = x + w * (0.14 + 0.72 * r[j * 4]!) + fall * slant;
+        const dx = x + w * (0.14 + 0.72 * r[j * 4]!) - fall * slant;
         p.moveTo(dx, y);
-        p.lineTo(dx + slant * len, y + len);
+        p.lineTo(dx - slant * len, y + len);
         used[b] = true;
       }
     }
@@ -645,7 +645,7 @@ export class Sky {
       const w = 170 * sc * 1.8;
       const h = 220 * sc * 0.9;
       const vl = view.x0 - 420;
-      const x = vl + ((((i * 311 * (span / 2600) + phase * (0.5 + 0.04 * (i % 9)) - vl) % (span * n / 9)) + span * n / 9) % (span * n / 9));
+      const x = vl + ((((i * 311 * (span / 2600) - phase * (0.5 + 0.04 * (i % 9)) - vl) % (span * n / 9)) + span * n / 9) % (span * n / 9));
       const y = HORIZON - h * 0.86 + (i % 3) * 8;
       ctx.globalAlpha = a * (0.55 + 0.45 * (((i * 17) % 7) / 7));
       ctx.drawImage(this.shaft, x, y, w, h);

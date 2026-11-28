@@ -193,9 +193,10 @@ export class Weather {
     const lean = 14 + 60 * wind;
     const rise = 34 * (1 - 0.55 * wind);
     // the plume's reach: a puff starts 1.6 units across at the pot and grows to 9.1 as it drifts off
-    const ux0 = -2;
+    // (the smoke leans to the left: the wind comes from the right, as the sea and the clouds do)
+    const ux0 = -(lean + 12);
     const uy0 = -rise - 9;
-    const uw = lean + 12 - ux0;
+    const uw = 2 - ux0;
     const uh = 2 - uy0;
     // a pixel of padding round each frame, so neighbours never bleed into one another when it is scaled
     const fw = Math.ceil(uw * res) + 2;
@@ -211,7 +212,7 @@ export class Weather {
       g.setTransform(sx, 0, 0, sy, f * fw + 1 - ux0 * sx, 1 - uy0 * sy);
       for (let k = 0; k < n; k++) {
         const age = (f + 0.5) / (n * F) + k / n;
-        const x = (age * 0.35 + age * age * 0.65) * lean;
+        const x = -(age * 0.35 + age * age * 0.65) * lean;
         const y = -(1 - Math.pow(1 - age, 1.6)) * rise;
         const r = 1.6 + age * 7.5;
         g.globalAlpha = Math.pow(1 - age, 1.3) * Math.min(1, age * 8) * (0.62 + 0.25 * over);
@@ -286,14 +287,14 @@ export class Weather {
       const sp = this.plume[i % this.plume.length]!;
       const rise = Math.sin((cyc / 0.55) * Math.PI * 0.5) * 18 * sc;
       ctx.globalAlpha = clamp(a * 0.7, 0, 0.7);
-      ctx.drawImage(sp.cv, x - (sp.w * sc) / 2 + (cyc * 14 * env.wind) * sc, yWall - rise - sp.h * sc + 10 * sc, sp.w * sc, sp.h * sc);
+      ctx.drawImage(sp.cv, x - (sp.w * sc) / 2 - (cyc * 14 * env.wind) * sc, yWall - rise - sp.h * sc + 10 * sc, sp.w * sc, sp.h * sc);
       // droplets thrown up and blown over the wall, falling under gravity
       ctx.fillStyle = '#F8FAF6';
       for (let k = 0; k < 9; k++) {
         const ph = (cyc * 1.6 + k * 0.11) % 1;
         const vx = (3 + k * 2.2 + env.wind * 22) * sc;
         const vy = (30 + k * 6) * sc;
-        const px = x + vx * ph * 1.4;
+        const px = x - vx * ph * 1.4;
         const py = yWall - (vy * ph - 55 * sc * ph * ph) * 1.1;
         ctx.globalAlpha = a * (1 - ph) * 0.9;
         ctx.beginPath();
@@ -370,7 +371,7 @@ export class Weather {
       const sc = (0.1 + 0.12 * e) * (0.7 + 0.6 * lvl);
       const rise = Math.sin((cyc / 0.4) * Math.PI * 0.5);
       ctx.globalAlpha = clamp(a * 0.75, 0, 0.75);
-      ctx.drawImage(sp.cv, x - (sp.w * sc) / 2 + cyc * 10 * env.wind * sc, y + 1 - sp.h * sc * (0.35 + 0.65 * rise), sp.w * sc, sp.h * sc * (0.35 + 0.65 * rise));
+      ctx.drawImage(sp.cv, x - (sp.w * sc) / 2 - cyc * 10 * env.wind * sc, y + 1 - sp.h * sc * (0.35 + 0.65 * rise), sp.w * sc, sp.h * sc * (0.35 + 0.65 * rise));
     }
     ctx.globalAlpha = 1;
   }

@@ -387,7 +387,7 @@ export class BoatPainter {
     const storm = env.storm;
     const ph = p.phase;
     const under = 1 - p.back;
-    const windX = under - p.back;
+    const windX = -1;
     m.yw = p.y + swellAt(p.x, p.y, t, env) + p.ride;
     const slope = swellSlope(p.x, p.y, t, env);
     m.heave = Math.sin(t * 1.25 + ph) * (0.7 + 2.6 * storm + 1.4 * env.squall + 1.5 * p.back * (1 - 0.6 * st.awash)) * s;
@@ -430,7 +430,7 @@ export class BoatPainter {
     st.jury = p.jury;
     const under = 1 - p.back;
     // the wind as the boat feels it: from astern while it gains (blowing to the right), ahead while it is driven back
-    const windX = under - p.back;
+    const windX = -1;
     // the sea under the boat: where the surface is, and how the boat sits in it
     const storm = env.storm;
     const ph = p.phase;
