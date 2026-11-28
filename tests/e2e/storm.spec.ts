@@ -730,6 +730,54 @@ test.describe('Weather the Storm: accessibility', () => {
     await expect(page.locator('#announcer')).toContainText('A random portfolio of 5 industries.');
   });
 
+  test('a boat sent home stays on the water until it is in behind the harbor wall, and never leaves the picture', async ({ page }, info) => {
+    test.skip(info.project.name === 'reduced-motion', 'with reduced motion the boats are placed, not sailed');
+    test.setTimeout(120_000);
+    await gotoStorm(page);
+    // (the owner: "boats are dissapearing when returning to port": they were removed out in the lane, by x alone)
+    for (const [from, to, month] of [[10, 5, 0], [12, 2, 2]] as const) {
+      await page.evaluate(([f, m]) => { window.__storm.actions.setBoats(f); window.__storm.actions.scrubTo(m); }, [from, month]);
+      await frames(page, 30);
+      const r = await page.evaluate(async (to) => {
+        type A = { x: number; y: number; wp: number; home: boolean; vis: boolean };
+        const s = window.__storm;
+        const L = (window as unknown as { __stormFleet: { lanes: { yours: { agents: Map<number, A> } } } }).__stormFleet.lanes.yours;
+        const before = s.frame()!.boats.map((b) => b.industry);
+        s.actions.setBoats(to);
+        await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        const now = s.frame()!.boats.map((b) => b.industry);
+        const leaving = before.filter((i) => !now.includes(i));
+        const last = new Map<number, A>();
+        const bad: string[] = [];
+        const t0 = performance.now();
+        await new Promise<void>((res) => {
+          const f = (): void => {
+            const cam = (window as unknown as { __stormCam: { ox: number; s: number; cssW: number } }).__stormCam;
+            const vx0 = -cam.ox / cam.s;
+            const vx1 = (cam.cssW - cam.ox) / cam.s;
+            for (const i of leaving) {
+              const a = L.agents.get(i);
+              if (a) {
+                last.set(i, { ...a });
+                if (a.home && (a.x < vx0 - 20 || a.x > vx1 + 20)) bad.push(`${i} out of the picture at x ${Math.round(a.x)}`);
+              } else if (last.has(i) && last.get(i)!.home && last.get(i)!.wp < 2) {
+                bad.push(`${i} removed out on the water at x ${Math.round(last.get(i)!.x)}, y ${Math.round(last.get(i)!.y)}`);
+                last.delete(i);
+              }
+            }
+            if (performance.now() - t0 < 16_000 && leaving.some((i) => L.agents.has(i))) requestAnimationFrame(f);
+            else res();
+          };
+          requestAnimationFrame(f);
+        });
+        return { n: leaving.length, bad, left: leaving.filter((i) => L.agents.has(i)).length };
+      }, to);
+      expect(r.n, `${from} → ${to}`).toBe(from - to);
+      expect(r.bad, `${from} → ${to}`).toEqual([]);
+      expect(r.left, `${from} → ${to}: every boat sent home is in by 16 s`).toBe(0);
+    }
+  });
+
   test("no boat's hull ever overlaps the market ship's: sailing home, joining, level with it, and in play", async ({ page }, info) => {
     test.skip(info.project.name === 'reduced-motion', 'with reduced motion the boats are placed, not sailed');
     test.setTimeout(240_000);

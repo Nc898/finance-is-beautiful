@@ -208,6 +208,8 @@ export interface StormBoatPoint extends StormScreenPoint {
   height: number;
   /** lying at its place (not sailing in, out or across) */
   still?: boolean;
+  /** out of sight behind the market's ship: its name fades until it is clear */
+  hidden?: boolean;
 }
 
 export type StormLabel = 'fleet' | 'spread' | 'whole';

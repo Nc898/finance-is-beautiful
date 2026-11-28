@@ -195,7 +195,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
     const c = camera.cam;
     const y = c.oy + p.y * c.s;
     const top = c.oy + p.top * c.s;
-    return { x: c.ox + p.x * c.s, y, top, height: y - top, still: p.still };
+    return { x: c.ox + p.x * c.s, y, top, height: y - top, still: p.still, hidden: p.hidden };
   };
 
   const api: StormSceneAPI = {

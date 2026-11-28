@@ -96,6 +96,10 @@ const MOUTH_X = homeX(LIGHTHOUSE.x) + 32;
  *  enters it. A boat may cross the band's depth only clear of the hull's length (plus its own half length). */
 const SHIP_HALF = 150;
 const SHIP_BAND = { lo: SHIP_Y - 42, hi: SHIP_Y + 24 };
+/** a boat sent home is in the harbor once it has come through the mouth and is running west behind the breakwater:
+ *  only then may its wall clip it, its name go, and it be removed (by x alone, a boat still out in the lane west of the
+ *  quay's head, sailing round the market ship's stern, vanished in open water) */
+const inHarbor = (a: { home: boolean; run: boolean; wp: number; y: number }): boolean => a.home && a.run && a.wp >= 2 && a.y < WALL.y1 + 2;
 const HOME_WAY = [
   { x: MOUTH_X, y: WALL.y1 + 6 },
   { x: MOUTH_X, y: WALL.y0 + 6 },
@@ -126,6 +130,9 @@ interface Agent {
    *  its way spd, the waypoint it steers for); its size at depth */
   home: boolean;
   run: boolean;
+  /** asked back while sailing home: it retraces the way (out of the harbor, round the ship's stern, down to the lane)
+   *  in the world's frame, and joins only once it is clear below the ship */
+  ret: boolean;
   wx: number;
   wp: number;
   spd: number;
@@ -365,6 +372,7 @@ export class Fleet {
       leave: 'astern',
       home: false,
       run: false,
+      ret: false,
       wx: 0,
       wp: 0,
       spd: 0,
@@ -459,6 +467,11 @@ export class Fleet {
         if (!a) L.agents.set(b.industry, (a = this.spawn(L, b.industry, 0)));
         a.station = k;
         a.mode = 'at';
+        // (placed: whatever way it was making home or back is over)
+        a.ret = false;
+        a.run = false;
+        a.home = false;
+        a.size = 1;
       });
     } else {
       const taken = new Set<number>();
@@ -468,8 +481,12 @@ export class Fleet {
         if (a && a.mode === 'out') {
           // asked back while leaving: it comes round and sails in again to a free station
           a.mode = 'in';
-          a.run = false;
-          a.size = 1;
+          // (one bound for the harbor comes back the way it went, never straight across the ship or out through the wall)
+          a.ret = a.run && a.home;
+          if (!a.ret) {
+            a.run = false;
+            a.size = 1;
+          }
           a.station = this.freeStation(k, taken);
           taken.add(a.station);
         } else if (!a) {
@@ -613,7 +630,7 @@ export class Fleet {
       this.steer(L, a, target, dt);
       a.x = X + a.off;
       a.speed = Math.max(0, (a.x - px) / Math.max(dt, 1e-3)) * Math.max(0, Math.cos(a.hd)) + Math.max(0, (px - a.x) / Math.max(dt, 1e-3)) * Math.max(0, -Math.cos(a.hd));
-      if (a.mode !== 'out') {
+      if (a.mode !== 'out' && !a.ret) {
         x0 = Math.min(x0, a.x);
         x1 = Math.max(x1, a.x);
       }
@@ -627,7 +644,8 @@ export class Fleet {
       if (a.mode !== 'out') continue;
       // removed once it is off the picture, on the side it is sailing to
       const gone = hullLen(L.scale) * 0.6;
-      if (a.x < view.x0 - gone || (a.home && a.run && a.x < QUAY_X - 40) || Math.abs(a.off) > 2400) L.agents.delete(k);
+      // (a boat bound for the harbor is removed only once it is in, behind the wall: never at the picture's edge)
+      if ((!a.home && a.x < view.x0 - gone) || (inHarbor(a) && a.x < QUAY_X - 40) || Math.abs(a.off) > 2400) L.agents.delete(k);
     }
     L.x0 = Number.isFinite(x0) ? x0 - hullLen(L.scale) / 2 : X;
     L.x1 = Number.isFinite(x1) ? x1 + hullLen(L.scale) / 2 : X;
@@ -654,6 +672,12 @@ export class Fleet {
     };
     const row = this.rowAt(L, a.station);
     let vy = 0;
+    if (a.ret) {
+      this.comeBack(L, a, dt);
+      return;
+    }
+    // (back in the lane from the harbor: it comes up to full size again, eased)
+    if (!a.run && a.size < 1) a.size = Math.min(1, a.size + dt * 0.6);
     if (a.mode === 'at') {
       toward(clamp((target - a.off) * 1.8, -STATION_SPEED, STATION_SPEED), 50);
       vy = clamp((row - a.y) * 2.5, -12, 12);
@@ -719,7 +743,9 @@ export class Fleet {
     let v = LEAVE_SPEED;
     if (a.home) {
       let w: { x: number; y: number } = HOME_WAY[Math.min(a.wp, HOME_WAY.length - 1)]!;
+      let detour = false;
       if (a.y > SHIP_BAND.lo + 1 && a.wp === 0) {
+        detour = true;
         // the way home lies behind the market ship: cross its depth only clear of its stern or its bow (past the bow
         // it then runs on behind the ship, drawn before it), sailing on along its own water until it is clear
         const m = hullLen(L.scale) * a.size * 0.55 + 28;
@@ -732,12 +758,87 @@ export class Fleet {
       gx = w.x - a.wx;
       gy = (w.y - a.y) / DEPTH;
       const m = Math.hypot(gx, gy);
-      if (m < 16 && a.wp < HOME_WAY.length - 1) a.wp++;
+      // how far it really is on the water (the steering stretches depth by 1/DEPTH; measured that way, a boat turning at
+      // speed circled a waypoint for ever without coming within reach of it)
+      const dist = Math.hypot(w.x - a.wx, w.y - a.y);
+      // (only a waypoint of the way home counts as reached: reaching the point beside the ship's stern did, and the boat
+      // then cut straight across the ship's depth for the mouth)
+      if (!detour && dist < 12 && a.wp < HOME_WAY.length - 1) a.wp++;
       gx /= m || 1;
       gy /= m || 1;
-      v = Math.min(a.wp >= 1 ? 130 : LEAVE_SPEED, 80 + m * 0.9);
+      // (rounding the ship slower, and easing down near each waypoint so the turn there is tight: never running out of
+      // the picture or round in circles)
+      v = Math.min(a.wp >= 1 ? 180 : detour ? 210 : LEAVE_SPEED, 60 + dist * 1.9);
     }
-    a.hd += clamp(wrapPi(Math.atan2(gy, gx) - a.hd), -2.4 * dt, 2.4 * dt);
+    // (a goal dead astern turns it one way, steadily: a turn of ±π flipping each frame held it on its course)
+    const e = wrapPi(Math.atan2(gy, gx) - a.hd);
+    this.make(L, a, Math.abs(e) > 3 ? Math.abs(e) : e, v, dt);
+  }
+
+  /** a boat asked back while sailing home retraces its way: from inside the harbor back to the mouth, then, while it is
+   *  above the ship's waterline band, west along its own water until clear of the ship's stern (or on, clear of the bow),
+   *  and down into the lane; there it is handed to the convoy to sail in to its place as a joining boat does */
+  private comeBack(L: LaneState, a: Agent, dt: number): void {
+    const lane = this.laneY(L, a.station);
+    const m = hullLen(L.scale) * a.size * 0.55 + 28;
+    const sx0 = this.ship.X - SHIP_HALF - m;
+    const sx1 = this.ship.X + SHIP_HALF + m;
+    let w: { x: number; y: number };
+    let v = 180;
+    let wayPoint = false;
+    if (a.wp >= 1) {
+      // inside the harbor or in the mouth: back the way it came, waypoint by waypoint
+      w = HOME_WAY[a.wp - 1]!;
+      wayPoint = true;
+    } else if (a.y < SHIP_BAND.hi + 2 && a.wx > sx0 && a.wx < sx1) {
+      // behind the ship: along its own water to clear the nearer end (the stern, west, unless it is past the bow)
+      const y = Math.min(a.y, SHIP_BAND.lo - 8);
+      w = a.wx > this.ship.X + SHIP_HALF * 0.6 ? { x: sx1 + 8, y } : { x: sx0 - 8, y };
+      v = 210;
+    } else {
+      // clear of the ship's length: down into the lane, holding off the ship's ends
+      const x = a.wx < this.ship.X ? Math.min(a.wx + 70, sx0 - 6) : Math.max(a.wx + 70, sx1 + 6);
+      w = { x, y: lane };
+      v = 210;
+    }
+    const dist = Math.hypot(w.x - a.wx, w.y - a.y);
+    if (wayPoint && dist < 12) a.wp--;
+    if (!wayPoint && a.y > SHIP_BAND.hi + 2 && Math.abs(a.y - lane) < 6) {
+      // in the lane: the convoy takes it from here (its way carried over, so nothing jumps)
+      a.ret = false;
+      a.run = false;
+      a.home = false;
+      a.off = a.wx - L.X;
+      a.vOff = a.spd * Math.cos(a.hd);
+      return;
+    }
+    let gx = w.x - a.wx;
+    let gy = (w.y - a.y) / DEPTH;
+    const g = Math.hypot(gx, gy) || 1;
+    gx /= g;
+    gy /= g;
+    // coming about, it turns the way that swings it clear: in the harbor or behind the ship, up (away from the wall and
+    // the hull's depth); beside the ship's end, away from it along the course. A turn the short way round swung it into
+    // the wall or the ship's stern. (A goal dead astern is always the same way round: ±π flipping each frame, with no
+    // side to prefer over the ship's middle, held it crawling on its course.)
+    let e = wrapPi(Math.atan2(gy, gx) - a.hd);
+    if (Math.abs(e) > 3) e = Math.abs(e);
+    if (Math.abs(e) > 2.4) {
+      const alt = e - Math.sign(e) * 2 * Math.PI;
+      const up = a.wp >= 2 || a.y < SHIP_BAND.lo;
+      const away = (h: number): number => (up ? -Math.sin(h) : (a.wx < this.ship.X ? -1 : 1) * Math.cos(h));
+      if (away(a.hd + alt / 2) > away(a.hd + e / 2) + 1e-6) e = alt;
+    }
+    // it carries way only as it comes onto its heading (a boat slows to come about: a turn at speed swings wide), and
+    // eases down to each waypoint so it turns there tightly
+    const align = clamp(0.2 + 0.8 * Math.cos(Math.min(Math.abs(e), Math.PI / 2)), 0.2, 1);
+    this.make(L, a, e, Math.min(v, wayPoint ? 30 + dist * 1.2 : 60 + dist * 1.9) * align, dt);
+  }
+
+  /** a boat under way in the world's frame: its bow turns toward (gx, gy), its way eases toward v, and it is smaller in
+   *  the harbor at depth */
+  private make(L: LaneState, a: Agent, e: number, v: number, dt: number): void {
+    a.hd += clamp(e, -2.4 * dt, 2.4 * dt);
     a.spd += clamp(v - a.spd, -LEAVE_ACC * dt, LEAVE_ACC * dt);
     a.vOff = a.spd * Math.cos(a.hd);
     a.wx += a.vOff * dt;
@@ -766,7 +867,7 @@ export class Fleet {
     const gap = L.solved ? L.solved.y[0]! - L.solved.y[1]! : 0;
     const tol = gap > 0.5 ? Math.min(HULL_D, gap * 0.4) : HULL_D;
     for (const a of all) {
-      if (a.mode === 'at') continue;
+      if (a.mode === 'at' || a.ret) continue;
       const outAstern = a.mode === 'out' && a.leave === 'astern';
       for (const b of all) {
         if (b === a || Math.abs(b.y - a.y) > (a.mode === 'out' ? tol : 3.5)) continue;
@@ -940,7 +1041,8 @@ export class Fleet {
       }
       if (hit) a.hit.drawBehind(ctx, wv, a.x + 50 * L.scale, a.y, L.scale, view.x1, this.month, false, true);
       // a boat sailing in to the harbor is covered by the breakwater and then the quay's face (clipped out of its drawing)
-      const behind = a.home && a.run && a.x < WALL.x1 + 60;
+      // (only once it is farther away than the wall's foot: a boat out in front of the quay is drawn whole)
+      const behind = a.home && a.run && a.y < WALL.y1 + 2 && a.x < WALL.x1 + 60;
       if (behind) {
         ctx.save();
         ctx.beginPath();
@@ -997,19 +1099,22 @@ export class Fleet {
     ctx.globalAlpha = 1;
   }
 
-  private anchor(a: Agent | undefined, s: number): { x: number; y: number; top: number; s: number; still: boolean } | null {
-    if (!a || !a.vis || (a.home && a.run && a.x < QUAY_X + 10)) return null;
+  private anchor(a: Agent | undefined, s: number): { x: number; y: number; top: number; s: number; still: boolean; hidden: boolean } | null {
+    if (!a || !a.vis || (inHarbor(a) && a.x < QUAY_X + 10)) return null;
     const still = a.mode === 'at' && Math.abs(a.vOff) < 4;
-    return { x: a.drawn.x, y: a.drawn.y, top: Math.min(a.drawn.topY, a.drawn.y - 20 * s), s, still };
+    // out of sight behind the market's ship (drawn before it): its name fades while it is there, never printed on the
+    // ship's sails
+    const hidden = a.y < SHIP_Y && a.x > this.ship.x0 && a.x < this.ship.x1;
+    return { x: a.drawn.x, y: a.drawn.y, top: Math.min(a.drawn.topY, a.drawn.y - 20 * s), s, still, hidden };
   }
 
   /** one of your boats in the world (its waterline under its middle, its masthead's y), null while not on the water */
-  position(industry: number): { x: number; y: number; top: number; s: number; still: boolean } | null {
+  position(industry: number): { x: number; y: number; top: number; s: number; still: boolean; hidden?: boolean } | null {
     return this.anchor(this.lanes.yours.agents.get(industry), this.lanes.yours.scale);
   }
 
   /** a convoy's flagship in the world, null while it is not on the water */
-  flagship(lane: LaneId): { x: number; y: number; top: number; s: number; still: boolean } | null {
+  flagship(lane: LaneId): { x: number; y: number; top: number; s: number; still: boolean; hidden?: boolean } | null {
     if (lane === 'market') return this.ship.anchor();
     const L = this.lanes[lane];
     return this.anchor(L.agents.get(L.flag), L.scale);

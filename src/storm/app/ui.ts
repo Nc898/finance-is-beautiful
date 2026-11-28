@@ -60,7 +60,7 @@ export interface UIHooks {
   labelAnchor(label: StormLabel): Point;
   /** A boat on the screen (CSS px): where it sits, just above its mast, and how tall it stands; null when it is not on
    *  the water (sailing in or out). */
-  boatAnchor(industry: number): (Point & { top: number; height: number; still?: boolean }) | null;
+  boatAnchor(industry: number): (Point & { top: number; height: number; still?: boolean; hidden?: boolean }) | null;
   /** A convoy's flagship on the screen (CSS px), for the convoy's name under it; null while it is not shown. */
   convoyAnchor(lane: StormLane): (Point & { top: number; height: number; still?: boolean }) | null;
   /** The stretch of the course in view, in doublings (the ghost sails past its edges are counted). */
@@ -511,7 +511,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     let best: { industry: number; d: number; at: Point } | null = null;
     for (const b of lastSnap.boats) {
       const at = hooks.boatAnchor(b.industry);
-      if (!at) continue;
+      if (!at || at.hidden) continue;
       const d = Math.hypot(at.x - pointer.x, at.y - pointer.y);
       if (d <= TAG_REACH && (!best || d < best.d)) best = { industry: b.industry, d, at };
     }
@@ -705,7 +705,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function updateNames(): void {
     if (!lastSnap) return;
     const on = new Set<number>();
-    const items: { n: BoatName; at: Point & { top: number; height: number; still?: boolean } }[] = [];
+    const items: { n: BoatName; at: Point & { top: number; height: number; still?: boolean; hidden?: boolean } }[] = [];
     const crowded = lastSnap.boats.length > FAR_AMOUNTS_UP_TO;
     // the amounts follow the whole month, like every other figure on the page (they change a few times a second
     // while playing, not every frame, so the names are not laid out and repainted each frame)
@@ -822,7 +822,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       const y = at.y + at.height * (lastSnap.boats.length > AMOUNTS_UP_TO ? 0.11 : 0.17);
       const area = n.w * n.h;
       const over = cover(placed, x, y, n.w, n.h);
-      const hid = fadeOut.has(n) || cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.03 : 0.08);
+      const hid = fadeOut.has(n) || !!at.hidden || cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.03 : 0.08);
       if (hid !== n.hid) {
         n.hid = hid;
         n.el.dataset.hid = hid ? '1' : '';
