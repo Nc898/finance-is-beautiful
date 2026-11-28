@@ -30,7 +30,12 @@ function putWave(ctx: CanvasRenderingContext2D, art: WaveArt, a: number, v: numb
   const put = (kind: WaveKind, al: number): void => {
     if (al < 0.02) return;
     const list = art.waves[kind];
-    const s: WaveSpr = list[v % list.length]!;
+    // (the variant may be negative or not yet a number at the start of play: an undefined sprite here threw, and the
+    // throw ended the frame before any boat was drawn)
+    if (!list || !list.length) return;
+    const n = list.length;
+    const s: WaveSpr | undefined = list[Number.isFinite(v) ? ((Math.floor(v) % n) + n) % n : 0];
+    if (!s) return;
     ctx.globalAlpha = al;
     if (flip) {
       ctx.save();
@@ -233,7 +238,9 @@ export class HitWaves {
   spawn(z: number, seed: number): void {
     if (z <= 0.01) return;
     if (this.slots.length >= 3) this.slots.shift();
-    this.slots.push({ u: 0, z, seed });
+    // (a seed made from the month is negative at the start, month -1: kept unsigned, so every sprite pick by seed % n
+    // is a real index)
+    this.slots.push({ u: 0, z, seed: seed >>> 0 });
   }
   /** advance; pace scales their time with the playing speed (a month is shorter at 5x) */
   update(dt: number, pace: number): void {

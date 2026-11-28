@@ -510,8 +510,13 @@ test.describe('Weather the Storm', () => {
   });
 
   test('play, pause and speed work; Play at the end starts again from June 1969', async ({ page }) => {
-    await gotoStorm(page);
+    const errors = await gotoStorm(page);
     await page.locator('#btn-play').click();
+    // (pressing Play at the very start once threw on every frame for half a second, so no boat was drawn: the market
+    // ship's wave was seeded from month -1)
+    await frames(page, 20);
+    expect(errors).toEqual([]);
+    expect(await page.evaluate(() => window.__storm.frame()!.boats.length)).toBeGreaterThan(0);
     // (from -1, the moment the money goes to sea: five months played)
     await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeGreaterThan(4);
     await page.locator('#btn-play').click();
@@ -525,6 +530,7 @@ test.describe('Weather the Storm', () => {
     await page.locator('#btn-play').click();
     await frames(page, 2);
     expect((await state(page)).month).toBeLessThan(20);
+    expect(errors).toEqual([]);
   });
 
   test('the timeline works from the keyboard, in months', async ({ page }) => {
