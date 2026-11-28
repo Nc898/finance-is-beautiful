@@ -10,7 +10,7 @@
  * Everything is in today's dollars: inflation is taken out month by month. The weather (the whole market's fall from
  * its peak, the squalls) and the storms are the market's own history, whenever the reader starts.
  */
-import { FLEET_MAX, FLEET_MIN, SQUALL_FALL, STAKE, TOW_AT, courseD } from '../types';
+import { FLEET_MAX, FLEET_MIN, SQUALL_FALL, STAKE, TOW_AT, WAVE_AHEAD, courseD } from '../types';
 import type { BoatState, Convoy, CourseBoat, Ghost, MonthRow, Spread, StormSnapshot, Weather } from '../types';
 import { CPI, DATA_MONTHS, DATA_START, INDUSTRIES, RETURNS_BP } from './data';
 import { monthName, monthShort } from './format';
@@ -18,7 +18,7 @@ import { monthName, monthShort } from './format';
 export { FLEET_MARKS, FLEET_MAX, FLEET_MIN, STAKE } from '../types';
 export type { BoatState, MonthRow, Spread, StormFrame, StormLabel, StormSceneAPI, StormSnapshot, Weather } from '../types';
 export type { Convoy, CourseBoat, Ghost, StormLane } from '../types';
-export { DAMAGE, SQUALL_FALL, TOW_AT, courseD, courseValue } from '../types';
+export { DAMAGE, SQUALL_FALL, TOW_AT, WAVE_AHEAD, courseD, courseValue } from '../types';
 export { CPI_FILLED, DATA_FETCHED, DATA_LAST, DATA_MONTHS, DATA_START, INDUSTRIES, SOURCES } from './data';
 export * from './format';
 
@@ -585,12 +585,22 @@ export function convoy(industries: readonly number[], month: number): Convoy {
   const m0 = p.f > 0 ? p.k : p.k - 1;
   const m1 = p.f > 0 ? p.next : p.k;
   const fallOf = (i: number): number => (m1 > m0 ? Math.max(0, 1 - industryValue(i, m1) / industryValue(i, m0)) : 0);
+  // the months after the one being sailed (none past the data's end)
+  const ahead: number[] = [];
+  for (let j = 1; j <= WAVE_AHEAD && m1 + j <= M - 1; j++) ahead.push(m1 + j);
+  const fallIn = (val: (m: number) => number, m: number): number => Math.max(0, 1 - val(m) / val(m - 1));
+  const portfolioAt = (m: number): number => {
+    let s = 0;
+    for (const i of industries) s += industryValue(i, m);
+    return s / Math.max(1, industries.length);
+  };
   const boats = industries.map((i): CourseBoat => {
     const a = boatState(n, i, p.k);
-    if (p.f === 0) return { ...a, towedBy: null, fall: fallOf(i) };
+    const fallsAhead = ahead.map((m) => fallIn((k) => industryValue(i, k), m));
+    if (p.f === 0) return { ...a, towedBy: null, fall: fallOf(i), fallsAhead };
     const b = boatState(n, i, p.next);
     const mix = (x: number, y: number) => x + (y - x) * p.f;
-    return { industry: i, value: mix(a.value, b.value), multiple: mix(a.multiple, b.multiple), drawdown: mix(a.drawdown, b.drawdown), towedBy: null, fall: fallOf(i) };
+    return { industry: i, value: mix(a.value, b.value), multiple: mix(a.multiple, b.multiple), drawdown: mix(a.drawdown, b.drawdown), towedBy: null, fall: fallOf(i), fallsAhead };
   });
   towing(boats).forEach((by, j) => (boats[j].towedBy = by));
   // the doublings a month it is moving at: the course's slope across a month centred on now
@@ -603,6 +613,7 @@ export function convoy(industries: readonly number[], month: number): Convoy {
     drawdown: atPhase(tr.drawdown, 0, p),
     squall: Math.min(1, Math.max(0, atPhase(tr.fall, 0, p) / SQUALL_FALL)),
     dRate: rate,
+    fallsAhead: ahead.map((m) => fallIn(portfolioAt, m)),
     boats,
   };
 }

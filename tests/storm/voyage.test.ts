@@ -405,3 +405,21 @@ describe('the waves: each boat\'s own fall in the month being sailed', () => {
     for (const b of convoy(all, -1).boats) expect(b.fall).toBe(0);
   });
 });
+
+describe('the waves look ahead: the falls of the months after the one being sailed', () => {
+  it('tells each boat and the convoy what is coming, in time for a wave to set out from the edge', () => {
+    setStart(0);
+    const oct87 = monthIndex(1987, 9);
+    const all = Array.from({ length: 49 }, (_, i) => i);
+    const c = convoy(all, oct87 - 2);
+    for (const b of c.boats) {
+      expect(b.fallsAhead).toHaveLength(3);
+      const real = Math.max(0, 1 - industryValue(b.industry, oct87) / industryValue(b.industry, oct87 - 1));
+      expect(b.fallsAhead[1]).toBeCloseTo(real, 12);
+    }
+    expect(c.fallsAhead[1]).toBeCloseTo(Math.max(0, 1 - wholeValue(oct87) / wholeValue(oct87 - 1)), 12);
+    expect(c.fallsAhead[1]).toBeGreaterThan(0.2);
+    // none past the data's end
+    expect(convoy(all, DATA_MONTHS - 1).fallsAhead).toHaveLength(0);
+  });
+});

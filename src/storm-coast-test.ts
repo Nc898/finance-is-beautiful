@@ -40,7 +40,7 @@ mdI.value = String(md);
 gsI.value = String(gs);
 weatherI.value = String(wk);
 
-const convoy = (d: number, dd: number): Convoy => ({ value: courseValue(d), d, drawdown: dd, squall: 0, dRate: 0, boats: [] });
+const convoy = (d: number, dd: number): Convoy => ({ value: courseValue(d), d, drawdown: dd, squall: 0, dRate: 0, fallsAhead: [], boats: [] });
 const ghosts = (): Ghost[] => {
   if (gs <= 0) return [];
   const out: Ghost[] = [];

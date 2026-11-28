@@ -122,7 +122,12 @@ export interface CourseBoat extends BoatState {
    * rises): the size of the wave that strikes it (the voyage's waves, 2026-11-27). The same at the same month always.
    */
   fall: number;
+  /** its own industry's falls in the WAVE_AHEAD months after the one being sailed (0 in a month it rises), so a wave
+   *  can set out from the picture's edge in time to reach it as its month is played (2026-11-27) */
+  fallsAhead: number[];
 }
+/** how many months ahead the frame tells the waves about */
+export const WAVE_AHEAD = 3;
 
 /**
  * A convoy: a portfolio sailing as one (its boats pool their catch, so the convoy's position IS the portfolio's
@@ -138,6 +143,9 @@ export interface Convoy {
   squall: number;
   /** how fast it is moving along the course right now (doublings a month; below 0: being driven back) */
   dRate: number;
+  /** the portfolio's own falls in the WAVE_AHEAD months after the one being sailed (0 in a month it rises): the market
+   *  ship's waves set out from the edge in time on them */
+  fallsAhead: number[];
   /** its boats, in a stable order (a boat keeps its place while the portfolio is unchanged); the first is the flagship */
   boats: CourseBoat[];
 }

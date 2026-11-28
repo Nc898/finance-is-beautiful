@@ -101,6 +101,14 @@ every time, so scrubbing rebuilds it exactly:
 - **A hit knocks it about**: the boat pitches and rolls hard, green water comes over the bow, spray flies, and it is
   set back, by exactly the month's fall (the course's x is still the money). Damage stays tied to the fall from its
   best, as before; a wave does not add damage of its own.
+- **One direction** (2026-11-27, the owner: "shouldn't the current be flowing towards them. the waves dont make sense
+  going against the current"): the wind, the sea's drift and swell, and every wave come from the right, flowing toward
+  the boats as they sail into it: clouds, rain, chimney smoke and flags all agree. A rising month is calm water, not
+  a following sea.
+- **A wave comes from the edge** (the owner: "the waves start from right in front of the ships instead of from the
+  side of the page"): a boat's wave sets out from the picture's right edge along its own row and travels in, timed on
+  the frame's look-ahead (CourseBoat.fallsAhead, Convoy.fallsAhead) to break on the boat as its month is played; its
+  pace follows the clock, so at 5x it travels faster.
 - **Lightning stays** for the worst months (a fall of 20% or more), as before.
 - Scrubbing places the month's sea and each boat settled; reduced motion keeps the sea's height and the boats' state,
   without the breaking motion.
