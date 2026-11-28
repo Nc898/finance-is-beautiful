@@ -36,9 +36,9 @@
  * The world transform is set by the caller before each draw.
  */
 import type { Convoy, StormFrame } from '../types';
-import { DAMAGE } from '../types';
+import { DAMAGE, SQUALL_FALL } from '../types';
 import { clamp, hashSeed } from '../../scene/prng';
-import { boatScale, courseX } from './geom';
+import { LANES, boatScale, courseX } from './geom';
 import { type Strike } from './lightning';
 import { paintBoat, paintCargo, paintWater, specFor, type BoatArt, type Part } from './boatArt';
 import { VIEW_ANGLES, paintBase, type BaseView, type Deck } from './boatViews';
@@ -47,7 +47,9 @@ import { BoatPainter, DEPTH, sm, type BoatPose, type Drawn } from './boatDraw';
 import { STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
 import { GhostSails } from './ghosts';
 import { Squalls, paintFlag } from './squall';
-import { MarketShip } from './ship';
+import { MarketShip, SHIP_Y } from './ship';
+import { HitWaves, LaneSea, seaHeight, waveSize } from './waves';
+import { paintWaveArt, type WaveArt } from './waveArt';
 import type { Env } from './env';
 
 /**
@@ -121,6 +123,9 @@ interface Agent {
   phase: number;
   listSide: number;
   strike: Strike | null;
+  /** the waves that strike it (waves.ts), and the month and fall of the last one sent */
+  hit: HitWaves;
+  wkey: string;
   drawn: Drawn;
   vis: boolean;
 }
@@ -152,10 +157,13 @@ interface LaneState {
   x1: number;
   key: string;
   solved: Solved | null;
+  /** the lane's own sea (waves.ts) */
+  sea: LaneSea;
 }
 
 const newLane = (id: LaneId): LaneState => ({
   id, scale: boatScale(id === 'market' ? 49 : 1), towSeen: new Map(), agents: new Map(), lines: new Map(), X: 0, hasX: false, flag: -1, squall: 0, x0: 0, x1: 0, key: '', solved: null,
+  sea: new LaneSea(LANES[id].y0, LANES[id].y1, id === 'market' ? 3 : 4, id === 'market' ? 4141 : 4242),
 });
 
 export class Fleet {
@@ -175,6 +183,13 @@ export class Fleet {
   private ghostOld: StormFrame['ghosts'] = [];
   private ghostFade = 1;
   private q = 1;
+  /** the painted waves, and this frame's: whole month, playing, the waves' pace */
+  private waves: WaveArt | null = null;
+  private sm = -1;
+  private playing = false;
+  private pace = 1;
+  private shipKey = '';
+  private ride: [number, number] = [0, 0];
   /** dev: milliseconds of the last update, and of each lane's last draw (ghosts and squalls included in yours) */
   ms = { update: 0, market: 0, yours: 0, ghosts: 0 };
 
@@ -215,6 +230,8 @@ export class Fleet {
     await this.ship.prepare(this.q, tick, P.water, this.flags.market);
     await tick();
     await this.squalls.prepare(this.q, tick);
+    this.waves = await paintWaveArt(this.q, tick);
+    this.ship.waves = this.waves;
     this.ghosts.prepare(this.q, tick, alive);
     const order: number[] = [...new Set([...first, ...Array.from({ length: 49 }, (_, i) => i)])].filter((i) => i >= 0 && i < 49);
     const paintOne = (i: number): void => {
@@ -274,6 +291,13 @@ export class Fleet {
       this.ghostFade = 0;
     }
     this.ghostList = frame.ghosts;
+    // the waves: played at a pace that follows the timeline (a month is half a second at 1x), never replayed on a scrub
+    this.sm = frame.statementMonth;
+    this.playing = !settled && frame.monthsPerSecond > 0;
+    this.pace = clamp(frame.monthsPerSecond / 2, 0.45, 2.2);
+    this.lanes.market.sea.update(dt, seaHeight(frame.market.squall), settled, frame.reducedMotion);
+    this.lanes.yours.sea.update(dt, seaHeight(frame.yours?.squall ?? 0), settled, frame.reducedMotion);
+    this.updateShipHit(frame.market.squall * SQUALL_FALL, dt, settled);
     this.ghostFade = settled ? 1 : Math.min(1, this.ghostFade + dt / GHOST_S);
     this.updateMarket(frame.market, dt, settled);
     this.updateLane(this.lanes.yours, frame.yours, dt, view, settled);
@@ -295,6 +319,30 @@ export class Fleet {
     L.squall = this.ship.squall;
     L.x0 = this.ship.x0;
     L.x1 = this.ship.x1;
+  }
+
+  /** the market's ship meets a wave sized by the market's own fall this month (as a boat meets its industry's) */
+  private updateShipHit(fall: number, dt: number, settled: boolean): void {
+    const h = this.ship.hit;
+    if (settled) {
+      h.clear();
+      this.shipKey = `${this.sm}:${fall.toFixed(4)}`;
+      return;
+    }
+    const key = `${this.sm}:${fall.toFixed(4)}`;
+    if (key !== this.shipKey) {
+      this.shipKey = key;
+      if (this.playing) h.spawn(waveSize(fall), this.sm * 7 + 3);
+    }
+    h.update(dt, this.pace);
+  }
+
+  /** a boat's own industry falls in the month being sailed: a wave sized by that fall strikes it (once a month) */
+  private hitWave(a: Agent, fall: number): void {
+    const key = `${this.sm}:${fall.toFixed(4)}`;
+    if (key === a.wkey) return;
+    a.wkey = key;
+    if (this.playing && a.mode === 'at') a.hit.spawn(waveSize(fall), hashSeed(a.industry, this.sm));
   }
 
   private spawn(L: LaneState, industry: number, station: number): Agent {
@@ -321,7 +369,9 @@ export class Fleet {
       phase: (hashSeed(industry, 5, L.id === 'yours' ? 1 : 2) % 628) / 100,
       listSide: (hashSeed(industry, 8) % 2) * 2 - 1,
       strike: null,
-      drawn: { x: 0, y: 0, topX: 0, topY: 0, sternX: 0, sternY: 0, bowX: 0, bowY: 0 },
+      hit: new HitWaves(),
+      wkey: '',
+      drawn: { x: 0, y: 0, topX: 0, topY: 0, sternX: 0, sternY: 0, bowX: 0, bowY: 0, pitch: 0 },
       vis: false,
     };
   }
@@ -503,6 +553,8 @@ export class Fleet {
           a.dd = b.drawdown;
         }
         a.back = bT < 0 ? a.back : bT;
+        a.hit.clear();
+        if (b) a.wkey = `${this.sm}:${b.fall.toFixed(4)}`;
         a.mast = a.jury = a.dd >= DAMAGE.mast ? 1 : 0;
         a.off = target;
         a.vOff = 0;
@@ -518,6 +570,8 @@ export class Fleet {
         a.dd += clamp((b.drawdown - a.dd) * kC, -0.3 * dt, 0.3 * dt);
       }
       this.rig(a, dt);
+      if (b) this.hitWave(a, b.fall);
+      a.hit.update(dt, this.pace);
       if (bT >= 0) a.back = clamp(a.back + clamp(bT - a.back, -dt / POSTURE_S, dt / POSTURE_S), 0, 1);
       // the convoy's flag runs up the new flagship's halyard (and down the old one's) in half a second
       a.flagA = clamp(a.flagA + (isFlag ? 1 : -1) * dt * 2, 0, 1);
@@ -708,7 +762,16 @@ export class Fleet {
     ctx.imageSmoothingQuality = 'low';
     const sq = L.squall;
     if (sq > 0.01) this.squalls.drawBack(ctx, L.id, L.x0, L.x1, sq, t, env, view);
+    const wv = this.waves;
+    if (wv) {
+      L.sea.step(view, 1.0, L, t);
+      L.sea.draw(ctx, wv, -Infinity, SHIP_Y);
+      L.sea.rideAt(this.ship.X, SHIP_Y, this.ride);
+      this.ship.ride = this.ride[0];
+      this.ship.rideSlope = this.ride[1];
+    }
     this.ship.draw(ctx, env, t, view);
+    if (wv) L.sea.draw(ctx, wv, SHIP_Y, Infinity);
     if (sq > 0.01) this.squalls.drawFront(ctx, L.id, L.x0, L.x1, sq, t, env, view);
     this.ms.market = performance.now() - t0;
   }
@@ -719,7 +782,7 @@ export class Fleet {
 
   private pose: BoatPose = {
     industry: 0, uid: 0, seed: 0, art: null as unknown as BoatArt, x: 0, y: 0, s: 0.7, hd: 0, load: 0, dd: 0, back: 0, speed: 0,
-    mast: 0, jury: 0, phase: 0, listSide: 1, gust: 0, strike: null, flag: null, flagA: 0, alpha: 1,
+    mast: 0, jury: 0, phase: 0, listSide: 1, gust: 0, strike: null, flag: null, flagA: 0, alpha: 1, ride: 0, rideSlope: 0, knock: 0, dip: 0,
   };
 
   private drawLane(ctx: CanvasRenderingContext2D, L: LaneState, env: Env, t: number, view: View): void {
@@ -742,7 +805,15 @@ export class Fleet {
     const list = [...L.agents.values()].filter((a) => a.art && !Number.isNaN(a.off)).sort((a, b) => a.y - b.y || a.industry - b.industry);
     for (const a of L.agents.values()) a.vis = false;
     const lines = [...L.lines.values()];
+    const wv = this.waves;
+    const sea = L.sea;
+    if (wv) sea.step(view, clamp(L.scale * 0.9 + 0.25, 0.6, 1.1), L, t);
+    let seaY = -Infinity;
     for (const a of list) {
+      if (wv) {
+        sea.draw(ctx, wv, seaY, a.y);
+        seaY = a.y;
+      }
       if (a.x < view.x0 - 160 || a.x > view.x1 + 160) continue;
       const p = this.pose;
       p.industry = a.industry;
@@ -767,7 +838,15 @@ export class Fleet {
       p.flagA = a.flagA;
       p.alpha = 1;
       p.s = L.scale;
+      sea.rideAt(a.x, a.y, this.ride);
+      p.ride = this.ride[0];
+      p.rideSlope = this.ride[1];
+      p.knock = a.hit.pose.pitch;
+      p.dip = a.hit.pose.sink;
+      const hit = wv && a.hit.active;
+      if (hit) a.hit.drawBehind(ctx, wv, a.x + 50 * L.scale, a.y, L.scale);
       P.draw(ctx, p, env, t, a.drawn);
+      if (hit) a.hit.drawOver(ctx, wv, a.drawn.bowX, a.drawn.bowY, a.drawn.pitch, L.scale);
       a.vis = true;
       // a towline whose nearer boat this is: drawn now, so nearer boats still cover it
       for (const ln of lines) {
@@ -777,6 +856,7 @@ export class Fleet {
         this.drawLine(ctx, ln, L.agents.get(ln.tower)!, L.agents.get(ln.towed)!, t, L.scale);
       }
     }
+    if (wv) sea.draw(ctx, wv, seaY, Infinity);
     if (sq > 0.01) this.squalls.drawFront(ctx, L.id, L.x0, L.x1, sq, t, env, view);
     this.ms[L.id] = performance.now() - t0;
   }

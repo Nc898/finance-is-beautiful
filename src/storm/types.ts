@@ -117,6 +117,11 @@ export const TOW_AT = DAMAGE.mast;
 export interface CourseBoat extends BoatState {
   /** the industry of the boat towing it (a neighbor in the same convoy), or null under its own sail */
   towedBy: number | null;
+  /**
+   * How hard its own industry falls in the month being sailed (0 … 1: 0.25 is a quarter of its value; 0 in a month it
+   * rises): the size of the wave that strikes it (the voyage's waves, 2026-11-27). The same at the same month always.
+   */
+  fall: number;
 }
 
 /**
@@ -215,6 +220,9 @@ export interface StormSceneAPI {
   convoyAnchor(lane: StormLane): StormBoatPoint | null;
   /** the stretch of the course the camera shows now, in doublings (for the ghosts counted at its edges) */
   viewD(): { d0: number; d1: number };
+  /** the ghost sails on the screen (CSS px: x, waterline y, masthead, height), those within the picture; for the caption
+   *  that says what they are (optional: a stand-in scene has none) */
+  ghostAnchors?(): StormBoatPoint[];
   destroy(): void;
 }
 

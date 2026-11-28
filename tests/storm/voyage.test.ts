@@ -26,7 +26,7 @@ import {
   wholeValue,
 } from '../../src/storm/engine';
 import { ALL_NOTE_KINDS, EVENT_MONTHS, eventAt, noteAt, noteFor, noteKindOf } from '../../src/storm/app/notes';
-import { CONVOY_NAMES, courseLine, edgeText, ghostEdges, markerAmount, positionFormula } from '../../src/storm/app/text';
+import { CONVOY_NAMES, courseLine, edgeText, ghostCaption, ghostEdges, markerAmount, positionFormula } from '../../src/storm/app/text';
 
 const LAST = DATA_MONTHS - 1;
 const at = (year: number, month: number) => monthIndex(year, month - 1);
@@ -240,6 +240,15 @@ describe('the ghost sails', () => {
     expect(edgeText(2, 'behind')).toBe('2 more behind');
     expect(edgeText(0, 'behind')).toBe('');
   });
+
+  it('are named by a caption: single industries for one, portfolios of n for 2 to 48, nothing for none or all', () => {
+    expect(ghostCaption(1)).toBe('Other single industries');
+    expect(ghostCaption(10)).toBe('Other portfolios of 10');
+    expect(ghostCaption(48)).toBe('Other portfolios of 48');
+    expect(ghostCaption(0)).toBe('');
+    expect(ghostCaption(49)).toBe('');
+    expect(ghostCaption(20)).not.toMatch(/—/);
+  });
 });
 
 describe('everything follows the start', () => {
@@ -377,5 +386,22 @@ describe('the voyage\'s notes', () => {
     setStart(S);
     for (const e of voyageEvents(fleet(5, 0))) expect(e.month).toBeGreaterThanOrEqual(S);
     expect(eventAt(S - 1, 5, 0)).toBeNull();
+  });
+});
+
+describe('the waves: each boat\'s own fall in the month being sailed', () => {
+  it('is its industry\'s real fall that month, 0 in a rising month and at the start', () => {
+    setStart(0);
+    const oct87 = monthIndex(1987, 9);
+    const all = Array.from({ length: 49 }, (_, i) => i);
+    const c = convoy(all, oct87);
+    for (const b of c.boats) {
+      const real = Math.max(0, 1 - industryValue(b.industry, oct87) / industryValue(b.industry, oct87 - 1));
+      expect(b.fall).toBeCloseTo(real, 12);
+      expect(b.fall).toBeGreaterThanOrEqual(0);
+    }
+    // Black Monday: most industries fell hard
+    expect(c.boats.filter((b) => b.fall > 0.15).length).toBeGreaterThan(30);
+    for (const b of convoy(all, -1).boats) expect(b.fall).toBe(0);
   });
 });

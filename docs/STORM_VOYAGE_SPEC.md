@@ -89,6 +89,22 @@ every time, so scrubbing rebuilds it exactly:
 - **No sinking:** no industry went to zero (Coal and Software came back from 1% of their best). The intro already says
   a single company can sink. Lightning still strikes a boat in a month its industry falls 20% or more.
 
+## Waves (2026-11-27, the owner's idea, each choice the recommended option)
+"Bigger waves hit boats harder and correspond to stronger market/industry crashes."
+- **The lane's sea** runs with that lane's own portfolio's month (Convoy.squall: its monthly fall over SQUALL_FALL): the
+  market ship's lane with the market's, your lane with your portfolio's. A month that falls raises a sea of breaking
+  waves rolling in against the boats, their height in proportion to the fall; a month that rises brings only a calm,
+  following sea and a fair wind. So waves always mean a hit.
+- **Each boat's own wave**: in a month its own industry falls, a wave sized by that fall (CourseBoat.fall) strikes it.
+  One boat takes its industry's whole blow; ten boats each take their own, some hard and some barely, while the convoy
+  moves with the average. The market ship meets the market's own wave.
+- **A hit knocks it about**: the boat pitches and rolls hard, green water comes over the bow, spray flies, and it is
+  set back, by exactly the month's fall (the course's x is still the money). Damage stays tied to the fall from its
+  best, as before; a wave does not add damage of its own.
+- **Lightning stays** for the worst months (a fall of 20% or more), as before.
+- Scrubbing places the month's sea and each boat settled; reduced motion keeps the sea's height and the boats' state,
+  without the breaking motion.
+
 ## Weather
 - The sky and the sea follow the market's fall from its best, as now. A lane also gets its own squall in a month its
   convoy falls hard: a dark cloud over that stretch of the course, rain from it, a gust that heels the boats under it.

@@ -581,12 +581,16 @@ export function convoy(industries: readonly number[], month: number): Convoy {
   const tr = trackFor(industries);
   const n = industries.length;
   const value = atPhase(tr.value, 0, p);
+  // the month being sailed: from k to the next while the clock is between them, the month just ended at a whole month
+  const m0 = p.f > 0 ? p.k : p.k - 1;
+  const m1 = p.f > 0 ? p.next : p.k;
+  const fallOf = (i: number): number => (m1 > m0 ? Math.max(0, 1 - industryValue(i, m1) / industryValue(i, m0)) : 0);
   const boats = industries.map((i): CourseBoat => {
     const a = boatState(n, i, p.k);
-    if (p.f === 0) return { ...a, towedBy: null };
+    if (p.f === 0) return { ...a, towedBy: null, fall: fallOf(i) };
     const b = boatState(n, i, p.next);
     const mix = (x: number, y: number) => x + (y - x) * p.f;
-    return { industry: i, value: mix(a.value, b.value), multiple: mix(a.multiple, b.multiple), drawdown: mix(a.drawdown, b.drawdown), towedBy: null };
+    return { industry: i, value: mix(a.value, b.value), multiple: mix(a.multiple, b.multiple), drawdown: mix(a.drawdown, b.drawdown), towedBy: null, fall: fallOf(i) };
   });
   towing(boats).forEach((by, j) => (boats[j].towedBy = by));
   // the doublings a month it is moving at: the course's slope across a month centred on now

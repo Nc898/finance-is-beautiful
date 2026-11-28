@@ -106,6 +106,14 @@ export function positionFormula(value: number): string {
 /** "4 more ahead", "1 more behind": the ghost sails past an edge of the picture (empty when none). */
 export const edgeText = (count: number, side: 'ahead' | 'behind'): string => (count > 0 ? `${count} more ${side}` : '');
 
+/** The caption by the ghost sails, in the boats' name style: "Other single industries" for one industry, "Other
+ *  portfolios of 10" for 2 to 48 (the reader's size), nothing when there are no other portfolios (none, or all 49). */
+export function ghostCaption(n: number): string {
+  if (n === 1) return 'Other single industries';
+  if (n >= 2 && n <= 48) return `Other portfolios of ${n}`;
+  return '';
+}
+
 /** How many ghost sails lie past each edge of the stretch of course in view (ahead: beyond d1, behind: before d0). */
 export function ghostEdges(ghosts: readonly Ghost[], view: { d0: number; d1: number }): { ahead: number; behind: number } {
   let ahead = 0;

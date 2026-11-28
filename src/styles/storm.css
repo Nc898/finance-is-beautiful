@@ -1292,6 +1292,24 @@ body[data-ready] .panel-toggle {
   display: none;
 }
 
+.ghost-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  color: var(--on-shop-soft);
+  font: italic 400 11px/1.15 var(--serif);
+  letter-spacing: 0.01em;
+  text-shadow: var(--shop-shadow);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+  will-change: transform;
+}
+.ghost-name[hidden] {
+  display: none;
+}
+
 .boat-tag {
   position: absolute;
   top: 0;

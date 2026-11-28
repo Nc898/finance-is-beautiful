@@ -22,6 +22,8 @@ import { DAMAGE, type Convoy } from '../types';
 import { LANES, courseX } from './geom';
 import { makeDrawCanvas } from './cpu';
 import { swellAt, swellSlope } from './sea';
+import { HitWaves } from './waves';
+import type { WaveArt } from './waveArt';
 import type { Env } from './env';
 import type { Part, WaterSprites } from './boatArt';
 import { BOWSPRIT, GAFF, MASTS, SHIP_BOX, SHIP_N, paintShipArt, type MastId, type SailArt, type ShipArt, type ForeAft } from './shipArt';
@@ -35,6 +37,8 @@ export const SHIP_S = 1;
 /** the waterline of the ship in the market's lane (world y), under the lane's middle */
 export const SHIP_Y = Math.round(LANES.market.y0 + (LANES.market.y1 - LANES.market.y0) * 0.7);
 /** seconds from under sail to hove to, to lower or raise the topmasts, to ease the fall from its best */
+/** the scale of the waves that strike the ship (a boat's wave is at the boat's own scale; the ship is far larger) */
+const WAVE_S = 1.7;
 const POSTURE_S = 0.5;
 const MAST_S = 1.4;
 const SQUALL_S = 0.6;
@@ -267,6 +271,11 @@ export class MarketShip {
   private mast = 0;
   private dd = 0;
   squall = 0;
+  /** the waves: the lane's under it (set by the fleet each frame) and the one that strikes it, sized by the market's own fall */
+  ride = 0;
+  rideSlope = 0;
+  waves: WaveArt | null = null;
+  readonly hit = new HitWaves();
   private speed = 0;
   private phase = 1.7;
   /** the stretch the hull covers (world x), for its squall */
@@ -382,17 +391,21 @@ export class MarketShip {
     const awash = sm((this.dd - DAMAGE.awash + 0.03) / 0.09);
     // the sea under the ship: the surface at the hull's middle, its slope, its own slow rocking (more hove to)
     const y = SHIP_Y;
-    const yw = y + swellAt(this.X, y, t, env);
-    const slope = swellSlope(this.X, y, t, env);
+    const yw = y + swellAt(this.X, y, t, env) + this.ride;
+    const slope = swellSlope(this.X, y, t, env) + this.rideSlope;
     const heave = Math.sin(t * 0.82 + ph) * (0.9 + 2.4 * storm + 1.2 * env.squall + 1.4 * back * (1 - 0.6 * awash));
     const rock = Math.sin(t * 0.74 + ph * 1.7) * (0.007 + 0.028 * storm + 0.02 * env.squall + 0.034 * back * (1 - 0.5 * awash));
     const lift = -0.016 * under * (1 - awash) + 0.02 * awash;
     const gust = sq * (0.65 + 0.35 * Math.sin(t * 2 + ph));
-    const pitch = clamp(slope * 0.22 + rock + lift, -0.12, 0.12) + 0.035 * gust * (under - back);
-    const sink = (1.2 + 1.6 * sm((this.dd - DAMAGE.torn) / 0.3) + 1.6 * sm((this.dd - DAMAGE.mast) / 0.3) + 6 * awash) * SHIP_S;
+    const hp = this.hit.pose;
+    const pitch = clamp(slope * 0.22 + rock + lift, -0.12, 0.12) + 0.035 * gust * (under - back) + hp.pitch * 0.5;
+    const sink = (1.2 + 1.6 * sm((this.dd - DAMAGE.torn) / 0.3) + 1.6 * sm((this.dd - DAMAGE.mast) / 0.3) + 6 * awash + hp.sink * 3) * SHIP_S;
     const oy = yw + heave + sink;
     const lean = (0.028 * under * (1 - awash) - 0.026 * back + 0.05 * gust * (under - back)) * (1 + storm * 0.6);
     const burst = Math.pow(Math.max(0, Math.sin(t * 0.95 + ph * 1.7)), 3);
+    const wv = this.waves;
+    const hitting = wv !== null && this.hit.active;
+    if (hitting) this.hit.drawBehind(ctx, wv, this.X + 150 * SHIP_S, y, WAVE_S * SHIP_S);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'low';
@@ -434,6 +447,8 @@ export class MarketShip {
     this.spray(ctx, water, env, under, back, awash, burst, ds);
     ctx.restore();
     ctx.restore();
+    if (hitting) this.hit.drawOver(ctx, wv, this.X + 100 * SHIP_S * Math.cos(pitch), oy + 100 * SHIP_S * Math.sin(pitch), pitch, WAVE_S * SHIP_S);
+    if (hitting) this.hit.drawShip(ctx, wv, this.X + 100 * SHIP_S * Math.cos(pitch), this.X - 118 * SHIP_S, oy + 100 * SHIP_S * Math.sin(pitch), pitch, WAVE_S * SHIP_S);
     // where it was drawn: the mainmast's foot at the waterline and the flag's staff, carried by the same motion
     const cP = Math.cos(pitch);
     const sP = Math.sin(pitch);

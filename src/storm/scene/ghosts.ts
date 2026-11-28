@@ -26,6 +26,17 @@ interface GhostArt {
 const W = 116;
 const H = 108;
 
+/** a ghost's depth in the lane (0 its far edge ... 1 its near), from its id alone (the page finds the ghost by it) */
+export function ghostDepth(id: number): number {
+  return new Rand(hashSeed(id, 4443)).range(0, 1);
+}
+
+/** a ghost's waterline in the world (before the swell): x on the course, y in your lane behind your boats */
+export function ghostWorld(id: number, d: number, s: number): { x: number; y: number } {
+  const b = bandOf('yours');
+  return { x: courseX(d), y: b.y0 + 2 + ghostDepth(id) * (b.y1 - b.y0) * 0.8 + s };
+}
+
 function paintGhost(id: number, q: number): GhostArt {
   const rnd = new Rand(hashSeed(id, 4441));
   const { cv, ctx } = spriteCtx(W, H, q, W / 2, H - 12);
@@ -40,14 +51,16 @@ function paintGhost(id: number, q: number): GhostArt {
     sheer.push([x, -15 - spring * Math.pow(Math.abs(u - 0.4) / 0.6, 2.2)]);
     wl.push([x * 0.92, 1 - 9 * Math.pow(Math.abs(u - 0.45) * 2, 2)]);
   }
-  // a sliver of pale wash between them, and the sheer as one tapered stroke of a darker grey
-  ctx.fillStyle = rgba('#C4CCC8', 0.85);
+  // a solid pale hull (a distant boat, toned into the sea, not a see-through shape): its sheer a lighter stroke, its
+  // waterline a thin darker one
+  ctx.fillStyle = rgba(rnd.pick(['#9CAEB5', '#A5B6B9', '#97AAB3']), 1);
   ctx.beginPath();
   sheer.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   for (let i = wl.length - 1; i >= 0; i--) ctx.lineTo(wl[i]![0], wl[i]![1]);
   ctx.closePath();
   ctx.fill();
-  brush(ctx, sheer, 2.4, '#E2E6E1', 0.9, 0.95);
+  brush(ctx, sheer, 2.2, '#D9E0DD', 0.95, 0.95);
+  brush(ctx, wl, 1.2, '#8FA0A7', 0.5, 0.9);
   // the sail: a lug of its own cut (the throat low at the mast, the peak high aft), bellied, a pale wash pooled at its
   // edges and lit toward the left, no ink
   const mx = rnd.range(-14, 6);
@@ -74,18 +87,18 @@ function paintGhost(id: number, q: number): GhostArt {
   // toned into the sea and the weather, never paper white
   const base = rnd.pick(['#BCCACB', '#C5CFCC', '#B3C3C7', '#C9CFC8']);
   // a pale wash with its own wet edge and bloom, no ink: a sail seen through the weather
-  paintForm(ctx, deform(poly, rnd, 2, 0.012), base, rnd, { alpha: 0.78, layers: 3, amp: 0.025, ink0: true, speck: 6, pool: 0, light: '#DCE3E0', shade: '#8E9DA4', lightA: 0.2, shadeA: 0.2 });
+  paintForm(ctx, deform(poly, rnd, 2, 0.012), base, rnd, { alpha: 0.97, layers: 2, amp: 0.025, ink0: true, speck: 6, pool: 0, light: '#E3E9E6', shade: '#8E9DA4', lightA: 0.2, shadeA: 0.2 });
   // some carry a jib forward of the mast, some a small mizzen aft: other boats, other rigs
   const extra = rnd.next();
   if (extra < 0.4) {
     const jh = sh * rnd.range(0.55, 0.8);
     const jib = [mx + 1.5, foot - jh, mx + 1.5 + jh * rnd.range(0.45, 0.62), foot + 1, mx + 2.5, foot];
-    paintForm(ctx, deform(jib, rnd, 2, 0.015), base, rnd, { alpha: 0.66, layers: 2, amp: 0.025, ink0: true, speck: 3, pool: 0, light: '#DCE3E0', shade: '#8E9DA4' });
+    paintForm(ctx, deform(jib, rnd, 2, 0.015), base, rnd, { alpha: 0.95, layers: 2, amp: 0.025, ink0: true, speck: 3, pool: 0, light: '#DCE3E0', shade: '#8E9DA4' });
   } else if (extra < 0.6) {
     const zx = -hl * 0.42;
     const zh = sh * rnd.range(0.35, 0.5);
     const miz = [zx, foot + 2, zx - zh * 0.4, foot + 1, zx - zh * 0.45, foot - zh, zx + 0.5, foot - zh * 0.7];
-    paintForm(ctx, deform(miz, rnd, 2, 0.015), base, rnd, { alpha: 0.66, layers: 2, amp: 0.025, ink0: true, speck: 3, pool: 0, light: '#DCE3E0', shade: '#8E9DA4' });
+    paintForm(ctx, deform(miz, rnd, 2, 0.015), base, rnd, { alpha: 0.95, layers: 2, amp: 0.025, ink0: true, speck: 3, pool: 0, light: '#DCE3E0', shade: '#8E9DA4' });
   }
   // a seam or two, faint
   ctx.save();
@@ -107,7 +120,8 @@ function paintGhost(id: number, q: number): GhostArt {
   const sc = soft.getContext('2d')!;
   sc.filter = `blur(${Math.max(0.6, q * 0.9).toFixed(2)}px)`;
   sc.drawImage(cv, 0, 0);
-  return { part: toPart(soft, q, -W / 2, -(H - 12), W, H), depth: rnd.range(0, 1), phase: rnd.range(0, 6.28) };
+  rnd.range(0, 1);
+  return { part: toPart(soft, q, -W / 2, -(H - 12), W, H), depth: ghostDepth(id), phase: rnd.range(0, 6.28) };
 }
 
 export class GhostSails {
@@ -155,7 +169,7 @@ export class GhostSails {
       ctx.translate(x, yw + (1 + 3 * dd) * s);
       ctx.rotate(rock);
       ctx.scale(s, s * (1 - 0.18 * dd));
-      ctx.globalAlpha = (0.55 - 0.1 * dd) * fade * share;
+      ctx.globalAlpha = (0.88 - 0.12 * dd) * fade * share;
       const p = a.part;
       const lvl = clamp(Math.floor(Math.log2(Math.max(1, p.q / Math.max(0.05, s * this.q * 1.6)))), 0, p.lv.length - 1);
       ctx.drawImage(p.lv[lvl]!, p.ox, p.oy, p.w, p.h);

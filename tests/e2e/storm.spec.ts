@@ -662,6 +662,23 @@ test.describe('Weather the Storm: the labels never overlap', () => {
           });
           expect(under, `names under a box, ${where}`).toEqual([]);
           expect(above, `names above their boats, ${where}`).toEqual([]);
+          // the caption by the ghost sails (when it shows) is clear of every box and every name, and inside the picture
+          const cap = await page.evaluate(() => {
+            const g = document.querySelector<HTMLElement>('.ghost-name');
+            if (!g || g.hidden || Number(getComputedStyle(g).opacity) < 0.5) return null;
+            const q = g.getBoundingClientRect();
+            const layer = document.getElementById('boat-names')!.getBoundingClientRect();
+            const hit: string[] = [];
+            for (const e of document.querySelectorAll<HTMLElement>('.label, .edge-count:not([hidden]), .boat-name:not([hidden]):not([data-hid="1"])')) {
+              const b = e.getBoundingClientRect();
+              if (q.left < b.right && b.left < q.right && q.top < b.bottom && b.top < q.bottom) hit.push(e.textContent ?? '');
+            }
+            return { hit, inside: q.left >= layer.left && q.right <= layer.right && q.top >= layer.top && q.bottom <= layer.bottom };
+          });
+          if (cap) {
+            expect(cap.hit, `the ghost caption over a name or box, ${where}`).toEqual([]);
+            expect(cap.inside, `the ghost caption inside the picture, ${where}`).toBe(true);
+          }
         }
       }
     });

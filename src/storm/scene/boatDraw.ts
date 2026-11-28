@@ -85,6 +85,12 @@ export interface BoatPose {
   flagA: number;
   /** how bright the boat is drawn (1; less while it is far astern, leaving) */
   alpha: number;
+  /** the lane's waves under it (sea.ts's swellAt convention: negative lifts it) and their slope, and what a wave that
+   *  strikes it does: an extra pitch (radians, positive bow down) and sinking (boat units) */
+  ride: number;
+  rideSlope: number;
+  knock: number;
+  dip: number;
 }
 
 /** where a boat was drawn (for its name, its towline and the bolt) */
@@ -99,6 +105,8 @@ export interface Drawn {
   sternY: number;
   bowX: number;
   bowY: number;
+  /** the pitch it was drawn at (radians) */
+  pitch: number;
 }
 
 export class BoatPainter {
@@ -251,7 +259,7 @@ export class BoatPainter {
     if (!e && this.budget <= 0) return false;
     if (!e || (e.key !== key && this.budget > 0)) {
       this.budget--;
-      if (!e) this.sprites.set(p.uid, (e = { key: '', cv: makeDrawCanvas(1, 1), sq, ds, out: { x: 0, y: 0, topX: 0, topY: 0, sternX: 0, sternY: 0, bowX: 0, bowY: 0 } }));
+      if (!e) this.sprites.set(p.uid, (e = { key: '', cv: makeDrawCanvas(1, 1), sq, ds, out: { x: 0, y: 0, topX: 0, topY: 0, sternX: 0, sternY: 0, bowX: 0, bowY: 0, pitch: 0 } }));
       this.paintLod(e, p, env, t, key, sq, ds);
     }
     const st = stages(p.dd);
@@ -280,6 +288,7 @@ export class BoatPainter {
     out.sternY = oy + (o.sternX * sP + o.sternY * cP) * r;
     out.bowX = ox + (o.bowX * cP - o.bowY * sP) * r;
     out.bowY = oy + (o.bowX * sP + o.bowY * cP) * r;
+    out.pitch = pitch;
     this.lodDraws++;
     return true;
   }
@@ -379,7 +388,7 @@ export class BoatPainter {
     const ph = p.phase;
     const under = 1 - p.back;
     const windX = under - p.back;
-    m.yw = p.y + swellAt(p.x, p.y, t, env);
+    m.yw = p.y + swellAt(p.x, p.y, t, env) + p.ride;
     const slope = swellSlope(p.x, p.y, t, env);
     m.heave = Math.sin(t * 1.25 + ph) * (0.7 + 2.6 * storm + 1.4 * env.squall + 1.5 * p.back * (1 - 0.6 * st.awash)) * s;
     const strk = p.strike;
@@ -392,8 +401,8 @@ export class BoatPainter {
     const gustK = p.gust * (0.65 + 0.35 * Math.sin(t * 2.1 + ph));
     // a squall's gust heels the whole boat over downwind (rig and all, so the luff stays on its mast)
     const heel = 0.07 * gustK * windX;
-    m.pitch = clamp(slope * 0.3 + rock + lift + p.listSide * 0.07 * st.list, -0.22, 0.22) + heel + knock;
-    m.sink = (-1.6 + 4.4 * p.load + st.sink) * s;
+    m.pitch = p.knock + clamp((slope + p.rideSlope) * 0.3 + rock + lift + p.listSide * 0.07 * st.list, -0.22, 0.22) + heel + knock;
+    m.sink = (-1.6 + 4.4 * p.load + st.sink + p.dip) * s;
     return m;
   }
 
@@ -773,6 +782,7 @@ export class BoatPainter {
     out.sternY = sY;
     out.bowX = bX;
     out.bowY = bY;
+    out.pitch = pitch;
     // the bolt to the masthead, the sparks and smoke there, and the flash it throws (drawn later, over everything)
     if (strk && age >= 0 && age < 2.3) {
       drawBolt(ctx, strk, age, tX, tY, s);

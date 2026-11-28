@@ -31,6 +31,7 @@ import {
   filledText,
   fleetFormula,
   fleetSentence,
+  ghostCaption,
   ghostEdges,
   labelText,
   positionFormula,
@@ -64,6 +65,8 @@ export interface UIHooks {
   convoyAnchor(lane: StormLane): (Point & { top: number; height: number; still?: boolean }) | null;
   /** The stretch of the course in view, in doublings (the ghost sails past its edges are counted). */
   viewD(): { d0: number; d1: number };
+  /** The ghost sails within the picture on the screen (CSS px), for the caption that says what they are. */
+  ghostAnchors?(): (Point & { top: number; height: number })[];
   setInsets(insets: { top: number; bottom: number; side: number }): void;
 }
 
@@ -693,6 +696,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
    *  line, so it never sits on the next row's hulls (the hover tag and the panel still give the money) */
   const AMOUNTS_UP_TO = 9;
 
+  /** the boxes of the boat names showing now (the ghost caption keeps clear of them) */
+  const nameBoxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
+
   function updateNames(): void {
     if (!lastSnap) return;
     const on = new Set<number>();
@@ -781,7 +787,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const range = labelRange();
     const cards = Object.values(cardBoxes);
     type Box = { x0: number; x1: number; y0: number; y1: number };
-    const placed: Box[] = [];
+    const placed: Box[] = nameBoxes;
+    placed.length = 0;
     // how much of a list of boxes a name at (x, y) would cover
     const cover = (list: readonly Box[], x: number, y: number, w: number, h: number): number => {
       let a = 0;
@@ -909,11 +916,146 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     }
   }
 
+  /* ---------------- "Other single industries" / "Other portfolios of 10", by the ghost sails ---------------- */
+
+  const ghostName = document.createElement('span');
+  ghostName.className = 'ghost-name';
+  ghostName.hidden = true;
+  ghostName.setAttribute('aria-hidden', 'true');
+  ghostName.style.opacity = '0';
+  namesLayer.appendChild(ghostName);
+  const gc = { text: '', w: 0, h: 0, x: 0, y: 0, shown: false, at: 0, tx: NaN, vis: 0 };
+  /** the cluster the caption sits by: ghosts within this many px of one another count as one group */
+  const GHOST_GROUP = 70;
+
+  /** the boxes the ghost caption keeps clear of: the cards, the names showing, and the boats and the market's ship */
+  function clearOf(): { x0: number; x1: number; y0: number; y1: number }[] {
+    const out = [...Object.values(cardBoxes), ...nameBoxes];
+    // nothing sits right under "Your portfolio" or "The market" (it would read as part of that name)
+    for (const k of ['convoy-yours', 'convoy-market']) {
+      const c = cardBoxes[k];
+      if (c) out.push({ x0: c.x0, x1: c.x1, y0: c.y1, y1: c.y1 + gc.h + 10 });
+    }
+    const ship = hooks.convoyAnchor('market');
+    if (ship) out.push({ x0: ship.x - ship.height * 1.25, x1: ship.x + ship.height * 1.25, y0: ship.top, y1: ship.y + 6 });
+    for (const b of lastSnap?.boats ?? []) {
+      const at = hooks.boatAnchor(b.industry);
+      if (at) out.push({ x0: at.x - at.height * 0.75, x1: at.x + at.height * 0.75, y0: at.top, y1: at.y + 4 });
+    }
+    return out;
+  }
+
+  /** One caption by the visible ghosts: under the biggest group (the nearer to where it already is on a tie), moved to
+   *  the nearest clear place when a name or a box is there (below, then above, then to the sides), eased as the ghosts
+   *  move, faded out when there are no ghosts in view or no clear place. */
+  function placeGhostCaption(frame: StormFrame): void {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - (gc.at || now)) / 1000));
+    gc.at = now;
+    const text = frame.ghosts.length ? ghostCaption(state.n) : '';
+    if (text !== gc.text) {
+      gc.text = text;
+      ghostName.textContent = text;
+      if (text) {
+        ghostName.hidden = false;
+        gc.w = ghostName.offsetWidth;
+        gc.h = ghostName.offsetHeight;
+      }
+    }
+    const range = labelRange();
+    const top = lastInsets.top;
+    const bottom = stageH - lastInsets.bottom;
+    let goal: { x: number; y: number } | null = null;
+    // (only once the ghosts have scattered: piled on your convoy, as at the start, they barely show, and a caption there
+    // reads as a label for your own boat)
+    const yd = frame.yours?.d;
+    const apart = yd === undefined ? frame.ghosts.length : frame.ghosts.filter((g) => Math.abs(g.d - yd) > 0.75).length;
+    const pts = text && apart >= 2 ? (hooks.ghostAnchors?.() ?? []).filter((p) => p.x > range.lo && p.x < range.hi) : [];
+    if (pts.length) {
+      // the group with the most ghosts (a tie goes to the one the caption already sits by)
+      let best = -1;
+      let bx = 0;
+      for (const c of pts) {
+        let k = 0;
+        let sx = 0;
+        for (const o of pts) {
+          if (Math.abs(o.x - c.x) > GHOST_GROUP) continue;
+          k++;
+          sx += o.x;
+        }
+        const score = k + (gc.shown && Math.abs(sx / k - gc.tx) < GHOST_GROUP ? 1.5 : 0);
+        if (score > best) {
+          best = score;
+          bx = sx / k;
+        }
+      }
+      let hi = -Infinity;
+      let lo = Infinity;
+      let l = Infinity;
+      let r = -Infinity;
+      for (const o of pts) {
+        if (Math.abs(o.x - bx) > GHOST_GROUP) continue;
+        hi = Math.max(hi, o.y);
+        lo = Math.min(lo, o.top);
+        l = Math.min(l, o.x - 14);
+        r = Math.max(r, o.x + 14);
+      }
+      const obstacles = clearOf();
+      const clear = (x: number, y: number): boolean => x >= range.lo && x + gc.w <= range.hi && y >= top && y + gc.h <= bottom && !obstacles.some((r) => x < r.x1 + 12 && x + gc.w > r.x0 - 12 && y < r.y1 + 4 && y + gc.h > r.y0 - 3);
+      // the clear place nearest the group, below its hulls rather than above its masts (a grid of places is tried)
+      const cost = (x: number, y: number): number => {
+        const dx = Math.max(0, l - (x + gc.w), x - r);
+        const below = Math.max(0, y - (hi + 7));
+        const above = Math.max(0, lo - (y + gc.h));
+        return dx + below * 1.4 + above * 1.4 + (y + gc.h < hi ? 25 : 0) + Math.abs(x + gc.w / 2 - bx) * 0.15;
+      };
+      let bestCost = Infinity;
+      for (let y = Math.max(top, lo - gc.h - 20); y <= bottom - gc.h; y += 8) {
+        for (let x = range.lo; x + gc.w <= range.hi; x += 12) {
+          const c = cost(x, y);
+          if (c < bestCost && clear(x, y)) {
+            bestCost = c;
+            goal = { x, y };
+          }
+        }
+      }
+      // it keeps its place while that is still clear and about as near as the best (so it does not hop between places)
+      if (goal && gc.shown && clear(gc.x, gc.y) && cost(gc.x, gc.y) < bestCost + 35) goal = { x: gc.x, y: gc.y };
+      gc.tx = bx;
+    }
+    if (goal) {
+      if (!gc.shown) {
+        gc.x = goal.x;
+        gc.y = goal.y;
+      } else {
+        const k = 1 - Math.exp(-dt * 5);
+        gc.x += (goal.x - gc.x) * k;
+        gc.y += (goal.y - gc.y) * k;
+      }
+    }
+    // faded out while no clear place exists, or while the eased place still crosses a name or a box
+    const crossing = clearOf().some((r) => gc.x < r.x1 + 2 && gc.x + gc.w > r.x0 - 2 && gc.y < r.y1 + 2 && gc.y + gc.h > r.y0 - 2);
+    const on = !!goal && !crossing;
+    gc.shown = !!goal;
+    const op = on ? '1' : '0';
+    if (ghostName.style.opacity !== op) {
+      // out quickly (when a name or a box comes near), in slowly
+      ghostName.style.transition = on ? 'opacity 0.5s ease' : 'opacity 0.12s ease';
+      ghostName.style.opacity = op;
+    }
+    const tf = `translate(${Math.round(gc.x)}px, ${Math.round(gc.y)}px)`;
+    if (tf !== lastTransform['ghost-name']) {
+      lastTransform['ghost-name'] = tf;
+      ghostName.style.transform = tf;
+    }
+  }
+
   function place(frame: StormFrame): void {
     placeLabels();
     placeEdges(frame);
     placeConvoyNames(frame);
     updateNames();
+    placeGhostCaption(frame);
     // the tag follows its boat while the fleet sails
     if (tagIndustry >= 0 && pointer) updateTag();
   }
