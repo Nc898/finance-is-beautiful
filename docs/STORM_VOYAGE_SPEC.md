@@ -62,6 +62,10 @@ finish behind it.
   back hove to as the boats are, and has its own squall. Nothing tows it.
 - **Towing:** a boat in your convoy whose own industry is battered (see damage) is taken in tow by its neighbor, a line
   visible between them. So a convoy keeps its wrecks with it: the cause is on screen. A lone boat has no one to tow it.
+- **A boat taken out goes home** (2026-11-28, the owner: "can boats that are removed go back to the port instead of
+  just off the screen"): it turns for home port and sails back toward it. When home port is in the picture it sails
+  into the harbor mouth and passes in behind the breakwater out of sight; when it is not, it sails off the picture's
+  left edge, the way home, never ahead or out the far side. Its name goes with it.
 - **With 49 industries** your convoy sails level with the market's ship. **With none** (Clear selection) your
   lane is empty until you tick industries.
 

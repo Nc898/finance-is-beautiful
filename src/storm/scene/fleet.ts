@@ -38,12 +38,12 @@
 import type { Convoy, StormFrame } from '../types';
 import { DAMAGE, SQUALL_FALL } from '../types';
 import { clamp, hashSeed } from '../../scene/prng';
-import { LANES, boatScale, courseX } from './geom';
+import { LANES, LIGHTHOUSE, QUAY_FRONT, boatScale, courseX, homeX, homeY } from './geom';
 import { type Strike } from './lightning';
 import { paintBoat, paintCargo, paintWater, specFor, type BoatArt, type Part } from './boatArt';
 import { VIEW_ANGLES, paintBase, type BaseView, type Deck } from './boatViews';
 import { paintDamage } from './damage';
-import { BoatPainter, DEPTH, sm, type BoatPose, type Drawn } from './boatDraw';
+import { BoatPainter, DEPTH, sm, wrapPi, type BoatPose, type Drawn } from './boatDraw';
 import { STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
 import { GhostSails } from './ghosts';
 import { Squalls, paintFlag } from './squall';
@@ -82,6 +82,21 @@ const LEAVE_TURN = 2.6;
 const BEAR_OFF = 22;
 /** the depth (world px) within which two hulls are in one another's water */
 const HULL_D = 11;
+/**
+ * Home port, seen from the lane (world px; geom.ts HOME): the quay's head, the low breakwater running from it to the
+ * light (its coping at the top of WALL), and the harbor mouth between the light and the rocks beyond it, at d = 0. A boat
+ * sent home sails to the mouth (HOME_WAY), in through it and west inside the breakwater, where the wall covers its
+ * hull, until the quay's tall face hides it. Home is "in the picture" when the view reaches the quay's head.
+ */
+const QUAY_X = homeX(QUAY_FRONT.headX);
+const WALL = { x0: QUAY_X, x1: homeX(LIGHTHOUSE.x) - 18, y0: homeY(QUAY_FRONT.copeY), y1: homeY(QUAY_FRONT.waterY) + 4 };
+const QUAY = { x0: QUAY_X - 700, x1: QUAY_X, y0: homeY(QUAY_FRONT.topY) - 10, y1: WALL.y1 };
+const MOUTH_X = homeX(LIGHTHOUSE.x) + 32;
+const HOME_WAY = [
+  { x: MOUTH_X, y: WALL.y1 + 6 },
+  { x: MOUTH_X, y: WALL.y0 + 6 },
+  { x: QUAY_X - 90, y: WALL.y0 + 6 },
+] as const;
 /** the posture's blend (seconds from under sail to hove to), a tow line's passing, the squall's coming and going */
 const POSTURE_S = 0.4;
 const LINE_S = 0.6;
@@ -103,6 +118,14 @@ interface Agent {
   /** 'in' sailing in to its station, 'at' in its place, 'out' leaving ('astern' or 'ahead') */
   mode: 'in' | 'at' | 'out';
   leave: 'astern' | 'ahead';
+  /** leaving for the harbor mouth (home in the picture) or off the left edge; sailing its run in the world's frame (wx,
+   *  its way spd, the waypoint it steers for); its size at depth */
+  home: boolean;
+  run: boolean;
+  wx: number;
+  wp: number;
+  spd: number;
+  size: number;
   /** the clear water it sails in or out along (world y) */
   outY: number;
   /** its place relative to the convoy's position (world px), how fast that is changing, and its depth */
@@ -336,6 +359,12 @@ export class Fleet {
       station,
       mode: 'in',
       leave: 'astern',
+      home: false,
+      run: false,
+      wx: 0,
+      wp: 0,
+      spd: 0,
+      size: 1,
       outY: 0,
       off: NaN,
       vOff: 0,
@@ -381,9 +410,9 @@ export class Fleet {
   }
 
   /**
-   * A boat leaving picks its way out by where the clear water is: sailing on ahead along its row if no boat is ahead of
-   * it there, else turning to sail off astern if none is astern, else (it lies between two boats) bearing off into the
-   * clear water beside its row and sailing out along that, bow to the right.
+   * A boat taken out goes home: it turns (its turning views) to sail left, bow leading, along its row if no boat is astern
+   * of it there, else out along the clear water in front of its row; then it makes for the harbor mouth, or, with home
+   * out of the picture, sails off the left edge.
    */
   private startLeaving(L: LaneState, a: Agent, view: View): void {
     // not on the water yet, or off the picture already: it is simply not there (nothing is seen to pop)
@@ -394,16 +423,18 @@ export class Fleet {
     a.mode = 'out';
     a.strike = null;
     const tol = Math.min(HULL_D, 4 + (L.solved ? Math.max(0, L.solved.y[0]! - L.solved.y[1]!) * 0.2 : 0));
-    let ahead = false;
     let astern = false;
     for (const b of L.agents.values()) {
       if (b === a || b.mode === 'out' || Number.isNaN(b.off) || Math.abs(b.y - a.y) > tol) continue;
-      if (b.off > a.off) ahead = true;
-      else astern = true;
+      if (b.off < a.off) astern = true;
     }
-    a.outY = a.y;
-    a.leave = !ahead ? 'ahead' : !astern ? 'astern' : 'ahead';
-    if (ahead && astern) a.outY = this.laneY(L, a.station);
+    // it always turns for home, to the left: along its row if no boat is astern of it there, else out along the clear
+    // water in front of its row; it steers for the harbor mouth when the quay's head is in the picture
+    a.leave = 'astern';
+    a.run = false;
+    a.wp = 0;
+    a.home = view.x0 < QUAY_X - 120;
+    a.outY = astern ? this.laneY(L, a.station) : a.y;
   }
 
   private updateLane(L: LaneState, cv: Convoy | null, dt: number, view: View, settled: boolean): void {
@@ -433,6 +464,8 @@ export class Fleet {
         if (a && a.mode === 'out') {
           // asked back while leaving: it comes round and sails in again to a free station
           a.mode = 'in';
+          a.run = false;
+          a.size = 1;
           a.station = this.freeStation(k, taken);
           taken.add(a.station);
         } else if (!a) {
@@ -590,7 +623,7 @@ export class Fleet {
       if (a.mode !== 'out') continue;
       // removed once it is off the picture, on the side it is sailing to
       const gone = hullLen(L.scale) * 0.6;
-      if ((a.vOff > 0 && a.x > view.x1 + gone) || (a.vOff < 0 && a.x < view.x0 - gone) || Math.abs(a.off) > 2400) L.agents.delete(k);
+      if (a.x < view.x0 - gone || (a.home && a.run && a.x < QUAY_X - 40) || Math.abs(a.off) > 2400) L.agents.delete(k);
     }
     L.x0 = Number.isFinite(x0) ? x0 - hullLen(L.scale) / 2 : X;
     L.x1 = Number.isFinite(x1) ? x1 + hullLen(L.scale) / 2 : X;
@@ -650,9 +683,19 @@ export class Fleet {
         const step = clamp(a.outY - a.y, -BEAR_OFF * dt, BEAR_OFF * dt);
         if (this.depthClear(L, a, a.y + step, len)) vy = step / dt;
       }
-      const turned = dir > 0 || Math.abs(a.hd - Math.PI) < 0.9;
+      const turned = Math.abs(wrapPi(a.hd - Math.PI)) < 0.9;
       const clear = !bearing || Math.abs(a.outY - a.y) < Math.abs(a.outY - this.rowAt(L, a.station)) * 0.45;
-      toward(turned && clear ? dir * LEAVE_SPEED : dir * 12, turned && clear ? LEAVE_ACC : 60);
+      toward(dir * 12, 60);
+      if (turned && clear && !a.run) {
+        // clear of its row: its run is made in the world's frame (the convoy's own way no longer carries it)
+        a.run = true;
+        a.wx = L.X + a.off;
+        a.spd = 0;
+      }
+    }
+    if (a.mode === 'out' && a.run) {
+      this.run(L, a, dt);
+      return;
     }
     a.off += a.vOff * dt;
     a.y += vy * dt;
@@ -662,6 +705,32 @@ export class Fleet {
     const goal = turn ? Math.PI : Math.abs(vy) > 0.05 || Math.abs(a.vOff) > 0.5 ? Math.atan2(vy / DEPTH, Math.max(Math.abs(a.vOff), 10)) : 0;
     const rate = turn ? LEAVE_TURN : 1.2;
     a.hd = a.hd + clamp(goal - a.hd, -rate * dt, rate * dt);
+  }
+
+  /** a boat sent home under way: eased up from rest to LEAVE_SPEED, bow leading, steering for the harbor mouth, in and
+   *  west behind the breakwater (HOME_WAY), or straight off the left edge; smaller as it goes in, as boats are at depth */
+  private run(L: LaneState, a: Agent, dt: number): void {
+    let gx = -1;
+    let gy = 0;
+    let v = LEAVE_SPEED;
+    if (a.home) {
+      const w = HOME_WAY[Math.min(a.wp, HOME_WAY.length - 1)]!;
+      gx = w.x - a.wx;
+      gy = (w.y - a.y) / DEPTH;
+      const m = Math.hypot(gx, gy);
+      if (m < 16 && a.wp < HOME_WAY.length - 1) a.wp++;
+      gx /= m || 1;
+      gy /= m || 1;
+      v = Math.min(a.wp >= 1 ? 130 : LEAVE_SPEED, 80 + m * 0.9);
+    }
+    a.hd += clamp(wrapPi(Math.atan2(gy, gx) - a.hd), -2.4 * dt, 2.4 * dt);
+    a.spd += clamp(v - a.spd, -LEAVE_ACC * dt, LEAVE_ACC * dt);
+    a.vOff = a.spd * Math.cos(a.hd);
+    a.wx += a.vOff * dt;
+    a.y += a.spd * Math.sin(a.hd) * DEPTH * dt;
+    a.off = a.wx - L.X;
+    const sT = a.home ? 0.55 + 0.45 * clamp((a.y - WALL.y0) / (LANES.yours.y1 - 30 - WALL.y0), 0, 1) : 1;
+    a.size += (sT - a.size) * Math.min(1, dt * 4);
   }
 
   /** is the water at depth y free of every other hull of the lane near this boat's x */
@@ -822,7 +891,7 @@ export class Fleet {
       p.flag = this.flags[L.id];
       p.flagA = a.flagA;
       p.alpha = 1;
-      p.s = L.scale;
+      p.s = L.scale * a.size;
       sea.rideAt(a.x, a.y, this.ride);
       p.ride = this.ride[0];
       p.rideSlope = this.ride[1];
@@ -838,7 +907,18 @@ export class Fleet {
         }
       }
       if (hit) a.hit.drawBehind(ctx, wv, a.x + 50 * L.scale, a.y, L.scale, view.x1, this.month, false, true);
+      // a boat sailing in to the harbor is covered by the breakwater and then the quay's face (clipped out of its drawing)
+      const behind = a.home && a.run && a.x < WALL.x1 + 60;
+      if (behind) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(view.x0 - 200, view.y0 - 200, view.x1 - view.x0 + 400, view.y1 - view.y0 + 400);
+        ctx.rect(WALL.x0, WALL.y0, WALL.x1 - WALL.x0, WALL.y1 - WALL.y0);
+        ctx.rect(QUAY.x0, QUAY.y0, QUAY.x1 - QUAY.x0, QUAY.y1 - QUAY.y0);
+        ctx.clip('evenodd');
+      }
       P.draw(ctx, p, env, t, a.drawn);
+      if (behind) ctx.restore();
       if (hit) a.hit.drawOver(ctx, wv, a.drawn.bowX, a.drawn.bowY, a.drawn.pitch, L.scale);
       a.vis = true;
       // a towline whose nearer boat this is: drawn now, so nearer boats still cover it
@@ -885,7 +965,7 @@ export class Fleet {
   }
 
   private anchor(a: Agent | undefined, s: number): { x: number; y: number; top: number; s: number; still: boolean } | null {
-    if (!a || !a.vis) return null;
+    if (!a || !a.vis || (a.home && a.run && a.x < QUAY_X + 10)) return null;
     const still = a.mode === 'at' && Math.abs(a.vOff) < 4;
     return { x: a.drawn.x, y: a.drawn.y, top: Math.min(a.drawn.topY, a.drawn.y - 20 * s), s, still };
   }

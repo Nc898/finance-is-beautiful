@@ -683,9 +683,12 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /** one name per boat in the fleet, made when the boat first appears, with that boat's money under it; measured
    *  again only when its size or the length of its amount changes (the digits are tabular) */
   /** hid: faded out behind a nearer boat's name; settle: 0 while its boat sails … 1 once it lies at its place (eased) */
-  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; hid: boolean; settle: number };
+  type BoatName = { el: HTMLElement; amt: HTMLElement; size: string; w: number; h: number; tf: string; text: string; state: string; hid: boolean; settle: number; gone: number };
   const names = new Map<number, BoatName>();
   const NAME_GAP = 2;
+  /** the names of boats sailing home into the harbor: they fade as the boat shrinks into it (the boat is gone behind the
+   *  breakwater when its anchor goes, and the name with it) */
+  const fadeOut = new Set<BoatName>();
   /** a long name wraps to a second line past this width (px, by the name's size), so neighbours in a row never touch */
   const NAME_MAX_W = { s: 78, m: 88, l: 104 } as const;
   /** when the names were last placed (for the easing at the edge) */
@@ -711,6 +714,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     for (const b of lastSnap.boats) {
       on.add(b.industry);
       let n = names.get(b.industry);
+      if (n) fadeOut.delete(n);
       if (!n) {
         const el = document.createElement('span');
         el.className = 'boat-name';
@@ -725,7 +729,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         amt.className = 'boat-amount';
         el.append(label, amt);
         namesLayer.appendChild(el);
-        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '', hid: false, settle: 0 };
+        n = { el, amt, size: '', w: 0, h: 0, tf: '', text: '', state: '', hid: false, settle: 0, gone: 0 };
         names.set(b.industry, n);
       }
       // its share of the stake now, in today's dollars: cream while it is ahead of where it started, a muted red
@@ -768,6 +772,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         n.w = n.el.offsetWidth;
         n.h = n.el.offsetHeight;
       }
+      n.gone = Math.max(n.gone, at.height);
       items.push({ n, at });
     }
     for (const [k, n] of names) {
@@ -778,7 +783,10 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       if (!at) {
         n.el.remove();
         names.delete(k);
-      } else items.push({ n, at });
+      } else {
+        if (at.height < n.gone * 0.8) fadeOut.add(n);
+        items.push({ n, at });
+      }
     }
     // each name sits just under its own hull, centred, always below its boat, and it never moves aside: it is fixed to its
     // boat. Where a nearer boat's name (or a box) covers it, it fades out, as the farther boat is behind, and comes back
@@ -814,7 +822,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       const y = at.y + at.height * (lastSnap.boats.length > AMOUNTS_UP_TO ? 0.11 : 0.17);
       const area = n.w * n.h;
       const over = cover(placed, x, y, n.w, n.h);
-      const hid = cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.03 : 0.08);
+      const hid = fadeOut.has(n) || cover(cards, x, y, n.w, n.h) > 0 || over > area * (n.hid ? 0.03 : 0.08);
       if (hid !== n.hid) {
         n.hid = hid;
         n.el.dataset.hid = hid ? '1' : '';
