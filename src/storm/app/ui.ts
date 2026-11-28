@@ -845,15 +845,19 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         c.el.hidden = false;
         c.size = '';
       }
-      const band = at.height > 90 ? 'l' : at.height > 45 ? 'm' : 's';
+      // (the ship's height runs to its masthead: its name keeps the size it had under the hull)
+      const tall = lane === 'market' ? at.height * 0.52 : at.height;
+      const band = tall > 90 ? 'l' : tall > 45 ? 'm' : 's';
       if (band !== c.size) {
         c.size = band;
         c.el.dataset.size = band;
         c.w = c.el.offsetWidth;
         c.h = c.el.offsetHeight;
       }
-      // under the flagship's hull, and under that boat's own name when it has one showing
+      // "Your portfolio" under the flagship's hull, and under that boat's own name when it has one showing. "The market"
+      // above the ship's masthead and flag: under the hull it hung on your convoy's back row (2026-11-28, the owner)
       let y = at.y + at.height * 0.17;
+      if (lane === 'market') y = Math.max(lastInsets.top + 4, at.top - c.h - 6);
       const own = lane === 'yours' && frame.yours ? names.get(frame.yours.boats[0].industry) : undefined;
       if (own && !own.el.hidden) y += own.h + NAME_GAP;
       const x = Math.max(range.lo, Math.min(range.hi - c.w, at.x - c.w / 2));

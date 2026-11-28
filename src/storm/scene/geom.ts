@@ -283,8 +283,9 @@ export function boatScale(n: number): number {
 export const BOAT_SCALE = 0.7;
 /** a convoy's boats stay within this many doublings of its position (its flagship exactly at it, flying its flag).
  *  (Revised 2026-11-27: the market is one ship now, so only your convoy uses it, and at 0.42 ten boats sat too close
- *  to tell which industries were there.) */
-export const FORMATION_HALF_D = 0.75;
+ *  to tell which industries were there. 2026-11-28: 1.2, so the places can stay a name's width apart on the screen
+ *  when the camera pulls back; the camera frames the convoy's actual reach, so a small convoy is not framed wide.) */
+export const FORMATION_HALF_D = 1.2;
 
 /** a buoy at every doubling ahead, a stake on the rocks at every halving behind (the amounts painted on them) */
 export const BUOYS_D: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -314,4 +315,4 @@ export const COAST: readonly { kind: 'leeShore' | 'home' | 'cliffs' | 'cove' | '
  * eased (never cut). Scale between MIN_SCALE (spread far apart) and 1 (close together); the lanes keep their place on
  * the screen as it zooms. Opens on home port. Scrubbing and reduced motion take that month's framing at once.
  */
-export const CAMERA = { marginD: 0.6, minScale: 0.55, maxScale: 1, easeSeconds: 0.9 } as const;
+export const CAMERA = { marginD: 0.3, minScale: 0.55, maxScale: 1, easeSeconds: 0.9 } as const;

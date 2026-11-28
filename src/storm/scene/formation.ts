@@ -4,7 +4,8 @@
  *
  * An orderly fleet in loose, staggered rows: up to ROWS rows in depth across the lane band (row 0 nearest the viewer),
  * five places in the even rows and four in the odd ones, set half a place apart. The places are a name's width apart
- * (about NAME_W world px, so the names under the boats read), and the first nine boats sail in two rows, the next
+ * ON THE SCREEN (NAME_PX css px at the camera's zoom, and never under NAME_W world px), so the names under the boats
+ * read however far the camera has pulled back, and the first nine boats sail in two rows, the next
  * five in a third; only the larger convoys fill the rows beyond, closer in depth. The rows' depths follow how many rows
  * are in use (rowGap): few rows are far apart in depth (a name under one row never sits on the next row's hulls),
  * many share the band. 50 places. The flagship (the first boat) sails at the front, in the middle, at the convoy's
@@ -22,8 +23,12 @@ export type LaneId = 'yours' | 'market';
 
 /** rows in depth in each lane band */
 export const ROWS = 11;
-/** world px between the places of a row: room for a name (about 110 px of type) under each boat */
+/** world px between the places of a row: room for a name (about 110 px of type) under each boat, at the least */
 export const NAME_W = 120;
+/** css px between the places of a row on the screen: the widest name (about 88 px) with water either side, so a name
+ *  under one boat never covers its neighbour's. (2026-11-28, the owner: half the boats had no name; at the camera's
+ *  zoom 120 world px came to 78 css px on a laptop, and the names faded out on top of each other.) */
+export const NAME_PX = 104;
 /** the most world px between two rows (a convoy of two rows spreads over the whole band: a name of two lines and an
  *  amount hangs clear of the next row's hulls) */
 const ROW_GAP_MAX = 84;
@@ -94,12 +99,12 @@ export function stationY(lane: LaneId, k: number, used = ROWS): number {
   return rowY(lane, STATIONS[k]!.row, used);
 }
 
-/** the place-width across the course for these places at this boat scale: a name's width (more for a few big boats),
- *  squeezed to stay within HALF */
-export function placeWidth(occ: readonly boolean[], s: number): number {
+/** the place-width across the course for these places at this boat scale and the camera's zoom (css px per world px):
+ *  a name's width on the screen (more for a few big boats), squeezed to stay within HALF */
+export function placeWidth(occ: readonly boolean[], s: number, pxPerWorld = 1): number {
   let maxCol = 0;
   for (let k = 0; k < STATION_COUNT; k++) if (occ[k]) maxCol = Math.max(maxCol, Math.abs(STATIONS[k]!.col));
-  const w = Math.max(NAME_W, hullLen(s) * 1.4);
+  const w = Math.max(NAME_W, hullLen(s) * 1.4, NAME_PX / Math.max(pxPerWorld, 0.2));
   return maxCol > 0 ? Math.min(w, HALF / maxCol) : w;
 }
 
@@ -138,11 +143,12 @@ function holdable(t: Tow, rows: number[][]): boolean {
 }
 
 /**
- * The offsets of the occupied places (occ[k]) at boat scale s, with these tows and the flagship's place pinned at 0:
- * relaxation from the places' own offsets. Pure: the same places, scale and tows always give the same formation.
+ * The offsets of the occupied places (occ[k]) at boat scale s and the camera's zoom, with these tows and the flagship's
+ * place pinned at 0: relaxation from the places' own offsets. Pure: the same places, scale, zoom and tows always give
+ * the same formation.
  */
-export function solve(occ: readonly boolean[], tows: readonly Tow[], flag: number, s: number): Solved {
-  const w = placeWidth(occ, s);
+export function solve(occ: readonly boolean[], tows: readonly Tow[], flag: number, s: number, pxPerWorld = 1): Solved {
+  const w = placeWidth(occ, s, pxPerWorld);
   const SPACE = spaceOf(s);
   const TOW = towOf(s);
   const pref = new Float64Array(STATION_COUNT).fill(NaN);

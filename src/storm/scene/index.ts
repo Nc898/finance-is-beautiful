@@ -223,6 +223,9 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
         rainT += dt;
       }
       camera.update(frame, dt);
+      // (the zoom the convoys' distance apart asks for, not the camera's own: the camera frames the formation, so spacing
+      // it by the live zoom chased the camera out to its floor on a laptop)
+      fleet.pxPerWorld = camera.s0 * camera.zSep;
       // (development: where a frame's time goes, read by the harness)
       let pt = performance.now();
       const prof = (name: string): void => {
@@ -352,6 +355,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const laneGap = (LANES.market.y1 + LANES.yours.y0) / 2 + 6;
       const settled = frame.scrubbed || reduced || !placed;
       fleet.update(dt, frame, view, settled, env, tSec);
+      camera.reach = fleet.reach();
       course.draw(ctx, env, tSec, view, -Infinity, laneGap);
       fleet.drawMarket(ctx, env, tSec, view);
       course.drawCorks(ctx, env, tSec, view);

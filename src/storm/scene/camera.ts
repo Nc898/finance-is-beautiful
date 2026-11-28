@@ -68,17 +68,31 @@ export class CourseCamera {
     this.clampNow();
   }
 
+  /** how far each convoy reaches either side of its position (world px, names under the end boats included), from the
+   *  formation the fleet last sailed; negative until it has one. The camera pulls back only as far as the boats need. */
+  reach = { yours: -1, market: -1 };
+  /** the zoom the convoys' distance apart alone asks for (each with the ship's reach and the margin): the formation spaces
+   *  its places for it, so they stay a name's width apart on the screen as the camera pulls back to keep both convoys in
+   *  view, and the camera never chases its own framing of the formation */
+  zSep = 1;
+
   /** the framing a frame asks for (its month's two convoys) */
   target(f: StormFrame): Framing {
-    // both convoys whole, with their names: a lone boat is a hull, a convoy sails within FORMATION_HALF_D and a hull
+    // both convoys whole, with their names: by their reach when the fleet has given it, else a lone boat is a hull and
+    // a convoy sails within FORMATION_HALF_D
+    const league = courseX(1) - courseX(0);
     const wide = FORMATION_HALF_D + 0.2;
-    let lo = f.market.d - wide;
-    let hi = f.market.d + wide;
+    const mw = this.reach.market >= 0 ? this.reach.market / league : wide;
+    let lo = f.market.d - mw;
+    let hi = f.market.d + mw;
     if (f.yours) {
-      const e = f.yours.boats.length > 1 ? wide : 0.2;
+      const e = this.reach.yours >= 0 ? this.reach.yours / league : f.yours.boats.length > 1 ? wide : 0.2;
       lo = Math.min(lo, f.yours.d - e);
       hi = Math.max(hi, f.yours.d + e);
     }
+    const yd = f.yours ? f.yours.d : f.market.d;
+    const sepW = (Math.abs(yd - f.market.d) + 2 * (mw + CAMERA.marginD)) * league;
+    this.zSep = Math.max(CAMERA.minScale, Math.min(CAMERA.maxScale, this.availW / (sepW * this.s0)));
     lo -= CAMERA.marginD;
     hi += CAMERA.marginD;
     const w = (hi - lo) * (courseX(1) - courseX(0));

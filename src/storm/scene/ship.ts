@@ -597,6 +597,7 @@ export class MarketShip {
   anchor(): ShipAnchor | null {
     const o = this.out;
     if (!o.vis) return null;
-    return { x: this.X, y: o.y, top: o.y - 104 * SHIP_S, s: SHIP_S, still: o.still };
+    // (top: just above the market's flag at the mainmast's truck, 178 above the waterline; "The market" sits over it)
+    return { x: this.X, y: o.y, top: o.y - 200 * SHIP_S, s: SHIP_S, still: o.still };
   }
 }

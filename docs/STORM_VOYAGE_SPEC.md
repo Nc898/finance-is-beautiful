@@ -130,10 +130,23 @@ every time, so scrubbing rebuilds it exactly:
 ## The camera
 - Frames the comparison: both convoys, with a margin, eased smoothly (never cut). Zooms out as they draw apart (to a
   floor, about 0.55), in again as they close.
+- **Room for every name** (2026-11-28, the owner: "the markets label is overtop one of our industries. half the
+  industry boats also dont have a label/value. maybe if there isnt enough room now we should scale back the view a bit
+  to make more room?"; his choices: the market's name above the masts, and boats spaced by name width). The places in
+  your convoy are a name's width apart ON THE SCREEN (about 104 px) at the zoom the convoys' distance apart calls for,
+  so the convoy may spread to 1.2 doublings either side of its position, and the camera frames what is actually there
+  (your boats with the names under the end ones, the ship's length) with a 0.3 doubling margin. Zooming out alone was
+  measured to hide more names, since the boats close up on the screen while the names keep their size.
+- Measured after the change at 1440 and 1024 px wide: every name shows for up to 10 boats with the convoys together.
+  Still short: a narrow window with the panel open (about 620 px of picture) and the convoys far apart, where a third
+  row is too close in depth for names of two lines; and 20 or more boats anywhere. There the hover tag gives each
+  boat's name and money.
 - Opens on home port, the boats at the harbor mouth, all at $10,000.
 - Scrubbing and reduced motion: the framing for that month at once, as everything else.
 
 ## Labels (the bottom band, as now; never overlapping at any width)
+- **"The market"** sits above the ship's masthead and flag (2026-11-28; under the hull it lay on your back row).
+  **"Your portfolio"** stays under your flagship's name.
 - **Left, "Your portfolio"** (n industries): its value, and how far out: "3 buoys past home" or "1 buoy behind home".
 - **Middle, smaller:** "Portfolios of n industries: from $X to $Y, median $Z" and the share behind the market.
 - **Right, "The market as a whole":** its value and its buoys.

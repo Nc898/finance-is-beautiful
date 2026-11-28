@@ -44,7 +44,7 @@ import { paintBoat, paintCargo, paintWater, specFor, type BoatArt, type Part } f
 import { VIEW_ANGLES, paintBase, type BaseView, type Deck } from './boatViews';
 import { paintDamage } from './damage';
 import { BoatPainter, DEPTH, sm, wrapPi, type BoatPose, type Drawn } from './boatDraw';
-import { STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
+import { NAME_PX, STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
 import { Squalls, paintFlag } from './squall';
 import { MarketShip, SHIP_Y } from './ship';
 import { HitWaves, LaneSea, seaHeight } from './waves';
@@ -217,6 +217,26 @@ export class Fleet {
   private ride: [number, number] = [0, 0];
   /** dev: milliseconds of the last update, and of each lane's last draw (squalls included) */
   ms = { update: 0, market: 0, yours: 0 };
+  /** the zoom the convoys' distance apart asks for (css px per world px; camera.ts zSep), set by the scene each frame
+   *  before update: the formation keeps its places a name's width apart on the screen at it */
+  pxPerWorld = 1;
+
+  /** how far each convoy reaches either side of its position (world px): your end boats' places, half a hull and half
+   *  a name beyond; the ship's bowsprit or stern. For the camera, which frames what is there. */
+  reach(): { yours: number; market: number } {
+    const L = this.lanes.yours;
+    let yours = -1;
+    if (L.solved) {
+      for (const a of L.agents.values()) {
+        if (a.mode === 'out' || a.ret) continue;
+        const x = L.solved.x[a.station]!;
+        if (Number.isFinite(x)) yours = Math.max(yours, Math.abs(x));
+      }
+      if (yours >= 0) yours += hullLen(L.scale) / 2 + NAME_PX / 2 / Math.max(this.pxPerWorld, 0.2);
+    }
+    const market = this.lanes.market.hasX ? Math.max(this.ship.X - this.ship.x0, this.ship.x1 - this.ship.X) + 40 : -1;
+    return { yours, market };
+  }
 
   get flashes() {
     return this.painter.flashes;
@@ -521,12 +541,14 @@ export class Fleet {
       if (settled || this.clock - L.towSeen.get(tk)! >= TOW_HOLD) tows.push({ tower: tw.station, towed: td.station });
     }
     for (const k of [...L.towSeen.keys()]) if (!seen.has(k)) L.towSeen.delete(k);
-    let key = `${flagSt}|${L.scale.toFixed(3)}|`;
+    // (the zoom to a hundredth: the places breathe with the camera's easing, never re-solved for a hair's change)
+    const zoom = Math.round(this.pxPerWorld * 100) / 100;
+    let key = `${flagSt}|${L.scale.toFixed(3)}|${zoom}|`;
     for (let k = 0; k < STATION_COUNT; k++) key += occ[k] ? '1' : '0';
     for (const t of tows) key += `|${t.tower}>${t.towed}`;
     if (key !== L.key || !L.solved) {
       L.key = key;
-      L.solved = solve(occ, tows, flagSt, L.scale);
+      L.solved = solve(occ, tows, flagSt, L.scale, zoom);
     }
     const sol = L.solved;
     // the towlines the formation holds: passed across once both boats are in their tow places, hauled back when done
@@ -734,7 +756,9 @@ export class Fleet {
         const m = hullLen(L.scale) * a.size * 0.55 + 28;
         const sx0 = this.ship.X - SHIP_HALF - m;
         const sx1 = this.ship.X + SHIP_HALF + m;
-        if (a.wx > sx1 + 20) w = { x: sx1 + 6, y: SHIP_BAND.lo - 8 };
+        // (at the bow end it rises clear of the hull's far side BEFORE it turns to run behind the ship: switching to
+        // its own water partway up ran it along inside the hull's depth)
+        if (a.wx > sx1 + 20 || (a.wx > sx1 - 8 && a.y < SHIP_BAND.hi + 4)) w = { x: Math.max(sx1 + 6, Math.min(a.wx, sx1 + 20)), y: SHIP_BAND.lo - 8 };
         else if (a.wx > sx0) w = { x: sx0 - 6, y: a.y };
         else w = { x: Math.min(w.x, sx0 - 6), y: SHIP_BAND.lo - 8 };
       }
@@ -755,7 +779,10 @@ export class Fleet {
     }
     // (a goal dead astern turns it one way, steadily: a turn of ±π flipping each frame held it on its course)
     const e = wrapPi(Math.atan2(gy, gx) - a.hd);
-    this.make(L, a, Math.abs(e) > 3 ? Math.abs(e) : e, v, dt);
+    // it carries way only as it comes onto its heading, as on the way back: at full way the turn for home swung the
+    // convoy's end boat out of the picture on a phone
+    const align = clamp(0.2 + 0.8 * Math.cos(Math.min(Math.abs(e), Math.PI / 2)), 0.2, 1);
+    this.make(L, a, Math.abs(e) > 3 ? Math.abs(e) : e, v * align, dt);
   }
 
   /** a boat asked back while sailing home retraces its way: from inside the harbor back to the mouth, then, while it is
