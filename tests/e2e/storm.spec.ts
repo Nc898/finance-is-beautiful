@@ -174,14 +174,13 @@ test.describe('Weather the Storm', () => {
     expect(f).toMatchObject({ statementMonth: at(1974, 9), n: 10, draw: 0, scrubbed: false, reducedMotion: reduced });
     expect(f!.boats).toHaveLength(10);
     expect(f!.weather.drawdown).toBeGreaterThan(0.5);
-    // the voyage: the convoys' places are the portfolios' values on the one course, and the ghosts are the fixed 40
+    // the voyage: the convoys' places are the portfolios' values on the one course
     expect(f!.yours!.d).toBe(courseD(f!.yours!.value));
     expect(f!.yours!.value).toBeCloseTo(monthRow(10, 0, at(1974, 9)).fleetValue, 6);
     expect(f!.yours!.boats).toHaveLength(10);
     expect(f!.boats).toBe(f!.yours!.boats);
     expect(f!.market.boats).toHaveLength(49);
     expect(f!.market.value).toBeCloseTo(monthRow(10, 0, at(1974, 9)).wholeValue, 6);
-    expect(f!.ghosts).toHaveLength(40);
     expect(f!.yours!.drawdown).toBeCloseTo(convoy(fleet(10, 0), at(1974, 9)).drawdown, 12);
     expect(f!.market.drawdown).toBeGreaterThan(0.3);
     // a jump is flagged on exactly one frame
@@ -486,27 +485,18 @@ test.describe('Weather the Storm', () => {
     await expect(cap(page).locator('.cap-1')).not.toHaveText('Your portfolio reaches the $100,000 harbor.');
   });
 
-  test('the ghost sails out of view are counted at the picture\'s edges, quietly, and never over a label', async ({ page }) => {
+  test("no ghost sails: only your convoy and the market's ship are on the water, and nothing names or counts others", async ({ page }) => {
+    // (2026-11-28, the owner: "i think we have to get rid of the ghost ships"; the range box alone shows the spread)
     await gotoStorm(page);
-    await setBoats(page, 1);
-    await scrub(page, LAST);
-    const ahead = page.locator('#edge-ahead');
-    const behind = page.locator('#edge-behind');
-    const f = await page.evaluate(() => window.__storm.frame());
-    expect(f!.ghosts).toHaveLength(48);
-    // (one industry at the end: most are ahead of the stretch in view or behind it, a count at each edge)
-    const texts = [await ahead.textContent(), await behind.textContent()].filter((t) => (t ?? '').length > 0);
-    for (const t of texts) expect(t).toMatch(/^\d+ more (ahead|behind)$/);
-    // all 49 industries: no ghosts, no notes
-    await setBoats(page, 49);
-    await expect(ahead).toBeHidden();
-    await expect(behind).toBeHidden();
-    // none while the portfolio is empty
-    await setBoats(page, 10);
-    await page.evaluate(() => window.__storm.actions.clearIndustries());
-    await frames(page, 3);
-    await expect(ahead).toBeHidden();
-    await expect(behind).toBeHidden();
+    for (const n of [1, 10]) {
+      await setBoats(page, n);
+      await scrub(page, LAST);
+      const f = await page.evaluate(() => window.__storm.frame());
+      expect(Object.keys(f!)).not.toContain('ghosts');
+      expect(await page.locator('.ghost-name, .edge-count').count()).toBe(0);
+      const said = await page.evaluate(() => [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label') ?? '').join(' '));
+      expect(said).not.toMatch(/pale sails|other portfolios your size/i);
+    }
   });
 
   test('play, pause and speed work; Play at the end starts again from June 1969', async ({ page }) => {
@@ -559,7 +549,7 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('[data-cell="courseYours"]')).toHaveText(`log2(${formatCurrency(row.fleetValue)} ÷ $10,000) = ${courseD(row.fleetValue).toFixed(2)}`);
     await expect(page.locator('[data-cell="courseMarket"]')).toHaveText(`log2($417,119 ÷ $10,000) = 5.38`);
     await expect(page.locator('.how-body')).toContainText('each buoy is one doubling');
-    await expect(page.locator('.how-body')).toContainText('40 of the 2,000 portfolios');
+    await expect(page.locator('.how-body')).toContainText('2,000 drawn at random');
     await expect(page.locator('#boats-table tbody tr')).toHaveCount(10);
     await expect(page.locator('#storms-table tbody tr')).toHaveCount(8);
     await expect(page.locator('#storms-table')).toContainText('May 1972 to Sep 1974');
@@ -595,9 +585,7 @@ test.describe('Weather the Storm: the labels never overlap', () => {
         const r = document.getElementById(id)!.getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       };
-      // the ghost counts at the edges (null while hidden)
-      const edge = (id: string) => (document.getElementById(id)!.hidden ? null : box(id));
-      return { a: box('label-fleet'), b: box('label-spread'), c: box('label-whole'), stage: box('stage'), w: window.innerWidth, e1: edge('edge-behind'), e2: edge('edge-ahead') };
+      return { a: box('label-fleet'), b: box('label-spread'), c: box('label-whole'), stage: box('stage'), w: window.innerWidth };
     });
 
   for (const width of [390, 900, 1132, 1440, 1920]) {
@@ -626,17 +614,6 @@ test.describe('Weather the Storm: the labels never overlap', () => {
           expect(overlap(make(r.a), make(r.b)), `fleet and spread, ${where}`).toBe(false);
           expect(overlap(make(r.a), make(r.c)), `fleet and whole, ${where}`).toBe(false);
           expect(overlap(make(r.b), make(r.c)), `spread and whole, ${where}`).toBe(false);
-          // the ghost counts at the edges clear the labels and each other, and the notes at the top
-          const edgeBoxes = [r.e1, r.e2].filter((e) => e !== null).map((e) => make(e!));
-          for (const e of edgeBoxes) {
-            for (const [k, p] of [['fleet', r.a], ['spread', r.b], ['whole', r.c]] as const) expect(overlap(e, make(p)), `edge count and ${k}, ${where}`).toBe(false);
-          }
-          if (edgeBoxes.length === 2) expect(overlap(edgeBoxes[0], edgeBoxes[1]), `the two edge counts, ${where}`).toBe(false);
-          const capBox = await page.evaluate(() => {
-            const q = document.getElementById('caption')!.getBoundingClientRect();
-            return { left: q.left, right: q.right, top: q.top, bottom: q.bottom };
-          });
-          for (const e of edgeBoxes) expect(overlap(e, make(capBox)), `edge count and the note, ${where}`).toBe(false);
           // inside the stage (the panel hides the right-hand part of it on wide screens when open)
           for (const p of [r.a, r.b, r.c]) {
             expect(p.left, where).toBeGreaterThanOrEqual(-1);
@@ -653,7 +630,7 @@ test.describe('Weather the Storm: the labels never overlap', () => {
             type P = { x: number; y: number; top: number; s: number; still: boolean } | null;
             const w = window as unknown as { __stormFleet: { position(i: number): P }; __stormCam: { oy: number; s: number } };
             const layer = document.getElementById('boat-names')!.getBoundingClientRect();
-            const cards = [...document.querySelectorAll('.label, .edge-count:not([hidden])')].map((e) => e.getBoundingClientRect());
+            const cards = [...document.querySelectorAll('.label')].map((e) => e.getBoundingClientRect());
             const under: string[] = [];
             const above: string[] = [];
             for (const e of document.querySelectorAll<HTMLElement>('.boat-name:not(.convoy-name)')) {
@@ -668,23 +645,6 @@ test.describe('Weather the Storm: the labels never overlap', () => {
           });
           expect(under, `names under a box, ${where}`).toEqual([]);
           expect(above, `names above their boats, ${where}`).toEqual([]);
-          // the caption by the ghost sails (when it shows) is clear of every box and every name, and inside the picture
-          const cap = await page.evaluate(() => {
-            const g = document.querySelector<HTMLElement>('.ghost-name');
-            if (!g || g.hidden || Number(getComputedStyle(g).opacity) < 0.5) return null;
-            const q = g.getBoundingClientRect();
-            const layer = document.getElementById('boat-names')!.getBoundingClientRect();
-            const hit: string[] = [];
-            for (const e of document.querySelectorAll<HTMLElement>('.label, .edge-count:not([hidden]), .boat-name:not([hidden]):not([data-hid="1"])')) {
-              const b = e.getBoundingClientRect();
-              if (q.left < b.right && b.left < q.right && q.top < b.bottom && b.top < q.bottom) hit.push(e.textContent ?? '');
-            }
-            return { hit, inside: q.left >= layer.left && q.right <= layer.right && q.top >= layer.top && q.bottom <= layer.bottom };
-          });
-          if (cap) {
-            expect(cap.hit, `the ghost caption over a name or box, ${where}`).toEqual([]);
-            expect(cap.inside, `the ghost caption inside the picture, ${where}`).toBe(true);
-          }
         }
       }
     });

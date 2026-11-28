@@ -1275,41 +1275,6 @@ body[data-ready] .panel-toggle {
   border-top: 1px solid rgba(251, 243, 226, 0.45);
 }
 
-/* the ghost sails out of view, counted at the picture's edges: quiet, as the boats' names are */
-.edge-count {
-  position: absolute;
-  top: 0;
-  left: 0;
-  margin: 0;
-  white-space: nowrap;
-  color: var(--on-shop-soft);
-  font: italic 400 12.5px/1.2 var(--serif);
-  text-shadow: var(--shop-shadow);
-  pointer-events: none;
-  will-change: transform;
-}
-.edge-count[hidden] {
-  display: none;
-}
-
-.ghost-name {
-  position: absolute;
-  top: 0;
-  left: 0;
-  white-space: nowrap;
-  color: var(--on-shop-soft);
-  font: italic 400 11px/1.15 var(--serif);
-  letter-spacing: 0.01em;
-  text-shadow: var(--shop-shadow);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-  pointer-events: none;
-  will-change: transform;
-}
-.ghost-name[hidden] {
-  display: none;
-}
-
 .boat-tag {
   position: absolute;
   top: 0;

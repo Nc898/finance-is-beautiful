@@ -11,13 +11,13 @@
  * its peak, the squalls) and the storms are the market's own history, whenever the reader starts.
  */
 import { FLEET_MAX, FLEET_MIN, SQUALL_FALL, STAKE, TOW_AT, WAVE_AHEAD, courseD } from '../types';
-import type { BoatState, Convoy, CourseBoat, Ghost, MonthRow, Spread, StormSnapshot, Weather } from '../types';
+import type { BoatState, Convoy, CourseBoat, MonthRow, Spread, StormSnapshot, Weather } from '../types';
 import { CPI, DATA_MONTHS, DATA_START, INDUSTRIES, RETURNS_BP } from './data';
 import { monthName, monthShort } from './format';
 
 export { FLEET_MARKS, FLEET_MAX, FLEET_MIN, STAKE } from '../types';
 export type { BoatState, MonthRow, Spread, StormFrame, StormLabel, StormSceneAPI, StormSnapshot, Weather } from '../types';
-export type { Convoy, CourseBoat, Ghost, StormLane } from '../types';
+export type { Convoy, CourseBoat, StormLane } from '../types';
 export { DAMAGE, SQUALL_FALL, TOW_AT, WAVE_AHEAD, courseD, courseValue } from '../types';
 export { CPI_FILLED, DATA_FETCHED, DATA_LAST, DATA_MONTHS, DATA_START, INDUSTRIES, SOURCES } from './data';
 export * from './format';
@@ -109,7 +109,6 @@ export function setStart(start: number): void {
   for (const c of sizeCache.values()) c.months = new Array<Spread | undefined>(C);
   lastRow = null;
   trackCache.clear();
-  ghostCache.clear();
 }
 
 /** The whole stake in industry i at month m (a whole month), today's dollars. */
@@ -666,72 +665,6 @@ export function voyageEvents(industries: readonly number[]): VoyageEvent[] {
 /** The market's convoy: all 49 in a fixed order (the flagship first). */
 export const MARKET_INDUSTRIES: readonly number[] = Array.from({ length: N }, (_, i) => i);
 export const marketConvoy = (month: number): Convoy => convoy(MARKET_INDUSTRIES, month);
-
-/** The ghost sails: at most this many other portfolios of the reader's size (none for 0 and 49 industries). */
-export const GHOST_MAX = 40;
-
-/** The fleets behind the ghost sails for sizes 2 … 48: the first GHOST_MAX of the fixed fleets the spread counts. */
-export function ghostFleets(n: number): number[][] {
-  const size = Math.round(n);
-  return size >= 2 && size < N ? sizeFor(size).fleets.slice(0, GHOST_MAX) : [];
-}
-
-/** the ghosts' histories for one size (the same fleets as the spread), so a month costs two reads each */
-interface GhostTrack {
-  count: number;
-  value: Float64Array;
-  drawdown: Float64Array;
-}
-const ghostCache = new Map<number, GhostTrack>();
-function ghostTrack(n: number): GhostTrack {
-  let g = ghostCache.get(n);
-  if (!g) {
-    const fleets = ghostFleets(n);
-    const value = new Float64Array(fleets.length * C);
-    const drawdown = new Float64Array(fleets.length * C);
-    fleets.forEach((members, f) => {
-      const v = new Float64Array(C);
-      for (let c = 0; c < C; c++) {
-        let s = 0;
-        for (const i of members) s += VALUE[i * C + c];
-        v[c] = s / n;
-      }
-      const tr = trackOf(v);
-      value.set(tr.value, f * C);
-      drawdown.set(tr.drawdown, f * C);
-    });
-    g = { count: fleets.length, value, drawdown };
-    if (ghostCache.size > 6) ghostCache.delete(ghostCache.keys().next().value as number);
-    ghostCache.set(n, g);
-  }
-  return g;
-}
-
-/**
- * The ghost sails for the reader's size n at a smooth month: one for each other portfolio of that size, at its own
- * place on the course. One industry: the 48 other industries (id = industry index). 2 … 48: the first GHOST_MAX of the
- * fixed fleets the spread counts (id = draw index, stable while n is unchanged). None for 0 or 49.
- */
-export function ghosts(n: number, draw: number, month: number): Ghost[] {
-  const size = Math.round(n);
-  if (!(size >= 1) || size >= N) return [];
-  const p = phaseAt(month);
-  const out: Ghost[] = [];
-  if (size === 1) {
-    const mine = fleet(1, draw)[0];
-    for (let i = 0; i < N; i++) {
-      if (i === mine) continue;
-      const base = i * C;
-      const dd = (c: number) => 1 - VALUE[base + c] / PEAK[base + c];
-      const a = dd(p.k + 1);
-      out.push({ id: i, d: courseD(atPhase(VALUE, base, p)), drawdown: p.f === 0 ? a : a + (dd(p.next + 1) - a) * p.f });
-    }
-    return out;
-  }
-  const g = ghostTrack(size);
-  for (let f = 0; f < g.count; f++) out.push({ id: f, d: courseD(atPhase(g.value, f * C, p)), drawdown: atPhase(g.drawdown, f * C, p) });
-  return out;
-}
 
 // count from June 1969 to begin with
 setStart(0);

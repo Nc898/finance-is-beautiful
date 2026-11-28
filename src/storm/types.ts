@@ -98,7 +98,7 @@ export interface StormSnapshot {
 /**
  * Position on the course, in doublings of the stake from home port: d = log2(value / STAKE). 0 is home port ($10,000),
  * 1 the $20,000 buoy, -1 the $5,000 stake behind home. The ONE mapping from money to the picture, shared by every boat,
- * convoy and ghost in both lanes. (A fall of half is exactly one doubling back.)
+ * convoy and ship in both lanes. (A fall of half is exactly one doubling back.)
  */
 export const courseD = (value: number): number => Math.log2(Math.max(value, 1e-9) / STAKE);
 export const courseValue = (d: number): number => STAKE * Math.pow(2, d);
@@ -152,15 +152,6 @@ export interface Convoy {
 /** a convoy's monthly fall that makes a full squall over it (the market's October 1987 was about 26%) */
 export const SQUALL_FALL = 0.25;
 
-/** A ghost sail: one other portfolio of the reader's size, at its own place on the course (no name, no detail). */
-export interface Ghost {
-  /** stable while n is unchanged (the same ghost moves continuously; scrubbing places it) */
-  id: number;
-  d: number;
-  /** its own fall from its best (0 … 1), for how its sail sits */
-  drawdown: number;
-}
-
 /* ---------------------------------------------------------------- scene contract */
 
 export interface StormFrame {
@@ -174,10 +165,9 @@ export interface StormFrame {
   statementMonth: number;
   /** the reader's fleet, in a stable order (a boat keeps its place while the fleet is unchanged); = yours.boats */
   boats: BoatState[];
-  /** the voyage: the reader's convoy (null while the portfolio is empty), the market's (all 49) and the ghost sails */
+  /** the voyage: the reader's convoy (null while the portfolio is empty) and the market's (all 49) */
   yours: Convoy | null;
   market: Convoy;
-  ghosts: readonly Ghost[];
   /** the whole fleet's weather */
   weather: Weather;
   /**
@@ -228,11 +218,6 @@ export interface StormSceneAPI {
   boatAnchor(industry: number): StormBoatPoint | null;
   /** a convoy's flagship on the screen (CSS px), for "Your portfolio" / "The market" under it; null while off screen */
   convoyAnchor(lane: StormLane): StormBoatPoint | null;
-  /** the stretch of the course the camera shows now, in doublings (for the ghosts counted at its edges) */
-  viewD(): { d0: number; d1: number };
-  /** the ghost sails on the screen (CSS px: x, waterline y, masthead, height), those within the picture; for the caption
-   *  that says what they are (optional: a stand-in scene has none) */
-  ghostAnchors?(): StormBoatPoint[];
   destroy(): void;
 }
 

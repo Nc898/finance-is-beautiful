@@ -20,8 +20,7 @@ import { Rand, clamp } from '../../scene/prng';
 import { makeCanvas, paintPaperBackdrop } from '../../scene/watercolor';
 import { yieldTask } from '../../shared/yieldTask';
 import { settledLayout } from '../../shared/settledLayout';
-import { CAMERA, HOME, HOME_PLAN, LABEL_X, LANES, VIEW, boatScale, fitPaint, frameX, frameY } from './geom';
-import { ghostWorld } from './ghosts';
+import { CAMERA, HOME, HOME_PLAN, LABEL_X, LANES, VIEW, fitPaint, frameX, frameY } from './geom';
 import type { Insets } from './layout';
 import { CourseCamera } from './camera';
 import { PanCache } from './pan';
@@ -406,24 +405,6 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
     },
     convoyAnchor(lane): StormBoatPoint | null {
       return screenOf(fleet.flagship(lane));
-    },
-    viewD() {
-      return camera.viewD();
-    },
-    ghostAnchors() {
-      if (!ready || !last) return [];
-      const c = camera.cam;
-      const s = fleet.flagship('yours')?.s ?? boatScale(1);
-      const out: StormBoatPoint[] = [];
-      for (const g of last.ghosts) {
-        const w = ghostWorld(g.id, g.d, s);
-        const x = c.ox + w.x * c.s;
-        if (x < -40 || x > size.w + 40) continue;
-        const y = c.oy + w.y * c.s;
-        const height = 78 * s * c.s;
-        out.push({ x, y, top: y - height, height });
-      }
-      return out;
     },
     boatAnchor(industry: number): StormBoatPoint | null {
       if (!ready) return null;

@@ -2,7 +2,7 @@
  * The one requestAnimationFrame loop: advance the clock, derive the snapshot, build the StormFrame, render, and let
  * the UI update only what changed.
  */
-import { convoy, ghosts, marketConvoy, snapshot, strikes } from '../engine';
+import { convoy, marketConvoy, snapshot, strikes } from '../engine';
 import type { StormFrame, StormSceneAPI } from '../engine';
 import type { Store } from './store';
 import type { UI } from './ui';
@@ -82,11 +82,10 @@ export function startLoop(store: Store, scene: StormSceneAPI, ui: UI): Loop {
       month: snap.month,
       statementMonth: snap.statementMonth,
       boats: yours ? yours.boats : snap.boats,
-      // the voyage: the reader's convoy (none while the portfolio is empty), the market's and the ghost sails, all at
-      // the smooth month (docs/STORM_VOYAGE_SPEC.md)
+      // the voyage: the reader's convoy (none while the portfolio is empty) and the market's, both at the smooth month
+      // (docs/STORM_VOYAGE_SPEC.md)
       yours,
       market: marketConvoy(snap.month),
-      ghosts: ghosts(n, draw, snap.month),
       weather: snap.weather,
       strikes: strikes(snap.boats.map((b) => b.industry), snap.statementMonth),
       n,

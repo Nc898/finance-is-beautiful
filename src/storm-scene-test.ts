@@ -1,10 +1,10 @@
 /** Harness for the boats on the course alone (scene/fleet.ts), on a plain sea band, with the real engine: your convoy of
- *  n industries (0 = cleared), the market's 49, the ghost sails, squalls, strikes, towing, joining and leaving; play at
+ *  n industries (0 = cleared), the market's 49, squalls, strikes, towing, joining and leaving; play at
  *  1x / 5x (the app's pace: 1x is a year every 6 s), scrub, reduced motion, and a stepped clock for frame captures
  *  (window.__h.step). Its camera frames both convoys as the page's does (eased, zooming out as they spread).
  *  Not part of the build. */
 import type { StormFrame } from './storm/types';
-import { convoy, fleet as engineFleet, ghosts as engineGhosts, marketConvoy, monthCount, strikes as engineStrikes, weather as engineWeather } from './storm/engine';
+import { convoy, fleet as engineFleet, marketConvoy, monthCount, strikes as engineStrikes, weather as engineWeather } from './storm/engine';
 import { Fleet, type View } from './storm/scene/fleet';
 import { envFrom } from './storm/scene/env';
 import { drawFlashes } from './storm/scene/lightning';
@@ -81,7 +81,6 @@ const frameAt = (): StormFrame => {
     boats: yours ? yours.boats : [],
     yours,
     market: marketConvoy(m),
-    ghosts: engineGhosts(n, draw, m),
     weather: engineWeather(m),
     strikes: engineStrikes(inds, sm),
     n,
@@ -161,10 +160,8 @@ const render = (dt: number): void => {
   const red = f.reducedMotion;
   const tSec = red ? 0 : clock / 1000;
   const settled = f.scrubbed || red;
-  // the camera frames both convoys (and the middle of the ghosts), eased; a scrub takes the framing at once
+  // the camera frames both convoys, eased; a scrub takes the framing at once
   const ds = [f.market.d, ...(f.yours ? [f.yours.d] : [])];
-  const g = f.ghosts.map((q) => q.d).sort((a, b) => a - b);
-  if (g.length > 4) ds.push(g[Math.floor(g.length * 0.1)]!, g[Math.floor(g.length * 0.9)]!);
   const d0 = Math.min(...ds) - CAMERA.marginD;
   const d1 = Math.max(...ds) + CAMERA.marginD;
   const want = (W / s0) / ((d1 - d0) * courseX(1) + 200);
@@ -249,7 +246,7 @@ const h = {
     let mx = 0;
     let fl = 0;
     let flm = 0;
-    const parts = { update: 0, market: 0, yours: 0, ghosts: 0 };
+    const parts = { update: 0, market: 0, yours: 0 };
     for (let i = 0; i < count; i++) {
       const t0 = performance.now();
       render(1 / 60);

@@ -1,7 +1,7 @@
 /**
- * The camera along the course (CAMERA in geom.ts). It frames the comparison: your convoy, the market's and the middle
- * 80% of the ghost sails, with CAMERA.marginD on each side, zooming out as they spread (to CAMERA.minScale) and in as
- * they close (to CAMERA.maxScale). The zoom turns about the lanes' middle, so the lanes keep their place on the screen;
+ * The camera along the course (CAMERA in geom.ts). It frames the comparison: your convoy and the market's ship, with
+ * CAMERA.marginD on each side, zooming out as they draw apart (to CAMERA.minScale) and in as they close (to
+ * CAMERA.maxScale). The zoom turns about the lanes' middle, so the lanes keep their place on the screen;
  * the land shrinks back toward them and more sky shows above. It never cuts: the centre and the zoom (in its log) each
  * follow their target on a critically damped spring that settles in about CAMERA.easeSeconds; a scrub, reduced motion
  * or the first frame take the month's framing at once. It never shows past the painted coast.
@@ -11,7 +11,7 @@
  * it opens, so the framing fits the width the panel leaves).
  */
 import type { StormFrame } from '../types';
-import { CAMERA, COAST, FORMATION_HALF_D, VIEW, courseDAt, courseX } from './geom';
+import { CAMERA, COAST, FORMATION_HALF_D, VIEW, courseX } from './geom';
 import { bandOf } from './formation';
 import type { Camera, Insets } from './layout';
 
@@ -68,7 +68,7 @@ export class CourseCamera {
     this.clampNow();
   }
 
-  /** the framing a frame asks for (its month's convoys and ghosts) */
+  /** the framing a frame asks for (its month's two convoys) */
   target(f: StormFrame): Framing {
     // both convoys whole, with their names: a lone boat is a hull, a convoy sails within FORMATION_HALF_D and a hull
     const wide = FORMATION_HALF_D + 0.2;
@@ -78,19 +78,6 @@ export class CourseCamera {
       const e = f.yours.boats.length > 1 ? wide : 0.2;
       lo = Math.min(lo, f.yours.d - e);
       hi = Math.max(hi, f.yours.d + e);
-    }
-    const n = f.ghosts.length;
-    if (n) {
-      const ds = f.ghosts.map((g) => g.d).sort((a, b) => a - b);
-      // the middle 80%: from the 10th percentile to the 90th
-      const at = (p: number): number => {
-        const i = p * (n - 1);
-        const a = Math.floor(i);
-        const b = Math.min(n - 1, a + 1);
-        return ds[a]! + (ds[b]! - ds[a]!) * (i - a);
-      };
-      lo = Math.min(lo, at(0.1));
-      hi = Math.max(hi, at(0.9));
     }
     lo -= CAMERA.marginD;
     hi += CAMERA.marginD;
@@ -154,13 +141,5 @@ export class CourseCamera {
   camAt(cx: number, z: number): Camera {
     const s = this.s0 * z;
     return { cssW: this.cssW, cssH: this.cssH, dpr: this.dpr, s, ox: this.cssW / 2 - cx * s, oy: this.ys - LANE_MID * s };
-  }
-
-  /** the stretch of the course the reader sees (the stage left of the panel), in doublings */
-  viewD(): { d0: number; d1: number } {
-    const c = this.cam;
-    const x0 = (this.side / 2 - c.ox) / c.s;
-    const x1 = (this.cssW - this.side / 2 - c.ox) / c.s;
-    return { d0: courseDAt(x0), d1: courseDAt(x1) };
   }
 }

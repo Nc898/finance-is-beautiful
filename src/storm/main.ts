@@ -35,8 +35,6 @@ void loadScene().then((scene) => {
     labelAnchor: (id) => scene.labelAnchor(id),
     boatAnchor: (industry) => scene.boatAnchor(industry),
     convoyAnchor: (lane) => scene.convoyAnchor(lane),
-    viewD: () => scene.viewD(),
-    ghostAnchors: () => scene.ghostAnchors?.() ?? [],
     setInsets: (i) => scene.setInsets(i),
   });
   const loop = startLoop(store, scene, ui);

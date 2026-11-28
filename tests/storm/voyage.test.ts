@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DATA_MONTHS,
-  GHOST_MAX,
   HARBOR_VALUES,
   MARKET_INDUSTRIES,
   SQUALL_FALL,
@@ -12,8 +11,6 @@ import {
   courseValue,
   fleet,
   fleetValue,
-  ghostFleets,
-  ghosts,
   industryDrawdown,
   industryValue,
   marketConvoy,
@@ -26,7 +23,7 @@ import {
   wholeValue,
 } from '../../src/storm/engine';
 import { ALL_NOTE_KINDS, EVENT_MONTHS, eventAt, noteAt, noteFor, noteKindOf } from '../../src/storm/app/notes';
-import { CONVOY_NAMES, courseLine, edgeText, ghostCaption, ghostEdges, markerAmount, positionFormula } from '../../src/storm/app/text';
+import { CONVOY_NAMES, courseLine, markerAmount, positionFormula } from '../../src/storm/app/text';
 
 const LAST = DATA_MONTHS - 1;
 const at = (year: number, month: number) => monthIndex(year, month - 1);
@@ -161,93 +158,16 @@ describe('towing', () => {
   });
 });
 
-describe('the ghost sails', () => {
-  it('count 48 for one industry, 40 for 2 to 48, and none for none and for all 49', () => {
-    expect(ghosts(0, 0, 200)).toHaveLength(0);
-    expect(ghosts(1, 0, 200)).toHaveLength(48);
-    for (const n of [2, 5, 10, 24, 47, 48]) expect(ghosts(n, 0, 200)).toHaveLength(GHOST_MAX);
-    expect(ghosts(49, 0, 200)).toHaveLength(0);
-  });
-
-  it('one industry: the 48 others, each at its own place, by industry index; never the reader\'s', () => {
-    const mine = fleet(1, 0)[0];
-    const g = ghosts(1, 0, LAST);
-    expect(g.map((x) => x.id)).not.toContain(mine);
-    expect(new Set(g.map((x) => x.id)).size).toBe(48);
-    for (const x of g) {
-      expect(x.d).toBeCloseTo(courseD(industryValue(x.id, LAST)), 12);
-      expect(x.drawdown).toBeCloseTo(industryDrawdown(x.id, LAST), 12);
-    }
-    // and another reader's industry leaves a different one out
-    const other = fleet(1, 5)[0];
-    expect(ghosts(1, 5, LAST).map((x) => x.id)).not.toContain(other);
-    expect(other).not.toBe(mine);
-  });
-
-  it('2 to 48: the first 40 fixed fleets the spread counts, ids the draw index and stable, at their own values', () => {
-    const fl = ghostFleets(10);
-    expect(fl).toHaveLength(40);
-    const g = ghosts(10, 0, LAST);
-    expect(g.map((x) => x.id)).toEqual(Array.from({ length: 40 }, (_, i) => i));
-    g.forEach((x, i) => expect(x.d).toBeCloseTo(courseD(fleetValue(fl[i], LAST)), 12));
-    // the same ghosts whichever draw the reader has, and over time
-    expect(ghosts(10, 7, LAST).map((x) => x.d)).toEqual(g.map((x) => x.d));
-    expect(ghosts(10, 0, 100).map((x) => x.id)).toEqual(g.map((x) => x.id));
-    // and they sit inside the spread's own range (the same fleets)
-    const sp = spread(10, LAST);
-    for (const x of g) {
-      expect(courseValue(x.d)).toBeGreaterThanOrEqual(sp.worst * 0.999999);
-      expect(courseValue(x.d)).toBeLessThanOrEqual(sp.best * 1.000001);
-    }
-  });
-
-  it('bunch around the market as the portfolio grows: the spread of their places narrows', () => {
+describe('the range: portfolios your size', () => {
+  // (2026-11-28, the owner: the ghost sails are gone; the range box alone shows the spread of portfolios your size)
+  it('narrows as the portfolio grows: luck matters less with every industry added', () => {
     const width = (n: number) => {
-      const d = ghosts(n, 0, LAST).map((x) => x.d);
-      return Math.max(...d) - Math.min(...d);
+      const sp = spread(n, LAST);
+      return Math.log2(sp.best / sp.worst);
     };
     expect(width(1)).toBeGreaterThan(width(10));
     expect(width(10)).toBeGreaterThan(width(30));
     expect(width(30)).toBeGreaterThan(width(48));
-  });
-
-  it('every ghost starts at home with no fall, and moves continuously between months', () => {
-    for (const x of [...ghosts(1, 0, -1), ...ghosts(10, 0, -1)]) {
-      expect(x.d).toBe(0);
-      expect(x.drawdown).toBe(0);
-    }
-    const a = ghosts(10, 0, 300);
-    const b = ghosts(10, 0, 300.5);
-    const c = ghosts(10, 0, 301);
-    a.forEach((x, i) => {
-      expect(Math.min(x.d, c[i].d)).toBeLessThanOrEqual(b[i].d + 1e-9);
-      expect(Math.max(x.d, c[i].d)).toBeGreaterThanOrEqual(b[i].d - 1e-9);
-    });
-  });
-
-  it('are counted at the picture\'s edges: ahead past the far edge, behind before the near one', () => {
-    const g = [
-      { id: 0, d: -2, drawdown: 0 },
-      { id: 1, d: -0.5, drawdown: 0 },
-      { id: 2, d: 3, drawdown: 0 },
-      { id: 3, d: 4.5, drawdown: 0 },
-      { id: 4, d: 6, drawdown: 0 },
-    ];
-    expect(ghostEdges(g, { d0: -1, d1: 4 })).toEqual({ ahead: 2, behind: 1 });
-    expect(ghostEdges(g, { d0: -3, d1: 7 })).toEqual({ ahead: 0, behind: 0 });
-    expect(edgeText(4, 'ahead')).toBe('4 more ahead');
-    expect(edgeText(1, 'ahead')).toBe('1 more ahead');
-    expect(edgeText(2, 'behind')).toBe('2 more behind');
-    expect(edgeText(0, 'behind')).toBe('');
-  });
-
-  it('are named by a caption: single industries for one, portfolios of n for 2 to 48, nothing for none or all', () => {
-    expect(ghostCaption(1)).toBe('Other single industries');
-    expect(ghostCaption(10)).toBe('Other portfolios of 10');
-    expect(ghostCaption(48)).toBe('Other portfolios of 48');
-    expect(ghostCaption(0)).toBe('');
-    expect(ghostCaption(49)).toBe('');
-    expect(ghostCaption(20)).not.toMatch(/—/);
   });
 });
 
@@ -255,7 +175,7 @@ describe('everything follows the start', () => {
   afterEach(() => setStart(0));
   const S = monthIndex(1995, 0);
 
-  it('at the start moment every convoy, the market and every ghost sit at home with no fall and no squall', () => {
+  it('at the start moment every convoy and the market sit at home with no fall and no squall', () => {
     setStart(S);
     for (const c of [convoy(fleet(1, 0), S - 1), convoy(fleet(10, 0), S - 1), marketConvoy(S - 1)]) {
       expect(c.value).toBe(STAKE);
@@ -264,26 +184,17 @@ describe('everything follows the start', () => {
       expect(c.squall).toBe(0);
       c.boats.forEach((b) => expect(b.drawdown).toBe(0));
     }
-    for (const n of [1, 2, 10, 48]) {
-      for (const x of ghosts(n, 0, S - 1)) {
-        expect(x.d).toBe(0);
-        expect(x.drawdown).toBe(0);
-      }
-    }
   });
 
-  it('the portfolio\'s fall is counted from the start, and a new start forgets the old tracks and ghosts', () => {
+  it('the portfolio\'s fall is counted from the start, and a new start forgets the old tracks', () => {
     const before = convoy(fleet(10, 0), at(2009, 3));
-    const ghostsBefore = ghosts(10, 0, at(2009, 3));
     setStart(S);
     const after = convoy(fleet(10, 0), at(2009, 3));
     expect(after.value).toBe(fleetValue(fleet(10, 0), at(2009, 3)));
     expect(after.value).not.toBe(before.value);
     expect(after.d).toBe(courseD(after.value));
-    expect(ghosts(10, 0, at(2009, 3))[0].d).not.toBe(ghostsBefore[0].d);
     setStart(0);
     expect(convoy(fleet(10, 0), at(2009, 3))).toEqual(before);
-    expect(ghosts(10, 0, at(2009, 3))).toEqual(ghostsBefore);
   });
 });
 

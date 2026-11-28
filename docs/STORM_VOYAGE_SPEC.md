@@ -12,7 +12,8 @@ sailed is what it is worth**. Once approved, this replaces the Scene, labels and
   review: the market is ONE big ship, not a convoy of 49: the convoy crowded into a mass. See "The market's ship".)
   The slider and the picks stay.
 - **The course:** a buoy at every doubling, and two harbors as destinations: $100,000 and $1 million.
-- **The spread:** ghost sails of other portfolios your size, with the spread box kept, smaller.
+- **The spread:** the range box (portfolios your size: worst, median, best). (The ghost sails that also showed it were
+  removed on 2026-11-28; see "Ghost sails (removed)".)
 - **Home port:** the harbor town, with the camera following the boats along the coast.
 
 ## The lesson (one sentence)
@@ -25,7 +26,7 @@ finish behind it.
 - 27 of the 49 industries lost more than 70% from their best at some point; Coal and Software lost 99%.
 - At the end, a single industry can be anywhere from just past home ($10,545) to past the $1 million harbor
   ($4,778,869), and 36 of the 49 finish behind the market ($417,119).
-- Ten industries: the worst portfolio still finishes past the $80,000 buoy, and the ghost sails bunch around the
+- Ten industries: the worst portfolio still finishes past the $80,000 buoy, and the range narrows around the
   market. Twenty: the worst finishes past the $160,000 buoy, and 56% finish behind the market.
 
 ## The course (the picture is the math)
@@ -69,18 +70,12 @@ finish behind it.
 - **With 49 industries** your convoy sails level with the market's ship. **With none** (Clear selection) your
   lane is empty until you tick industries.
 
-## Ghost sails (the spread made visible)
-- In your lane, faint unnamed sails, one for each of up to 48 other portfolios of your size: for one industry, the 48
-  other industries; for 2 to 48, the engine's first 40 fixed draws for n; none at 49. Each ghost is a real portfolio, at its own position on the
-  same scale, moving continuously.
-- With one industry they scatter from behind home to past the $1 million harbor. As you add industries they bunch
-  around the market. That narrowing is the lesson, without reading a number.
-- Drawn as a pale wash sail and a hull line, no ink detail, no names, behind your convoy in the lane. Not a cloned
-  stamp: each has its own sail shape and tilt from the industry mix.
-- **Labelled** (2026-11-27, the owner's choice in review: unexplained, the pale sails read as something wrong in the
-  water). A small caption in the boats' name style says what they are, "Other single industries" or "Other portfolios
-  of 10", by the ghosts in view, never over a boat's name or a box. They are drawn as faint distant boats (a pale hull
-  and sail, opaque enough to read as boats, toned toward the sea), not see-through shapes.
+## Ghost sails (removed)
+- **Removed** (2026-11-28, the owner: "i think we have to get rid of the ghost ships"). They needed repair three times:
+  stacked into a white cloud, read as something wrong in the water, then needed a caption to say what they were. A
+  picture that has to be captioned is not carrying the lesson. The range box alone shows the spread of portfolios your
+  size, and its narrowing as industries are added is tested (`tests/storm/voyage.test.ts`). If the narrowing is ever
+  missed in the scene, the lighter way back is two small marks on the course for the worst and best of your size.
 
 ## Damage (how hard a boat has been hit)
 From each boat's own fall from its best (its industry's drawdown), blended continuously, the same at the same month
@@ -133,10 +128,9 @@ every time, so scrubbing rebuilds it exactly:
 - Every stretch at the collection's finish at 2×: nothing repeated in a row, no tiled cliff.
 
 ## The camera
-- Frames the comparison: both convoys and the middle 80% of the ghost sails, with a margin, eased smoothly (never
-  cut). Zooms out as the boats spread (to a floor, about 0.55), in again as they close.
+- Frames the comparison: both convoys, with a margin, eased smoothly (never cut). Zooms out as they draw apart (to a
+  floor, about 0.55), in again as they close.
 - Opens on home port, the boats at the harbor mouth, all at $10,000.
-- Ghosts beyond the frame are counted at its edge, small: "4 more ahead", "2 more behind".
 - Scrubbing and reduced motion: the framing for that month at once, as everything else.
 
 ## Labels (the bottom band, as now; never overlapping at any width)
@@ -153,7 +147,7 @@ every time, so scrubbing rebuilds it exactly:
 ## Intro and "How this is calculated"
 - Intro, how to read it: "How far a boat sails is what it is worth. Each buoy is a doubling. A fall of half is one
   buoy back." Then the comparison: your portfolio against the market's ship.
-- Panel: the position formula, the buoys, the ghosts ("40 of the 2,000 portfolios your size the range counts").
+- Panel: the position formula, the buoys, and the range (the 2,000 portfolios your size it counts).
 
 ## Kept as they are
 The engine and data, start year, Random portfolio, Choose industries and Clear selection, the timeline, speed and

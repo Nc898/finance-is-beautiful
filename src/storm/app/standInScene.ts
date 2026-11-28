@@ -85,9 +85,6 @@ export function createStandInScene(canvas: HTMLCanvasElement): StormSceneAPI {
     convoyAnchor(): StormBoatPoint | null {
       return null;
     },
-    viewD() {
-      return { d0: -1, d1: 3 };
-    },
     boatAnchor(industry: number): StormBoatPoint | null {
       if (!last) return null;
       const i = last.boats.findIndex((b) => b.industry === industry);

@@ -1,6 +1,6 @@
 /**
  * The boats on the course (docs/STORM_VOYAGE_SPEC.md): your convoy in the near lane (frame.yours, geom.ts LANES) and the
- * market as ONE ship in the far lane (frame.market, ship.ts: its boats are not drawn); your boats at boatScale(n); the ghost sails in your lane; a squall
+ * market as ONE ship in the far lane (frame.market, ship.ts: its boats are not drawn); your boats at boatScale(n); a squall
  * over a convoy that is falling hard; the lightning on your boats.
  *
  * The course's x IS the money: every frame each boat sits at courseX(convoy.d) plus its place in the formation
@@ -18,7 +18,7 @@
  *
  * API (what index.ts calls, in this order each frame):
  *   prepare(q, tick, alive, first)        while building: the boats' sprites, the turning views, the damage parts,
- *                                         the flags, the ghosts' and the squall's sprites (`first`: industries to
+ *                                         the flags and the squall's sprites (`first`: industries to
  *                                         paint first, e.g. frame.yours's)
  *   attach()                              after prepare
  *   update(dt, frame, view, settled, env, tSec)
@@ -27,7 +27,7 @@
  *   strike(industry, st) / clearStrikes() as today (frame.strikes are your boats; index.ts times the volley)
  *   drawMarket(ctx, env, tSec, view)      the market's lane: its squall's rain and the ship
  *     (the floats between the lanes here, if they go between the lanes)
- *   drawYours(ctx, env, tSec, view)       your lane: its squall, the ghost sails behind, your boats and towlines
+ *   drawYours(ctx, env, tSec, view)       your lane: its squall, your boats and towlines
  *   (or draw(ctx, env, tSec, view), both in that order)
  *   flashes                               the bolts' flashes, for drawFlashes after the grade (as today)
  *   position(industry)                    your boat in the world (x, y at its waterline, top = masthead y, s, still),
@@ -45,7 +45,6 @@ import { VIEW_ANGLES, paintBase, type BaseView, type Deck } from './boatViews';
 import { paintDamage } from './damage';
 import { BoatPainter, DEPTH, sm, wrapPi, type BoatPose, type Drawn } from './boatDraw';
 import { STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
-import { GhostSails } from './ghosts';
 import { Squalls, paintFlag } from './squall';
 import { MarketShip, SHIP_Y } from './ship';
 import { HitWaves, LaneSea, seaHeight } from './waves';
@@ -109,7 +108,6 @@ const HOME_WAY = [
 const POSTURE_S = 0.4;
 const LINE_S = 0.6;
 const SQUALL_S = 0.6;
-const GHOST_S = 0.8;
 /** seconds a tow must have been asked for before it is taken up (at 5x many come and go within a month) */
 const TOW_HOLD = 0.9;
 /** dRate (doublings a month) beyond which a convoy counts as gaining or being driven back (between, it keeps its way) */
@@ -206,16 +204,10 @@ export class Fleet {
   private lanes = { yours: newLane('yours'), market: newLane('market') };
   /** the fleet's own clock (seconds of frames drawn while not settled) */
   private clock = 0;
-  private ghosts = new GhostSails();
   private squalls = new Squalls();
   /** the market: one ship in its lane (ship.ts), not 49 boats */
   private ship = new MarketShip();
   private flags: Record<LaneId, Part | null> = { yours: null, market: null };
-  private ghostList: StormFrame['ghosts'] = [];
-  /** when the portfolio's size (or draw) changes, the ghosts are other portfolios: the old ones fade as the new come */
-  private ghostKey = '';
-  private ghostOld: StormFrame['ghosts'] = [];
-  private ghostFade = 1;
   private q = 1;
   /** the painted waves, and this frame's: whole month, playing, the waves' pace */
   private waves: WaveArt | null = null;
@@ -223,8 +215,8 @@ export class Fleet {
   private drawId = 0;
   private pace = 1;
   private ride: [number, number] = [0, 0];
-  /** dev: milliseconds of the last update, and of each lane's last draw (ghosts and squalls included in yours) */
-  ms = { update: 0, market: 0, yours: 0, ghosts: 0 };
+  /** dev: milliseconds of the last update, and of each lane's last draw (squalls included) */
+  ms = { update: 0, market: 0, yours: 0 };
 
   get flashes() {
     return this.painter.flashes;
@@ -265,7 +257,6 @@ export class Fleet {
     await this.squalls.prepare(this.q, tick);
     this.waves = await paintWaveArt(this.q, tick);
     this.ship.waves = this.waves;
-    this.ghosts.prepare(this.q, tick, alive);
     const order: number[] = [...new Set([...first, ...Array.from({ length: 49 }, (_, i) => i)])].filter((i) => i >= 0 && i < 49);
     const paintOne = (i: number): void => {
       this.arts.set(i, paintBoat(specFor(i), this.q));
@@ -317,13 +308,6 @@ export class Fleet {
   update(dt: number, frame: StormFrame, view: View, settled: boolean, env: Env, tSec: number): void {
     const t0 = performance.now();
     if (!settled) this.clock += dt;
-    const gk = `${frame.n}|${frame.draw}`;
-    if (gk !== this.ghostKey) {
-      this.ghostOld = this.ghostKey ? this.ghostList : [];
-      this.ghostKey = gk;
-      this.ghostFade = 0;
-    }
-    this.ghostList = frame.ghosts;
     // the waves: played at a pace that follows the timeline (a month is half a second at 1x), never replayed on a scrub
     this.month = frame.month;
     this.ship.month = frame.month;
@@ -331,7 +315,6 @@ export class Fleet {
     this.lanes.market.sea.update(dt, seaHeight(frame.market.squall), settled, frame.reducedMotion);
     this.lanes.yours.sea.update(dt, seaHeight(frame.yours?.squall ?? 0), settled, frame.reducedMotion);
     this.updateShipHit(frame.market.squall * SQUALL_FALL, frame.market.fallsAhead, dt, settled);
-    this.ghostFade = settled ? 1 : Math.min(1, this.ghostFade + dt / GHOST_S);
     this.updateMarket(frame.market, dt, settled);
     this.updateLane(this.lanes.yours, frame.yours, dt, view, settled);
     this.painter.dropViews(tSec);
@@ -910,7 +893,7 @@ export class Fleet {
     }
   }
 
-  /** both lanes, far to near: the market's, then yours (with the ghost sails behind your boats) */
+  /** both lanes, far to near: the market's, then yours */
   draw(ctx: CanvasRenderingContext2D, env: Env, t: number, view: View): void {
     this.drawMarket(ctx, env, t, view);
     this.drawYours(ctx, env, t, view);
@@ -978,13 +961,6 @@ export class Fleet {
     P.devScale = Math.hypot(tf.a, tf.b);
     const sq = L.squall;
     if (sq > 0.01 && part !== 1) this.squalls.drawBack(ctx, L.id, L.x0, L.x1, sq, t, env, view);
-    if (L.id === 'yours' && part !== 1) {
-      const tg = performance.now();
-      const homeX = L.hasX ? L.X : NaN;
-      if (this.ghostFade < 1) this.ghosts.draw(ctx, this.ghostOld, t, env, view, 1 - sm(this.ghostFade), L.scale, homeX);
-      this.ghosts.draw(ctx, this.ghostList, t, env, view, sm(this.ghostFade), L.scale, homeX);
-      this.ms.ghosts = performance.now() - tg;
-    }
     const list = [...L.agents.values()]
       .filter((a) => a.art && !Number.isNaN(a.off) && (part === 0 || (part === 1) === a.y < SHIP_Y))
       .sort((a, b) => a.y - b.y || a.industry - b.industry);

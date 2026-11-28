@@ -19,7 +19,7 @@ import {
   storms,
   yearOf,
 } from '../engine';
-import type { BoatState, Ghost, MonthRow, Spread, StormLane } from '../engine';
+import type { BoatState, MonthRow, Spread, StormLane } from '../engine';
 import { BUOYS_D, STAKES_D } from '../scene/geom';
 import { CPI } from '../engine/data';
 
@@ -103,28 +103,6 @@ export function positionFormula(value: number): string {
   return `log2(${formatCurrency(value)} ÷ ${formatCurrency(STAKE)}) = ${courseD(value).toFixed(2)}`;
 }
 
-/** "4 more ahead", "1 more behind": the ghost sails past an edge of the picture (empty when none). */
-export const edgeText = (count: number, side: 'ahead' | 'behind'): string => (count > 0 ? `${count} more ${side}` : '');
-
-/** The caption by the ghost sails, in the boats' name style: "Other single industries" for one industry, "Other
- *  portfolios of 10" for 2 to 48 (the reader's size), nothing when there are no other portfolios (none, or all 49). */
-export function ghostCaption(n: number): string {
-  if (n === 1) return 'Other single industries';
-  if (n >= 2 && n <= 48) return `Other portfolios of ${n}`;
-  return '';
-}
-
-/** How many ghost sails lie past each edge of the stretch of course in view (ahead: beyond d1, behind: before d0). */
-export function ghostEdges(ghosts: readonly Ghost[], view: { d0: number; d1: number }): { ahead: number; behind: number } {
-  let ahead = 0;
-  let behind = 0;
-  for (const g of ghosts) {
-    if (g.d > view.d1) ahead++;
-    else if (g.d < view.d0) behind++;
-  }
-  return { ahead, behind };
-}
-
 export interface LabelText {
   /** "Your portfolio" and how many industries */
   fleetCount: string;
@@ -202,7 +180,7 @@ export function sceneSummary(n: number, draw: number, month: number): string {
   const t = labelText(n, portfolioRow(n, draw, statementMonth(month)));
   const course = 'A long coast seen from the sea. How far a boat has sailed is what it is worth, and each buoy is a doubling.';
   if (n === 0) return `${course} Your lane is empty; the whole market sails as one ship in the other. ${t.sentence}`;
-  return `${course} ${boatsPhrase(n)} sail in your lane, each one a real US industry, among pale sails for other portfolios your size; the whole market sails as one ship in the other lane. ${t.sentence}`;
+  return `${course} ${boatsPhrase(n)} sail in your lane, each one a real US industry; the whole market sails as one ship in the other lane. ${t.sentence}`;
 }
 
 /** Spoken after a scrub: "March 1974. Your 10 boats are worth ..." */

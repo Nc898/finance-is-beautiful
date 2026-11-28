@@ -310,7 +310,7 @@ export const COAST: readonly { kind: 'leeShore' | 'home' | 'cliffs' | 'cove' | '
 ];
 
 /**
- * The camera frames the comparison: both convoys and the middle 80% of the ghosts, with MARGIN_D on each side,
+ * The camera frames the comparison: both convoys, with MARGIN_D on each side,
  * eased (never cut). Scale between MIN_SCALE (spread far apart) and 1 (close together); the lanes keep their place on
  * the screen as it zooms. Opens on home port. Scrubbing and reduced motion take that month's framing at once.
  */
