@@ -73,6 +73,10 @@ finish behind it.
   around the market. That narrowing is the lesson, without reading a number.
 - Drawn as a pale wash sail and a hull line, no ink detail, no names, behind your convoy in the lane. Not a cloned
   stamp: each has its own sail shape and tilt from the industry mix.
+- **Labelled** (2026-11-27, the owner's choice in review: unexplained, the pale sails read as something wrong in the
+  water). A small caption in the boats' name style says what they are, "Other single industries" or "Other portfolios
+  of 10", by the ghosts in view, never over a boat's name or a box. They are drawn as faint distant boats (a pale hull
+  and sail, opaque enough to read as boats, toned toward the sea), not see-through shapes.
 
 ## Damage (how hard a boat has been hit)
 From each boat's own fall from its best (its industry's drawdown), blended continuously, the same at the same month

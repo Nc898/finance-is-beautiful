@@ -71,7 +71,7 @@ export interface View {
 export const FLAG_COLORS = { yours: '#C4472F', market: '#2C4F6E' } as const;
 /** how fast a boat makes way relative to its convoy to change its place, join or leave (world px a second) */
 const STATION_SPEED = 34;
-const JOIN_SPEED = 150;
+const JOIN_SPEED = 430;
 /** a leaving boat's cruising way, how fast it picks it up from rest (px/s, px/s/s) and how fast it comes round to sail
  *  off astern (radians a second); the depth it bears off at to reach the clear water beside its row (px/s) */
 const LEAVE_SPEED = 250;
@@ -339,12 +339,12 @@ export class Fleet {
     return L.solved ? L.solved.y[stationRT(station).row]! : stationY(L.id, station);
   }
 
-  /** the clear water beside a boat's row that it sails in or out along (between its row and the next, or in front) */
+  /** the clear water beside a boat's row that it sails in or out along: just in front of its row (between it and the
+   *  nearer row, or the convoy's near edge for row 0), never more than 14 px from the row, so always inside the lane */
   private laneY(L: LaneState, station: number): number {
     const sy = L.solved?.y;
     const gap = sy && sy[0]! - sy[1]! > 0.5 ? sy[0]! - sy[1]! : 24;
-    const y = this.rowAt(L, station);
-    return stationRT(station).row === 0 ? y + gap / 2 : y - gap / 2;
+    return this.rowAt(L, station) + Math.min(gap, 28) / 2;
   }
 
   /**
@@ -526,7 +526,7 @@ export class Fleet {
         const row = stationRT(a.station).row;
         const rank = joinRank.get(row) ?? 0;
         joinRank.set(row, rank + 1);
-        a.off = Math.min(view.x0 - hullLen(L.scale) * 0.55 - X, target - 260) - (rank + ((row * 5) % 9) / 9) * (hullLen(L.scale) * 1.15 + 20);
+        a.off = Math.min(view.x0 - hullLen(L.scale) * 0.55 - X, target - 260) - (rank + ((row * 5) % 9) / 22) * (hullLen(L.scale) * 1.15 + 20);
         a.vOff = JOIN_SPEED * 0.9;
         a.y = this.laneY(L, a.station);
       }
@@ -586,18 +586,20 @@ export class Fleet {
     } else if (a.mode === 'in') {
       const lane = this.laneY(L, a.station);
       const d = target - a.off;
-      const merge = len * 1.3;
+      const merge = len * 1.6;
       // where it wants to be in depth: along the clear lane, then (close to its place) into its row
-      const want = Math.abs(d) < merge && Math.abs(a.y - lane) < 1.5 ? row + (lane - row) * clamp(Math.abs(d) / merge, 0, 1) : lane;
+      const want = Math.abs(d) < merge ? row + (lane - row) * clamp(Math.abs(d) / merge, 0, 1) : lane;
       if (Math.abs(want - a.y) > 0.05) {
-        const step = clamp(want - a.y, -6 * dt, 6 * dt);
+        const step = clamp(want - a.y, -BEAR_OFF * dt, BEAR_OFF * dt);
         if (this.depthClear(L, a, a.y + step, len)) vy = step / dt;
       }
       const stepping = vy !== 0;
       // it holds its way while it has not reached the lane yet; along the lane it sails (or, falling astern, drifts) on
       const inLane = Math.abs(a.y - lane) < 1.5 || Math.abs(d) < merge;
-      toward(inLane ? clamp(d * 1.4, -38, JOIN_SPEED) : stepping ? 14 : 0, 70);
-      if (Math.abs(d) < 1 && Math.abs(a.y - row) < 0.15 && Math.abs(a.vOff) < 8) {
+      // (its way eases off so it comes to its place without overshooting: v = sqrt(2 * 200 * distance))
+      const vApp = Math.sign(d) * Math.min(Math.sqrt(400 * Math.abs(d)) + 4, d > 0 ? JOIN_SPEED : 60);
+      toward(inLane ? vApp : stepping ? 14 : 0, 260);
+      if (Math.abs(d) < 1.5 && Math.abs(a.y - row) < 0.3 && Math.abs(a.vOff) < 10) {
         a.mode = 'at';
         a.y = row;
       }
