@@ -17,12 +17,12 @@ const sm = (v: number): number => {
   return x * x * (3 - 2 * x);
 };
 
-/** a wave's size, 0 â€¦ 1, from the fall that sends it (a 25% fall or worse is the biggest; a small fall is a slap) */
+/** a wave's size, 0 … 1, from the fall that sends it (a 25% fall or worse is the biggest; a small fall is a slap) */
 export const waveSize = (fall: number): number => (fall < 0.002 ? 0 : Math.pow(clamp(fall / SQUALL_FALL, 0, 1), 0.7));
 /** a lane's sea height from its convoy's squall (its fall over SQUALL_FALL) */
 export const seaHeight = (squall: number): number => Math.pow(clamp(squall, 0, 1), 0.75);
 
-/** draw a wave of height a (0 â€¦ 1) whose crest is at xc, its waterline at y, blending swell, steep sea and breaker */
+/** draw a wave of height a (0 … 1) whose crest is at xc, its waterline at y, blending swell, steep sea and breaker */
 function putWave(ctx: CanvasRenderingContext2D, art: WaveArt, a: number, v: number, xc: number, y: number, k: number, alpha: number, flip: boolean, calm: boolean, kx = 1): void {
   const ac = calm ? Math.min(a, 0.4) : a;
   const t = sm((ac - 0.1) / 0.35);
@@ -214,7 +214,7 @@ export interface HitPose {
   pitch: number;
   /** boat units (times the boat's scale): positive sinks the boat */
   sink: number;
-  /** green water over the bow, 0 â€¦ 1 */
+  /** green water over the bow, 0 … 1 */
   water: number;
 }
 
