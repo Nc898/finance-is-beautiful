@@ -92,6 +92,10 @@ const QUAY_X = homeX(QUAY_FRONT.headX);
 const WALL = { x0: QUAY_X, x1: homeX(LIGHTHOUSE.x) - 18, y0: homeY(QUAY_FRONT.copeY), y1: homeY(QUAY_FRONT.waterY) + 4 };
 const QUAY = { x0: QUAY_X - 700, x1: QUAY_X, y0: homeY(QUAY_FRONT.topY) - 10, y1: WALL.y1 };
 const MOUTH_X = homeX(LIGHTHOUSE.x) + 32;
+/** the market ship's hull, seen from above (world px from its position, and its waterline band in y): no boat's hull
+ *  enters it. A boat may cross the band's depth only clear of the hull's length (plus its own half length). */
+const SHIP_HALF = 150;
+const SHIP_BAND = { lo: SHIP_Y - 42, hi: SHIP_Y + 24 };
 const HOME_WAY = [
   { x: MOUTH_X, y: WALL.y1 + 6 },
   { x: MOUTH_X, y: WALL.y0 + 6 },
@@ -714,7 +718,17 @@ export class Fleet {
     let gy = 0;
     let v = LEAVE_SPEED;
     if (a.home) {
-      const w = HOME_WAY[Math.min(a.wp, HOME_WAY.length - 1)]!;
+      let w: { x: number; y: number } = HOME_WAY[Math.min(a.wp, HOME_WAY.length - 1)]!;
+      if (a.y > SHIP_BAND.lo + 1 && a.wp === 0) {
+        // the way home lies behind the market ship: cross its depth only clear of its stern or its bow (past the bow
+        // it then runs on behind the ship, drawn before it), sailing on along its own water until it is clear
+        const m = hullLen(L.scale) * a.size * 0.55 + 28;
+        const sx0 = this.ship.X - SHIP_HALF - m;
+        const sx1 = this.ship.X + SHIP_HALF + m;
+        if (a.wx > sx1 + 20) w = { x: sx1 + 6, y: SHIP_BAND.lo - 8 };
+        else if (a.wx > sx0) w = { x: sx0 - 6, y: a.y };
+        else w = { x: Math.min(w.x, sx0 - 6), y: SHIP_BAND.lo - 8 };
+      }
       gx = w.x - a.wx;
       gy = (w.y - a.y) / DEPTH;
       const m = Math.hypot(gx, gy);
@@ -822,6 +836,8 @@ export class Fleet {
       this.ship.ride = this.ride[0];
       this.ship.rideSlope = this.ride[1];
     }
+    // a boat of yours farther away than the ship (sailing home behind it) is drawn before it, so the ship hides it
+    this.drawLane(ctx, this.lanes.yours, env, t, view, 1);
     this.ship.draw(ctx, env, t, view);
     if (wv) L.sea.draw(ctx, wv, SHIP_Y, Infinity);
     if (sq > 0.01) this.squalls.drawFront(ctx, L.id, L.x0, L.x1, sq, t, env, view);
@@ -829,7 +845,20 @@ export class Fleet {
   }
 
   drawYours(ctx: CanvasRenderingContext2D, env: Env, t: number, view: View): void {
-    this.drawLane(ctx, this.lanes.yours, env, t, view);
+    this.drawLane(ctx, this.lanes.yours, env, t, view, 2);
+  }
+
+  /** dev: the hulls (world rects) of the market ship and of every boat of yours on the water, for the tests that no
+   *  hull ever enters the ship's */
+  hulls(): { ship: { x0: number; x1: number; y0: number; y1: number }; boats: { industry: number; x0: number; x1: number; y0: number; y1: number }[] } {
+    const L = this.lanes.yours;
+    const boats = [...L.agents.values()]
+      .filter((a) => a.vis && !Number.isNaN(a.off))
+      .map((a) => {
+        const s = L.scale * a.size;
+        return { industry: a.industry, x0: a.x - hullLen(s) / 2, x1: a.x + hullLen(s) / 2, y0: a.y - 14 * s, y1: a.y + 2 };
+      });
+    return { ship: { x0: this.ship.X - SHIP_HALF, x1: this.ship.X + SHIP_HALF, y0: SHIP_Y - 34, y1: SHIP_Y + 4 }, boats };
   }
 
   private pose: BoatPose = {
@@ -837,7 +866,8 @@ export class Fleet {
     mast: 0, jury: 0, phase: 0, listSide: 1, gust: 0, strike: null, flag: null, flagA: 0, alpha: 1, ride: 0, rideSlope: 0, knock: 0, dip: 0,
   };
 
-  private drawLane(ctx: CanvasRenderingContext2D, L: LaneState, env: Env, t: number, view: View): void {
+  /** part: 0 the whole lane; 1 only the boats farther than the market ship (drawn in its pass, before it); 2 the rest */
+  private drawLane(ctx: CanvasRenderingContext2D, L: LaneState, env: Env, t: number, view: View, part: 0 | 1 | 2 = 0): void {
     const P = this.painter;
     if (!P.water || !P.cargo || !P.damage) return;
     const t0 = performance.now();
@@ -846,18 +876,20 @@ export class Fleet {
     const tf = ctx.getTransform();
     P.devScale = Math.hypot(tf.a, tf.b);
     const sq = L.squall;
-    if (sq > 0.01) this.squalls.drawBack(ctx, L.id, L.x0, L.x1, sq, t, env, view);
-    if (L.id === 'yours') {
+    if (sq > 0.01 && part !== 1) this.squalls.drawBack(ctx, L.id, L.x0, L.x1, sq, t, env, view);
+    if (L.id === 'yours' && part !== 1) {
       const tg = performance.now();
       const homeX = L.hasX ? L.X : NaN;
       if (this.ghostFade < 1) this.ghosts.draw(ctx, this.ghostOld, t, env, view, 1 - sm(this.ghostFade), L.scale, homeX);
       this.ghosts.draw(ctx, this.ghostList, t, env, view, sm(this.ghostFade), L.scale, homeX);
       this.ms.ghosts = performance.now() - tg;
     }
-    const list = [...L.agents.values()].filter((a) => a.art && !Number.isNaN(a.off)).sort((a, b) => a.y - b.y || a.industry - b.industry);
-    for (const a of L.agents.values()) a.vis = false;
+    const list = [...L.agents.values()]
+      .filter((a) => a.art && !Number.isNaN(a.off) && (part === 0 || (part === 1) === a.y < SHIP_Y))
+      .sort((a, b) => a.y - b.y || a.industry - b.industry);
+    if (part !== 2) for (const a of L.agents.values()) a.vis = false;
     const lines = [...L.lines.values()];
-    const wv = this.waves;
+    const wv = part === 1 ? null : this.waves;
     const sea = L.sea;
     if (wv) sea.step(view, clamp(L.scale * 0.9 + 0.25, 0.6, 1.1), L, t);
     let seaY = -Infinity;
@@ -930,7 +962,8 @@ export class Fleet {
       }
     }
     if (wv) sea.draw(ctx, wv, seaY, Infinity);
-    if (sq > 0.01) this.squalls.drawFront(ctx, L.id, L.x0, L.x1, sq, t, env, view);
+    if (sq > 0.01 && part !== 1) this.squalls.drawFront(ctx, L.id, L.x0, L.x1, sq, t, env, view);
+    if (part === 1) return;
     this.ms[L.id] = performance.now() - t0;
   }
 

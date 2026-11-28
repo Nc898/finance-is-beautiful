@@ -729,4 +729,49 @@ test.describe('Weather the Storm: accessibility', () => {
     await page.getByRole('button', { name: 'Random portfolio' }).click();
     await expect(page.locator('#announcer')).toContainText('A random portfolio of 5 industries.');
   });
+
+  test("no boat's hull ever overlaps the market ship's: sailing home, joining, level with it, and in play", async ({ page }, info) => {
+    test.skip(info.project.name === 'reduced-motion', 'with reduced motion the boats are placed, not sailed');
+    test.setTimeout(240_000);
+    await gotoStorm(page);
+    type Hulls = { ship: { x0: number; x1: number; y0: number; y1: number }; boats: { industry: number; x0: number; x1: number; y0: number; y1: number }[] };
+    // every animation frame for `ms`: the boats whose hull rectangle overlaps the ship's (should be none)
+    const watch = (ms: number): Promise<string[]> =>
+      page.evaluate(
+        (ms) =>
+          new Promise<string[]>((resolve) => {
+            const fleet = (window as unknown as { __stormFleet: { hulls(): Hulls } }).__stormFleet;
+            const t0 = performance.now();
+            const hits = new Set<string>();
+            const f = (): void => {
+              const h = fleet.hulls();
+              for (const b of h.boats) if (b.x1 > h.ship.x0 && b.x0 < h.ship.x1 && b.y1 > h.ship.y0 && b.y0 < h.ship.y1) hits.add(`boat ${b.industry} at y ${Math.round(b.y1)}`);
+              if (performance.now() - t0 > ms) resolve([...hits]);
+              else requestAnimationFrame(f);
+            };
+            requestAnimationFrame(f);
+          }),
+        ms,
+      );
+    // at the start, home in view: ten boats, then five (the five leaving go home), then ten again (joining)
+    await scrub(page, 0);
+    await setBoats(page, 10);
+    await frames(page, 90);
+    await page.evaluate(() => window.__storm.actions.setBoats(5));
+    expect(await watch(7000)).toEqual([]);
+    await page.evaluate(() => window.__storm.actions.setBoats(10));
+    expect(await watch(7000)).toEqual([]);
+    // level with the market's ship: forty-nine boats at the end, and ten where the course is near the market's
+    await scrub(page, LAST);
+    await setBoats(page, 49);
+    expect(await watch(2500)).toEqual([]);
+    await setBoats(page, 10);
+    await scrub(page, 300);
+    await page.evaluate(() => window.__storm.actions.setBoats(5));
+    expect(await watch(6000)).toEqual([]);
+    // steady play
+    await scrub(page, 0);
+    await page.evaluate(() => window.__storm.actions.play());
+    expect(await watch(4000)).toEqual([]);
+  });
 });
