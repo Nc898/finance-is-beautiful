@@ -46,7 +46,7 @@ import { paintDamage } from './damage';
 import { BoatPainter, DEPTH, sm, wrapPi, type BoatPose, type Drawn } from './boatDraw';
 import { NAME_PX, STATION_COUNT, hullLen, stationY, solve, spaceOf, stationRT, type LaneId, type Solved, type Tow } from './formation';
 import { Squalls, paintFlag } from './squall';
-import { MarketShip, SHIP_Y } from './ship';
+import { MarketShip, SHIP_S, SHIP_Y, WAVE_S } from './ship';
 import { HitWaves, LaneSea, seaHeight } from './waves';
 import { paintWaveArt, type WaveArt } from './waveArt';
 import type { Env } from './env';
@@ -362,7 +362,7 @@ export class Fleet {
     this.pace = clamp(frame.monthsPerSecond / 2, 0.45, 2.2);
     this.lanes.market.sea.update(dt, seaHeight(frame.market.squall), settled, frame.reducedMotion);
     this.lanes.yours.sea.update(dt, seaHeight(frame.yours?.squall ?? 0), settled, frame.reducedMotion);
-    this.updateShipHit(frame.market.squall * SQUALL_FALL, frame.market.fallsAhead, dt, settled);
+    this.updateShipHit(frame.market.squall * SQUALL_FALL, frame.market.fallsAhead, dt, settled, view.x0);
     this.updateMarket(frame.market, dt, settled);
     this.updateLane(this.lanes.yours, frame.yours, dt, view, settled);
     this.painter.dropViews(tSec);
@@ -386,11 +386,11 @@ export class Fleet {
   }
 
   /** the market's ship meets a wave sized by the market's own fall, set out from the edge on the look-ahead */
-  private updateShipHit(fall: number, ahead: readonly number[], dt: number, settled: boolean): void {
+  private updateShipHit(fall: number, ahead: readonly number[], dt: number, settled: boolean, leftX: number): void {
     const h = this.ship.hit;
     if (settled) h.clear();
     h.launch(this.month, fall, ahead, 3, settled);
-    if (!settled) h.update(dt, this.pace, this.month);
+    if (!settled) h.update(dt, this.pace, this.month, { bowX: this.ship.X + 150 * SHIP_S, hull: 101 * WAVE_S * SHIP_S, leftX });
   }
 
   private spawn(L: LaneState, industry: number, station: number): Agent {
@@ -641,7 +641,7 @@ export class Fleet {
       }
       this.rig(a, dt);
       if (b && a.mode === 'at') a.hit.launch(this.month, b.fall, b.fallsAhead, hashSeed(ind, 9), false);
-      a.hit.update(dt, this.pace, this.month);
+      a.hit.update(dt, this.pace, this.month, { bowX: a.x + 50 * L.scale, hull: 101 * L.scale, leftX: view.x0 });
       if (bT >= 0) a.back = clamp(a.back + clamp(bT - a.back, -dt / POSTURE_S, dt / POSTURE_S), 0, 1);
       // the convoy's flag runs up the new flagship's halyard (and down the old one's) in half a second
       a.flagA = clamp(a.flagA + (isFlag ? 1 : -1) * dt * 2, 0, 1);
@@ -1026,7 +1026,11 @@ export class Fleet {
     if (wv) sea.step(view, clamp(L.scale * 0.9 + 0.25, 0.6, 1.1), L, t);
     let seaY = -Infinity;
     const drawId = ++this.drawId;
-    const anyTravel = wv !== null && list.some((b) => b.hit.travelling);
+    const anyTravel = wv !== null && list.some((b) => b.hit.active);
+    // every wave's crest on the water now, by the boat it belongs to: the other boats of its row ride it as it passes
+    // under them (lifted as it comes under the bow, the bow dropping as it passes astern), but it breaks only on its own
+    const crests = new Map<Agent, { xc: number; a: number }[]>();
+    if (wv) for (const b of list) if (b.hit.active) crests.set(b, b.hit.crests(b.x + 50 * L.scale, 101 * L.scale, view.x1, this.month));
     for (const a of list) {
       if (wv) {
         sea.draw(ctx, wv, seaY, a.y);
@@ -1059,18 +1063,29 @@ export class Fleet {
       sea.rideAt(a.x, a.y, this.ride);
       p.ride = this.ride[0];
       p.rideSlope = this.ride[1];
-      p.knock = a.hit.pose.pitch;
-      p.dip = a.hit.pose.sink;
-      const hit = wv && a.hit.active;
-      // the waves still travelling in along this row, behind every boat of it (they rise under the boats they pass)
-      if (anyTravel) {
-        for (const b of list) {
-          if (b.wDrawn === drawId || Math.abs(b.y - a.y) > 2 || !b.hit.travelling) continue;
-          b.wDrawn = drawId;
-          b.hit.drawBehind(ctx, wv, b.x + 50 * L.scale, b.y, L.scale, view.x1, this.month, true, false);
+      let rideP = 0;
+      let rideY = 0;
+      for (const [b, cs] of crests) {
+        if (b === a || Math.abs(b.y - a.y) > 2) continue;
+        for (const c of cs) {
+          const d = (c.xc - a.x) / (101 * L.scale * a.size) / 0.75;
+          if (Math.abs(d) > 3) continue;
+          const g = Math.exp(-d * d);
+          rideY -= 7 * c.a * g;
+          rideP -= 0.3 * c.a * d * g * Math.sign(Math.cos(a.hd) || 1);
         }
       }
-      if (hit) a.hit.drawBehind(ctx, wv, a.x + 50 * L.scale, a.y, L.scale, view.x1, this.month, false, true);
+      p.knock = clamp(a.hit.pose.pitch + rideP, -0.3, 0.42);
+      p.dip = a.hit.pose.sink + rideY;
+      const hit = wv && a.hit.active;
+      // the waves of this row, coming in and rolling on, behind every boat of it (the boats ride them as they pass)
+      if (anyTravel) {
+        for (const b of list) {
+          if (b.wDrawn === drawId || Math.abs(b.y - a.y) > 2 || !b.hit.active) continue;
+          b.wDrawn = drawId;
+          b.hit.drawBehind(ctx, wv, b.x + 50 * L.scale, b.y, L.scale, view.x1, this.month, true, true);
+        }
+      }
       // a boat sailing in to the harbor is covered by the breakwater and then the quay's face (clipped out of its drawing)
       // (only once it is farther away than the wall's foot: a boat out in front of the quay is drawn whole)
       const behind = a.home && a.run && a.y < WALL.y1 + 2 && a.x < WALL.x1 + 60;

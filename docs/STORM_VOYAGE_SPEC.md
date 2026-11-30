@@ -108,6 +108,12 @@ every time, so scrubbing rebuilds it exactly:
   side of the page"): a boat's wave sets out from the picture's right edge along its own row and travels in, timed on
   the frame's look-ahead (CourseBoat.fallsAhead, Convoy.fallsAhead) to break on the boat as its month is played; its
   pace follows the clock, so at 5x it travels faster.
+- **Waves ride on** (2026-11-28, the owner's choice: waves "meant for ships in the back will just pass through ships
+  infront of them" and "shouldn't just stop when they hit a boat"). A boat's wave keeps its size (its own industry's
+  fall), but every other boat of its row rides it as the crest passes under: lifted as it comes under the bow, the
+  bow dropping as it passes astern. It breaks only on its own boat, then rolls on astern at the sea's pace, about
+  half as high, lifting the boats behind, and out of the picture's left edge; the ship's waves too. A boat keeps
+  six waves at most: the oldest spent one fades out to make room, never popped off the water.
 - **Lightning stays** for the worst months (a fall of 20% or more), as before.
 - **Lightning leaves a cloud** (2026-11-28, the owner: "the lightning doesnt strike from the clouds it strikes from the
   middle of the sky"). Each strike has its own storm cell: the squall's cloud, gathering over the struck boat for

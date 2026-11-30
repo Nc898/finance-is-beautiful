@@ -690,6 +690,64 @@ test.describe('Weather the Storm: accessibility', () => {
     await expect(page.locator('#announcer')).toContainText('A random portfolio of 5 industries.');
   });
 
+  test('a wave rolls on after it breaks on its boat, out of the picture, never stopping or popping', async ({ page }, info) => {
+    test.skip(info.project.name === 'reduced-motion', 'with reduced motion the sea is still');
+    test.setTimeout(120_000);
+    // (2026-11-28, the owner: waves "shouldn't just stop when they hit a boat")
+    await gotoStorm(page);
+    await setBoats(page, 10);
+    await scrub(page, at(1987, 7));
+    await frames(page, 20);
+    type Crest = { xc: number; a: number };
+    type Hit = { crests(bowX: number, hull: number, edgeX: number, month: number): Crest[]; slots: { hit: boolean; seed: number }[] };
+    const tracks = await page.evaluate(
+      () =>
+        new Promise<[string, { x: number; hit: boolean; a: number; x0: number; t: number }[]][]>((resolve) => {
+          const w = window as unknown as {
+            __stormFleet: { month: number; lanes: { yours: { scale: number; agents: Map<number, { industry: number; x: number; hit: Hit }> } } };
+            __stormCam: { ox: number; s: number; cssW: number };
+          };
+          const F = w.__stormFleet;
+          const L = F.lanes.yours;
+          const out = new Map<string, { x: number; hit: boolean; a: number; x0: number; t: number }[]>();
+          window.__storm.actions.play();
+          const t0 = performance.now();
+          const f = (): void => {
+            const c = w.__stormCam;
+            const x0 = -c.ox / c.s;
+            const x1 = (c.cssW - c.ox) / c.s;
+            for (const a of L.agents.values()) {
+              const cs = a.hit.crests(a.x + 50 * L.scale, 101 * L.scale, x1, F.month);
+              a.hit.slots.forEach((s, k) => {
+                const key = `${a.industry}|${s.seed}`;
+                if (!out.has(key)) out.set(key, []);
+                out.get(key)!.push({ x: cs[k]!.xc, hit: s.hit, a: cs[k]!.a, x0, t: performance.now() - t0 });
+              });
+            }
+            if (performance.now() - t0 < 9000) requestAnimationFrame(f);
+            else resolve([...out.entries()]);
+          };
+          requestAnimationFrame(f);
+        }),
+    );
+    const bad: string[] = [];
+    let rolledOff = 0;
+    for (const [key, tr] of tracks) {
+      const post = tr.filter((p) => p.hit);
+      if (!post.length) continue;
+      for (let k = 1; k < post.length; k++) {
+        const dx = post[k]!.x - post[k - 1]!.x;
+        if (dx > 0.5) bad.push(`${key} moved back ${dx.toFixed(1)}`);
+        if (dx < -80) bad.push(`${key} jumped ${dx.toFixed(1)}`);
+      }
+      const last = post[post.length - 1]!;
+      if (last.x < last.x0 - 20) rolledOff++;
+      else if (tr[tr.length - 1]!.t < 8800 && last.a > 0.15) bad.push(`${key} taken off the water in view at x ${Math.round(last.x)}`);
+    }
+    expect(bad).toEqual([]);
+    expect(rolledOff, 'broken waves roll on out of the picture').toBeGreaterThan(3);
+  });
+
   test('lightning leaves a storm cloud inside the picture, gathered over the boat before the bolt', async ({ page }, info) => {
     test.skip(info.project.name === 'reduced-motion', 'with reduced motion there is no lightning');
     // (2026-11-28, the owner: "the lightning doesnt strike from the clouds it strikes from the middle of the sky")

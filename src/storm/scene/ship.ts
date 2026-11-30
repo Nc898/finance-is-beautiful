@@ -38,7 +38,7 @@ export const SHIP_S = 1;
 export const SHIP_Y = Math.round(LANES.market.y0 + (LANES.market.y1 - LANES.market.y0) * 0.7);
 /** seconds from under sail to hove to, to lower or raise the topmasts, to ease the fall from its best */
 /** the scale of the waves that strike the ship (a boat's wave is at the boat's own scale; the ship is far larger) */
-const WAVE_S = 1.7;
+export const WAVE_S = 1.7;
 const POSTURE_S = 0.5;
 const MAST_S = 1.4;
 const SQUALL_S = 0.6;

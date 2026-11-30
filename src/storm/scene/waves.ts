@@ -5,8 +5,12 @@
  *    lane's convoy's monthly fall (eased, so it never pops); a rising month leaves only low, following swells. The
  *    boats read it (rideAt) so they ride up the faces they sail into.
  *  - HitWaves: the waves that strike ONE boat (or the ship), each sized by that boat's own industry's fall. A wave
- *    rises ahead of the bow, breaks over it (the boat pitches hard, the bow buried, green water over the deck, spray
- *    flung up and aft) and passes astern. It adds no damage; the setback is the boat's own x, which the money moves.
+ *    rolls in from the picture's right edge along the boat's row, rises ahead of the bow, breaks over it (the boat
+ *    pitches hard, the bow buried, green water over the deck, spray flung up and aft) and rolls on astern, lower and
+ *    spent, out of the picture's left edge. The other boats of the row ride it as it passes under them (crests(): fleet.ts
+ *    lifts and rocks them), but it breaks only on its own boat. It adds no damage; the setback is the boat's own x,
+ *    which the money moves. (2026-11-28, the owner: waves "pass through ships", and "shouldn't just stop when they hit
+ *    a boat".)
  */
 import { Rand, clamp } from '../../scene/prng';
 import { SQUALL_FALL } from '../types';
@@ -207,7 +211,16 @@ export class LaneSea {
 
 /** months a wave takes to cross from the picture's edge to its boat (at 1x, two months a second: about a second and a quarter) */
 const TRAVEL_M = 2.5;
+/** seconds (at the clock's pace) a wave's hit on its boat lasts: the pose, the green water and the spray */
 const T_END = 2.1;
+/** world px a second (at 1x) a spent wave rolls on astern once it is clear of its boat; and the longest it is kept */
+const SPENT_SPEED = 330;
+const SPENT_MAX = 14;
+/** how far a wave has rolled on astern of the bow it broke on, v seconds after (at the clock's pace): slowly while it
+ *  breaks along the hull, then on at the sea's pace */
+const spentDist = (v: number, hull: number): number => 0.55 * hull * v + SPENT_SPEED * (v - 0.9 * (1 - Math.exp(-v / 0.9)));
+/** a spent wave's height: it loses about half of it as it breaks, and runs on at that */
+const spentA = (z: number, v: number): number => z * (1 - 0.45 * sm((v - 0.3) / 1.0));
 interface Slot {
   /** the month at whose middle it breaks on the boat (a whole month plus a half) */
   hitMonth: number;
@@ -216,6 +229,8 @@ interface Slot {
   u: number;
   z: number;
   seed: number;
+  /** 1, or fading out (to 0) when newer waves crowd it out: it is never taken off the water at once */
+  fade: number;
 }
 export interface HitPose {
   pitch: number;
@@ -233,10 +248,6 @@ export class HitWaves {
 
   get active(): boolean {
     return this.slots.length > 0;
-  }
-  /** waves still travelling in (drawn behind every boat of the row, so they rise under the boats they pass) */
-  get travelling(): boolean {
-    return this.slots.some((s) => !s.hit);
   }
   clear(): void {
     this.slots.length = 0;
@@ -267,21 +278,36 @@ export class HitWaves {
       if (lead < TRAVEL_M * 0.85) continue;
       const z = waveSize(j < 0 ? fall0 : ahead[j]!);
       if (z <= 0.01) continue;
-      if (this.slots.length >= 4) this.slots.shift();
-      this.slots.push({ hitMonth: hitM, hit: false, u: 0, z, seed: (seed + M * 7919) >>> 0 });
+      // (a boat keeps a few waves: the oldest spent one is faded out to make room, never popped off the water)
+      const live = this.slots.filter((s) => s.fade >= 1);
+      if (live.length >= 6) {
+        const old = live.find((s) => s.hit) ?? live[0]!;
+        old.fade = 0.999;
+      }
+      if (this.slots.length >= 16) this.slots.shift();
+      this.slots.push({ hitMonth: hitM, hit: false, u: 0, z, seed: (seed + M * 7919) >>> 0, fade: 1 });
     }
     if (this.launched.size > 12) for (const m of this.launched) if (m < mk - 4) this.launched.delete(m);
   }
-  /** advance; a wave that has reached its boat plays its hit at the clock's pace (a month is shorter at 5x) */
-  update(dt: number, pace: number, month: number): void {
+  /** advance; a wave that has reached its boat plays its hit at the clock's pace (a month is shorter at 5x), then rolls
+   *  on astern until it has left the picture past `away` (its bow's x, its hull's length, the picture's left edge), or
+   *  for T_END when no picture is given */
+  update(dt: number, pace: number, month: number, away?: { bowX: number; hull: number; leftX: number }): void {
     const p = this.pose;
     p.pitch = p.sink = p.water = 0;
     for (const s of this.slots) {
       if (!s.hit && month >= s.hitMonth) s.hit = true;
       else if (s.hit) s.u += dt * pace;
+      if (s.fade < 1) s.fade -= dt / 0.4;
     }
-    this.slots = this.slots.filter((s) => !s.hit || s.u < T_END);
+    this.slots = this.slots.filter((s) => {
+      if (s.fade <= 0) return false;
+      if (!s.hit) return true;
+      if (!away) return s.u < T_END;
+      return s.u < SPENT_MAX && away.bowX - spentDist(s.u, away.hull) > away.leftX - EDGE_PAD;
+    });
     for (const s of this.slots) {
+      if (s.hit && s.u > T_END) continue;
       const lead = s.hitMonth - month;
       const pre = s.hit ? Math.exp(-s.u / 0.2) : sm((1 - lead / TRAVEL_M - 0.75) / 0.25);
       p.pitch += -0.08 * s.z * pre;
@@ -301,10 +327,19 @@ export class HitWaves {
   private shape(s: Slot, bowX: number, hull: number, edgeX: number, month: number): { xc: number; a: number; al: number } {
     if (!s.hit) {
       const pr = clamp(1 - (s.hitMonth - month) / TRAVEL_M, 0, 1);
-      return { xc: bowX + (edgeX + EDGE_PAD - bowX) * (1 - pr), a: s.z * (0.4 + 0.6 * pr), al: 1 };
+      return { xc: bowX + (edgeX + EDGE_PAD - bowX) * (1 - pr), a: s.z * (0.4 + 0.6 * pr), al: s.fade };
     }
     const v = s.u;
-    return { xc: bowX - v * 0.55 * hull, a: s.z * (1 - 0.6 * sm((v - 0.5) / 1.2)), al: 1 - sm((v - 1.4) / 0.65) };
+    return { xc: bowX - spentDist(v, hull), a: spentA(s.z, v), al: s.fade * (1 - sm((v - (SPENT_MAX - 1.5)) / 1.5)) };
+  }
+
+  /** where each of its waves' crests is now and how high (world x; 0 … 1), coming in or rolling on: the other boats of
+   *  the row ride them */
+  crests(bowX: number, hull: number, edgeX: number, month: number): { xc: number; a: number }[] {
+    return this.slots.map((s) => {
+      const w = this.shape(s, bowX, hull, edgeX, month);
+      return { xc: w.xc, a: w.a * w.al };
+    });
   }
 
   /** the waves behind the boat (the part of the sea it is in), before it is drawn; y is its waterline; `pre` and
