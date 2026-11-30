@@ -174,6 +174,19 @@ export class Squalls {
     ctx.globalAlpha = 1;
   }
 
+  /** a strike's storm cell: the squall's cloud, its dark base at (x, base), in front of the land (world units) */
+  drawCell(ctx: CanvasRenderingContext2D, x: number, base: number, s: number, flip: boolean, alpha: number): void {
+    const c = this.clouds[0];
+    if (!c || alpha < 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = 0.92 * alpha;
+    ctx.translate(x, base);
+    ctx.scale((flip ? -1 : 1) * 0.98 * s, 0.86 * s);
+    ctx.drawImage(c.lv[0]!, c.ox, c.oy, c.w, c.h);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
   /** the thinner rain in front of the boats */
   drawFront(ctx: CanvasRenderingContext2D, lane: LaneId, x0: number, x1: number, sq: number, t: number, env: Env, view: { x0: number; x1: number }): void {
     const { cx, w, rainTop } = this.place(lane, x0, x1, t);

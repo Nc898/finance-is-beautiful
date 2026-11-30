@@ -109,6 +109,13 @@ every time, so scrubbing rebuilds it exactly:
   the frame's look-ahead (CourseBoat.fallsAhead, Convoy.fallsAhead) to break on the boat as its month is played; its
   pace follows the clock, so at 5x it travels faster.
 - **Lightning stays** for the worst months (a fall of 20% or more), as before.
+- **Lightning leaves a cloud** (2026-11-28, the owner: "the lightning doesnt strike from the clouds it strikes from the
+  middle of the sky"). Each strike has its own storm cell: the squall's cloud, gathering over the struck boat for
+  0.35 s before the bolt, hanging inside the top of the picture (or lower when more sky shows), in front of the land;
+  the bolt leaves its dark base. Then it thins away.
+- **The near rain moves with the land** (2026-11-28, the owner: "rain can also move in reverse direction when scene is
+  paused and pressed"). It was drawn in the sky's space, which pans a third as fast, so whenever the camera moved it
+  slid back against the hills it falls in front of.
 - Scrubbing places the month's sea and each boat settled; reduced motion keeps the sea's height and the boats' state,
   without the breaking motion.
 

@@ -35,7 +35,7 @@ import { paintHome, type HomePort } from './home';
 import { shoulderX } from './terrain';
 import { Fleet } from './fleet';
 import { Weather } from './weather';
-import { drawFlashes } from './lightning';
+import { drawFlashes, setBoltSky } from './lightning';
 import { strikes as monthStrikes } from '../engine';
 import { HarborLife, SKIPPER_CLIP } from './fishermen';
 
@@ -244,6 +244,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const skyOx = c.cssW / 2 - camera.cx * SKY_PARALLAX * c.s;
       const skyView = { x0: -skyOx / c.s - m, x1: (c.cssW - skyOx) / c.s + m, y0: view.y0, y1: view.y1 };
       const skySpace = (): void => ctx.setTransform(S, 0, 0, S, c.dpr * skyOx, c.dpr * c.oy);
+      setBoltSky(-c.oy / c.s, c.s);
       // the harbor frame: home port's own units
       const k = HOME.k;
       const homeSpace = (): void => ctx.setTransform(S * k, 0, 0, S * k, c.dpr * (c.ox + (HOME.x - HOME.hx * k) * c.s), c.dpr * (c.oy + (HOME.y - HOME.hy * k) * c.s));
@@ -356,6 +357,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const settled = frame.scrubbed || reduced || !placed;
       fleet.update(dt, frame, view, settled, env, tSec);
       camera.reach = fleet.reach();
+      fleet.drawStormCells(ctx, tSec);
       course.draw(ctx, env, tSec, view, -Infinity, laneGap);
       fleet.drawMarket(ctx, env, tSec, view);
       course.drawCorks(ctx, env, tSec, view);
@@ -380,7 +382,8 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
         const pace = list.length > 1 ? Math.max(0.6, Math.min(1, (8 * spread) / (list.length * 0.42))) : 1;
         const tNow = frame.timeMs / 1000;
         list.forEach((ind, kk) => {
-          const t0 = tNow + (list.length > 1 ? (spread * kk) / (list.length - 1) : 0) + r.range(0, 0.03);
+          // (0.35 s on: the strike's storm cell gathers over the boat before the bolt leaves it)
+          const t0 = tNow + 0.35 + (list.length > 1 ? (spread * kk) / (list.length - 1) : 0) + r.range(0, 0.03);
           fleet.strike(ind, { t0, seed: (sm * 131 + ind * 7) | 0, side: r.chance(0.5) ? 1 : -1, topDx: r.range(-1, 1), pace: Math.min(1, pace) });
         });
       }
@@ -396,9 +399,11 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       if (showHome) weather.drawLamps(ctx, home.lamps, env);
       weather.drawLamp(ctx, home.lamp, env, tSec);
       for (const h of HARBOR_GEOM) if (h.lamp.lampX > view.x0 - 400 && h.lamp.lampX < view.x1 + 400) weather.drawLamp(ctx, h.lamp, env, tSec);
-      // the rain from the near clouds, falling in front of everything
-      skySpace();
-      sky.drawRain(ctx, env, windPhase, rainT, skyView, false);
+      // the rain from the near clouds, falling in front of everything: in the land's space, so it moves with what it
+      // falls in front of (in the sky's, a third as fast, it slid back against the hills whenever the camera moved, and
+      // read as rain blowing the wrong way: 2026-11-28, the owner)
+      world();
+      sky.drawRain(ctx, env, windPhase, rainT, view, false);
       prof('end');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     },

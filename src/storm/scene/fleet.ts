@@ -39,7 +39,7 @@ import type { Convoy, StormFrame } from '../types';
 import { DAMAGE, SQUALL_FALL } from '../types';
 import { clamp, hashSeed } from '../../scene/prng';
 import { LANES, LIGHTHOUSE, QUAY_FRONT, boatScale, courseX, homeX, homeY } from './geom';
-import { type Strike } from './lightning';
+import { boltTop, cellAlpha, type Strike } from './lightning';
 import { paintBoat, paintCargo, paintWater, specFor, type BoatArt, type Part } from './boatArt';
 import { VIEW_ANGLES, paintBase, type BaseView, type Deck } from './boatViews';
 import { paintDamage } from './damage';
@@ -243,6 +243,34 @@ export class Fleet {
   }
 
   /** strike one of your boats in its place (not sailing in or out); false when it cannot be struck now */
+  /** each strike's storm cell, over its boat: drawn in front of the land and before the lanes, so the bolt leaves its
+   *  dark base (lightning.ts boltTop, cellAlpha) */
+  drawStormCells(ctx: CanvasRenderingContext2D, tSec: number): void {
+    const L = this.lanes.yours;
+    for (const a of L.agents.values()) {
+      const st = a.strike;
+      if (!st || !a.art) continue;
+      const al = cellAlpha(tSec - st.t0);
+      if (al <= 0) continue;
+      const [x, y] = boltTop(st, a.drawn.topX, L.scale);
+      this.squalls.drawCell(ctx, x, y + 10 * L.scale, Math.max(0.8, L.scale), (st.seed & 1) === 1, al);
+    }
+  }
+
+  /** dev (tests): each strike's storm cell now: where its bolt leaves the cloud (world), the masthead it strikes, how
+   *  much of the cloud shows, and the strike's age (s) */
+  cells(tSec: number): { industry: number; x: number; y: number; mastY: number; alpha: number; age: number }[] {
+    const L = this.lanes.yours;
+    const out: { industry: number; x: number; y: number; mastY: number; alpha: number; age: number }[] = [];
+    for (const a of L.agents.values()) {
+      const st = a.strike;
+      if (!st) continue;
+      const [x, y] = boltTop(st, a.drawn.topX, L.scale);
+      out.push({ industry: a.industry, x, y, mastY: a.drawn.topY, alpha: cellAlpha(tSec - st.t0), age: tSec - st.t0 });
+    }
+    return out;
+  }
+
   strike(industry: number, st: Strike): boolean {
     const a = this.lanes.yours.agents.get(industry);
     if (!a || a.mode !== 'at' || !(a.art ?? this.arts.get(industry))) return false;

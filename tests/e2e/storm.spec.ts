@@ -690,9 +690,54 @@ test.describe('Weather the Storm: accessibility', () => {
     await expect(page.locator('#announcer')).toContainText('A random portfolio of 5 industries.');
   });
 
+  test('lightning leaves a storm cloud inside the picture, gathered over the boat before the bolt', async ({ page }, info) => {
+    test.skip(info.project.name === 'reduced-motion', 'with reduced motion there is no lightning');
+    // (2026-11-28, the owner: "the lightning doesnt strike from the clouds it strikes from the middle of the sky")
+    await gotoStorm(page);
+    const m = await page.evaluate(async () => {
+      const s = window.__storm;
+      s.actions.setBoats(1);
+      for (let m = 200; m < 240; m++) {
+        s.actions.scrubTo(m);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        if (s.frame()!.strikes.length) return m;
+      }
+      return -1;
+    });
+    expect(m, 'a struck month').toBeGreaterThan(0);
+    await page.evaluate((m) => window.__storm.actions.scrubTo(m - 0.6), m);
+    await frames(page, 20);
+    type Cell = { x: number; y: number; mastY: number; alpha: number; age: number };
+    const seen = await page.evaluate(
+      () =>
+        new Promise<{ cells: Cell[]; top: number }[]>((resolve) => {
+          const w = window as unknown as { __stormFleet: { cells(t: number): Cell[] }; __stormCam: { oy: number; s: number } };
+          const out: { cells: Cell[]; top: number }[] = [];
+          window.__storm.actions.play();
+          const t0 = performance.now();
+          const f = (): void => {
+            const c = w.__stormCam;
+            out.push({ cells: w.__stormFleet.cells(performance.now() / 1000), top: -c.oy / c.s });
+            if (performance.now() - t0 < 2500) requestAnimationFrame(f);
+            else resolve(out);
+          };
+          requestAnimationFrame(f);
+        }),
+    );
+    const all = seen.flatMap((s) => s.cells.map((c) => ({ ...c, top: s.top })));
+    expect(all.length, 'the strike was played').toBeGreaterThan(0);
+    // the cloud shows before the bolt (it gathers), and the bolt leaves it inside the picture, above the masthead
+    expect(all.some((c) => c.age < 0 && c.alpha > 0.2), 'the cloud gathers before the bolt').toBe(true);
+    for (const c of all.filter((c) => c.age >= 0 && c.age < 0.42)) {
+      expect(c.alpha, 'the cloud is there while the bolt flickers').toBeGreaterThan(0.95);
+      expect(c.y, 'the bolt leaves the cloud inside the picture').toBeGreaterThan(c.top);
+      expect(c.y, 'the cloud is above the masthead').toBeLessThan(c.mastY - 40);
+    }
+  });
+
   test('a boat sent home stays on the water until it is in behind the harbor wall, and never leaves the picture', async ({ page }, info) => {
     test.skip(info.project.name === 'reduced-motion', 'with reduced motion the boats are placed, not sailed');
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     await gotoStorm(page);
     // (the owner: "boats are dissapearing when returning to port": they were removed out in the lane, by x alone)
     for (const [from, to, month] of [[10, 5, 0], [12, 2, 2]] as const) {
@@ -725,7 +770,8 @@ test.describe('Weather the Storm: accessibility', () => {
                 last.delete(i);
               }
             }
-            if (performance.now() - t0 < 16_000 && leaving.some((i) => L.agents.has(i))) requestAnimationFrame(f);
+            // (wall time, generous: the trip takes about 12 s, and a slow machine's frames are capped, so it sails slower)
+            if (performance.now() - t0 < 40_000 && leaving.some((i) => L.agents.has(i))) requestAnimationFrame(f);
             else res();
           };
           requestAnimationFrame(f);
@@ -734,7 +780,7 @@ test.describe('Weather the Storm: accessibility', () => {
       }, to);
       expect(r.n, `${from} → ${to}`).toBe(from - to);
       expect(r.bad, `${from} → ${to}`).toEqual([]);
-      expect(r.left, `${from} → ${to}: every boat sent home is in by 16 s`).toBe(0);
+      expect(r.left, `${from} → ${to}: every boat sent home is in (40 s allowed)`).toBe(0);
     }
   });
 

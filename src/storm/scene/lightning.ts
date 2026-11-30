@@ -117,9 +117,29 @@ function boltFor(st: Strike, mx: number, my: number, s: number): { main: Pt[]; b
   return { main: sh.main.map(map), branches: sh.branches.map((b) => b.map(map)) };
 }
 
-/** where the bolt leaves the cloud: high over the near boats, nearer the horizon over the far ones */
+/** the picture's top (world y) and the zoom (css px per world px), set by the scene each frame: a strike's storm cell
+ *  hangs where the reader can see it */
+const sky = { top: -Infinity, ppw: 1 };
+export function setBoltSky(top: number, pxPerWorld: number): void {
+  sky.top = top;
+  sky.ppw = Math.max(0.2, pxPerWorld);
+}
+
+/** where the bolt leaves its cloud: the dark base of the storm cell that gathers over the struck boat (fleet.ts
+ *  drawStormCells), high over the boat but never above the picture's top: the cell hangs inside the picture.
+ *  (2026-11-28, the owner: "the lightning doesnt strike from the clouds it strikes from the middle of the sky"; a
+ *  fixed height left it in open sky when the camera pulled back, and above the frame across the hills when it was close.) */
 export function boltTop(st: Strike, mx: number, s: number): Pt {
-  return [mx + st.topDx * s * 40, HORIZON - 260 * s - (st.seed % 7) * 4 * s];
+  const y = Math.max(sky.top + 70 / sky.ppw, HORIZON - 230 * s) - (st.seed % 7) * 3 * s;
+  return [mx + st.topDx * s * 40, y];
+}
+
+/** how much of a strike's storm cell shows at the strike's age a (s): it gathers over the 0.35 s before the bolt,
+ *  hangs while it flickers, and thins away after */
+export function cellAlpha(a: number): number {
+  if (a < -0.35 || a > 2.2) return 0;
+  const k = (x: number): number => x * x * (3 - 2 * x);
+  return a < 0 ? k((a + 0.35) / 0.35) : a < 0.9 ? 1 : 1 - k((a - 0.9) / 1.3);
 }
 
 const flat = (pts: Pt[]): number[] => {
