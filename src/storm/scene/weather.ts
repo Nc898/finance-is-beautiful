@@ -8,7 +8,7 @@
  */
 import { Rand, clamp } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
-import { makeCanvas, makeDrawCanvas } from './cpu';
+import { makeCanvas, makeDrawCanvas, toGpu } from './cpu';
 import { LIGHTHOUSE, MOLE, QUAY, QUAY_FRONT, quayEdgeX, quayFace } from './geom';
 import { granulate, spriteCtx } from './boatInk';
 import { swellAt } from './sea';
@@ -36,7 +36,7 @@ export class Weather {
   /** a chimney's plume painted ahead at PLUME_FRAMES moments of its cycle, for the weather now (see drawSmoke) */
   /** the plume strips, one for each size they are drawn at (the town's chimneys and the harbors' are drawn at different
    *  scales: one shared strip was repainted twice every frame) */
-  private smokeStrips = new Map<number, { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number }>();
+  private smokeStrips = new Map<number, { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number; at: number }>();
 
   async prepare(q: number, tick: () => Promise<void>): Promise<void> {
     const wq = Math.min(q, 1.6);
@@ -180,13 +180,18 @@ export class Weather {
   }
 
   /** the plume strip for this weather: frame f holds the puffs at ages f/(n F) + k/n, in units of a chimney's size */
-  private smokeFor(wind: number, over: number, res0: number): { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number } {
+  private smokeFor(wind: number, over: number, res0: number): { cv: HTMLCanvasElement; key: string; fw: number; fh: number; ux0: number; uy0: number; uw: number; uh: number; res: number; at: number } {
     // (the size in steps of a quarter octave, rounded up: a zoom does not repaint the strip every frame)
     const res = Math.pow(2, Math.ceil(Math.log2(res0) * 4) / 4);
     const slot = Math.round(Math.log2(res) * 4);
     const prev = this.smokeStrips.get(slot);
     const key = `${wind}|${over}|${slot}`;
     if (prev && prev.key === key) return prev;
+    // (and no more than about three times a second: in a storm the weather moves a step nearly every frame, and a strip
+    // repainted and then drawn by a hundred chimneys in the same frame stalls the GPU each time: 6 ms a frame on an
+    // integrated GPU, 2026-11-30. The plume's lean changes far too slowly for the wait to show.)
+    const now = performance.now();
+    if (prev && now - prev.at < 330) return prev;
     if (!prev && this.smokeStrips.size > 5) this.smokeStrips.delete(this.smokeStrips.keys().next().value!);
     const n = PLUME_PUFFS;
     const F = PLUME_FRAMES;
@@ -220,7 +225,7 @@ export class Weather {
       }
     }
     g.globalAlpha = 1;
-    const made = { cv, key, fw, fh, ux0, uy0, uw, uh, res };
+    const made = { cv, key, fw, fh, ux0, uy0, uw, uh, res, at: now };
     this.smokeStrips.set(slot, made);
     return made;
   }
@@ -228,6 +233,14 @@ export class Weather {
   /** the two lamp layers mixed at the weather's current levels, kept until the levels move (one blit a frame); the
    *  layers cover the world rect (x, y, w, h) and are drawn under the current transform */
   private lampMix: { cv: HTMLCanvasElement; a: number; b: number; w: number; src: HTMLCanvasElement } | null = null;
+  /** the lamp layers' GPU copies (made once for a town's layers) */
+  private lampCopies: { src: HTMLCanvasElement; early: HTMLCanvasElement; late: HTMLCanvasElement; wet: HTMLCanvasElement | null } | null = null;
+  private lampGpu(l: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement }): { early: HTMLCanvasElement; late: HTMLCanvasElement; wet: HTMLCanvasElement | null } {
+    if (!this.lampCopies || this.lampCopies.src !== l.early) {
+      this.lampCopies = { src: l.early, early: toGpu(l.early), late: toGpu(l.late), wet: l.wet ? toGpu(l.wet) : null };
+    }
+    return this.lampCopies;
+  }
 
   /** the lamps lit behind the town's windows, warming as the weather darkens: two layers, each fading in at its own level */
   drawLamps(ctx: CanvasRenderingContext2D, lamps: { early: HTMLCanvasElement; late: HTMLCanvasElement; wet?: HTMLCanvasElement; x: number; y: number; w: number; h: number } | null, env: Env): void {
@@ -245,18 +258,21 @@ export class Weather {
     if (a < 0.01 && w < 0.01) return;
     let m = this.lampMix;
     if (!m || m.src !== lamps.early || m.a !== a || m.b !== b || m.w !== w) {
-      const cv = m && m.src === lamps.early ? m.cv : makeCanvas(lamps.early.width, lamps.early.height);
+      // (mixed on the GPU from GPU copies of the layers: a CPU canvas re-mixed as a storm comes on was uploaded whole
+      // at each step, a millisecond and more on an integrated GPU)
+      const cv = m && m.src === lamps.early ? m.cv : makeDrawCanvas(lamps.early.width, lamps.early.height);
+      const gl = this.lampGpu(lamps);
       const g = cv.getContext('2d')!;
       g.clearRect(0, 0, cv.width, cv.height);
-      if (w > 0.01 && lamps.wet) {
+      if (w > 0.01 && gl.wet) {
         g.globalAlpha = w;
-        g.drawImage(lamps.wet, 0, 0);
+        g.drawImage(gl.wet, 0, 0);
       }
       g.globalAlpha = a;
-      g.drawImage(lamps.early, 0, 0);
+      g.drawImage(gl.early, 0, 0);
       if (b > 0.01) {
         g.globalAlpha = b;
-        g.drawImage(lamps.late, 0, 0);
+        g.drawImage(gl.late, 0, 0);
       }
       m = this.lampMix = { cv, a, b, w, src: lamps.early };
     }

@@ -20,7 +20,7 @@
 import { clamp } from '../../scene/prng';
 import { DAMAGE, type Convoy } from '../types';
 import { LANES, courseX } from './geom';
-import { makeDrawCanvas } from './cpu';
+import { makeDrawCanvas, partToGpu } from './cpu';
 import { swellAt, swellSlope } from './sea';
 import { HitWaves } from './waves';
 import type { WaveArt } from './waveArt';
@@ -296,8 +296,14 @@ export class MarketShip {
 
   async prepare(q: number, tick: () => Promise<void>, water: WaterSprites | null, flag: Part | null): Promise<void> {
     this.water = water;
-    this.flag = flag;
-    this.art = await paintShipArt(Math.min(q, 2.2), tick);
+    this.flag = flag ? partToGpu(flag) : null;
+    // (the parts drawn live each frame, on the GPU: drawn from CPU canvases they were uploaded again at every draw)
+    const art = await paintShipArt(Math.min(q, 2.2), tick);
+    for (const id of ['fore', 'main'] as const) art.square[id] = art.square[id].map((s) => ({ ...s, cloth: partToGpu(s.cloth), tears: partToGpu(s.tears) }));
+    art.bunt = partToGpu(art.bunt);
+    art.rolls = art.rolls.map(partToGpu);
+    art.pennants = art.pennants.map(partToGpu);
+    this.art = art;
     this.key = '';
   }
 

@@ -150,9 +150,10 @@ export class SeaWash {
         const len = (12 + 70 * sc) * rnd.range(0.5, 1.4);
         brushBand(sg, archLine(px, py, len, 0.4 * sc, 0.5 * sc, rnd.range(0, 6), 6), brushProfile((0.8 + 3 * sc) * rnd.range(0.6, 1.1), 0.3), '#FBF9F0', rnd.range(0.25, 0.55), rnd, { layers: 2, bristles: 1 });
       }
-      this.sheen = { cv: scv, x: sx0, y: sy0, w: sw, h: sh };
+      this.sheen = { cv: toGpu(scv), x: sx0, y: sy0, w: sw, h: sh };
     }
-    this.tile = cv;
+    // (drawn into the panned band whenever it is rebuilt, which while the camera moves is often: from the GPU)
+    this.tile = toGpu(cv);
     this.res = res;
     this.P = P;
     this.y1 = y1;

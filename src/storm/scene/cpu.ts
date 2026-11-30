@@ -37,3 +37,8 @@ export function toGpu(c: HTMLCanvasElement): HTMLCanvasElement {
   g.getContext('2d')!.drawImage(c, 0, 0);
   return g;
 }
+
+/** toGpu for each level of a finished sprite (boatArt's Part: { lv, ... }) */
+export function partToGpu<T extends { lv: HTMLCanvasElement[] }>(p: T): T {
+  return { ...p, lv: p.lv.map(toGpu) };
+}
