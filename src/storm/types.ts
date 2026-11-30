@@ -177,6 +177,9 @@ export interface StormFrame {
    * the month is simply placed.
    */
   strikes: readonly number[];
+  /** the reader's boats struck in the month after `statementMonth`: their storm cells gather ahead, so a cloud is there
+   *  before its bolt (2026-11-30, the owner). Optional: a stand-in frame may leave it out. */
+  strikesNext?: readonly number[];
   /** fleet size and draw: when either changes, boats sail out and in (never pop) */
   n: number;
   draw: number;

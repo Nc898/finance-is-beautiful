@@ -88,6 +88,7 @@ export function startLoop(store: Store, scene: StormSceneAPI, ui: UI): Loop {
       market: marketConvoy(snap.month),
       weather: snap.weather,
       strikes: strikes(snap.boats.map((b) => b.industry), snap.statementMonth),
+      strikesNext: strikes(snap.boats.map((b) => b.industry), snap.statementMonth + 1),
       n,
       draw,
       scrubbed,

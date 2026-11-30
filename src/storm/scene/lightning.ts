@@ -14,7 +14,6 @@
  * whenever it is replayed.
  */
 import { Rand, clamp } from '../../scene/prng';
-import { HORIZON } from './geom';
 import { ribbon } from './boatInk';
 
 type Pt = [number, number];
@@ -29,6 +28,8 @@ export interface Strike {
   topDx: number;
   /** how quickly its bolt comes and goes (1 alone; shorter in a volley, so fewer shine at once) */
   pace: number;
+  /** the struck boat's industry (set by the fleet): its storm cell's place */
+  industry?: number;
 }
 
 /** the bolt's brightness at age a (s): a first stroke, a dip, a return stroke, gone by 0.42 s */
@@ -125,21 +126,19 @@ export function setBoltSky(top: number, pxPerWorld: number): void {
   sky.ppw = Math.max(0.2, pxPerWorld);
 }
 
-/** where the bolt leaves its cloud: the dark base of the storm cell that gathers over the struck boat (fleet.ts
- *  drawStormCells), high over the boat but never above the picture's top: the cell hangs inside the picture.
- *  (2026-11-28, the owner: "the lightning doesnt strike from the clouds it strikes from the middle of the sky"; a
- *  fixed height left it in open sky when the camera pulled back, and above the frame across the hills when it was close.) */
-export function boltTop(st: Strike, mx: number, s: number): Pt {
-  const y = Math.max(sky.top + 70 / sky.ppw, HORIZON - 230 * s) - (st.seed % 7) * 3 * s;
-  return [mx + st.topDx * s * 40, y];
+/** where a boat's storm cell hangs: over the boat (its x, not its rocking masthead), its dark base just inside the
+ *  picture's top, a little higher or lower by the industry. (2026-11-30, the owner: the strikes still came "from the
+ *  middle of the sky": the cell sat at a height above the horizon, mid-sky whenever the camera showed more sky. It hangs
+ *  at the top of the picture now, as a storm deck does.) */
+export function cellBase(industry: number, x: number): Pt {
+  return [x, sky.top + (58 + (industry % 4) * 9) / sky.ppw];
 }
 
-/** how much of a strike's storm cell shows at the strike's age a (s): it gathers over the 0.35 s before the bolt,
- *  hangs while it flickers, and thins away after */
-export function cellAlpha(a: number): number {
-  if (a < -0.35 || a > 2.2) return 0;
-  const k = (x: number): number => x * x * (3 - 2 * x);
-  return a < 0 ? k((a + 0.35) / 0.35) : a < 0.9 ? 1 : 1 - k((a - 0.9) / 1.3);
+/** where the bolt leaves its cloud: the base of the struck boat's storm cell (fleet.ts drawStormCells), a little to
+ *  one side of its middle */
+export function boltTop(st: Strike, mx: number, s: number): Pt {
+  const [x, y] = cellBase(st.industry ?? 0, mx);
+  return [x + st.topDx * s * 30, y];
 }
 
 const flat = (pts: Pt[]): number[] => {

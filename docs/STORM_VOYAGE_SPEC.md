@@ -119,6 +119,10 @@ every time, so scrubbing rebuilds it exactly:
   middle of the sky"). Each strike has its own storm cell: the squall's cloud, gathering over the struck boat for
   0.35 s before the bolt, hanging inside the top of the picture (or lower when more sky shows), in front of the land;
   the bolt leaves its dark base. Then it thins away.
+  Revised 2026-11-30 (the owner: still "from the middle of the sky"; bring the clouds in "some time before"): the
+  cell always hangs from the top of the picture, a dark deck whose body runs up past the frame, over its boat; it
+  gathers over half a second as soon as the month ahead holds a strike (StormFrame.strikesNext), about a second
+  before the bolt at 1x, and only while playing.
 - **The near rain moves with the land** (2026-11-28, the owner: "rain can also move in reverse direction when scene is
   paused and pressed"). It was drawn in the sky's space, which pans a third as fast, so whenever the camera moved it
   slid back against the hills it falls in front of.

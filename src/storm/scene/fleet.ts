@@ -39,7 +39,7 @@ import type { Convoy, StormFrame } from '../types';
 import { DAMAGE, SQUALL_FALL } from '../types';
 import { clamp, hashSeed } from '../../scene/prng';
 import { LANES, LIGHTHOUSE, QUAY_FRONT, boatScale, courseX, homeX, homeY } from './geom';
-import { boltTop, cellAlpha, type Strike } from './lightning';
+import { boltTop, cellBase, type Strike } from './lightning';
 import { paintBoat, paintCargo, paintWater, specFor, type BoatArt, type Part } from './boatArt';
 import { VIEW_ANGLES, paintBase, type BaseView, type Deck } from './boatViews';
 import { paintDamage } from './damage';
@@ -155,6 +155,8 @@ interface Agent {
   phase: number;
   listSide: number;
   strike: Strike | null;
+  /** its storm cell, 0 … 1: gathering while a strike is coming (this month's or next month's), thinning after the bolt */
+  cell: number;
   /** the waves that strike it (waves.ts), and the month and fall of the last one sent */
   hit: HitWaves;
   wDrawn: number;
@@ -220,6 +222,9 @@ export class Fleet {
   /** the zoom the convoys' distance apart asks for (css px per world px; camera.ts zSep), set by the scene each frame
    *  before update: the formation keeps its places a name's width apart on the screen at it */
   pxPerWorld = 1;
+  /** the boats a strike is coming to (this month's or next month's), while playing; and the wall clock (s) */
+  private strikeSoon = new Set<number>();
+  private tSec = 0;
 
   /** how far each convoy reaches either side of its position (world px): your end boats' places, half a hull and half
    *  a name beyond; the ship's bowsprit or stern. For the camera, which frames what is there. */
@@ -246,14 +251,12 @@ export class Fleet {
   /** each strike's storm cell, over its boat: drawn in front of the land and before the lanes, so the bolt leaves its
    *  dark base (lightning.ts boltTop, cellAlpha) */
   drawStormCells(ctx: CanvasRenderingContext2D, tSec: number): void {
+    void tSec;
     const L = this.lanes.yours;
     for (const a of L.agents.values()) {
-      const st = a.strike;
-      if (!st || !a.art) continue;
-      const al = cellAlpha(tSec - st.t0);
-      if (al <= 0) continue;
-      const [x, y] = boltTop(st, a.drawn.topX, L.scale);
-      this.squalls.drawCell(ctx, x, y + 10 * L.scale, Math.max(0.8, L.scale), (st.seed & 1) === 1, al);
+      if (a.cell < 0.01 || !a.art || Number.isNaN(a.off)) continue;
+      const [x, y] = cellBase(a.industry, a.x);
+      this.squalls.drawCell(ctx, x, y + 10 * L.scale, Math.max(0.8, L.scale), (a.industry & 1) === 1, a.cell);
     }
   }
 
@@ -264,9 +267,9 @@ export class Fleet {
     const out: { industry: number; x: number; y: number; mastY: number; alpha: number; age: number }[] = [];
     for (const a of L.agents.values()) {
       const st = a.strike;
-      if (!st) continue;
-      const [x, y] = boltTop(st, a.drawn.topX, L.scale);
-      out.push({ industry: a.industry, x, y, mastY: a.drawn.topY, alpha: cellAlpha(tSec - st.t0), age: tSec - st.t0 });
+      if (!st && a.cell < 0.01) continue;
+      const [x, y] = st ? boltTop(st, a.drawn.topX, L.scale) : cellBase(a.industry, a.x);
+      out.push({ industry: a.industry, x, y, mastY: a.drawn.topY, alpha: a.cell, age: st ? tSec - st.t0 : -9 });
     }
     return out;
   }
@@ -274,7 +277,7 @@ export class Fleet {
   strike(industry: number, st: Strike): boolean {
     const a = this.lanes.yours.agents.get(industry);
     if (!a || a.mode !== 'at' || !(a.art ?? this.arts.get(industry))) return false;
-    a.strike = st;
+    a.strike = { ...st, industry };
     return true;
   }
 
@@ -356,6 +359,10 @@ export class Fleet {
   update(dt: number, frame: StormFrame, view: View, settled: boolean, env: Env, tSec: number): void {
     const t0 = performance.now();
     if (!settled) this.clock += dt;
+    // the boats a strike is coming to, this month or next: their storm cells gather ahead of the bolt (only while
+    // playing; a scrub or reduced motion places the month without lightning)
+    this.strikeSoon = frame.monthsPerSecond > 0 && !frame.reducedMotion ? new Set([...frame.strikes, ...(frame.strikesNext ?? [])]) : new Set();
+    this.tSec = tSec;
     // the waves: played at a pace that follows the timeline (a month is half a second at 1x), never replayed on a scrub
     this.month = frame.month;
     this.ship.month = frame.month;
@@ -424,6 +431,7 @@ export class Fleet {
       phase: (hashSeed(industry, 5, L.id === 'yours' ? 1 : 2) % 628) / 100,
       listSide: (hashSeed(industry, 8) % 2) * 2 - 1,
       strike: null,
+      cell: 0,
       hit: new HitWaves(),
       wDrawn: 0,
       drawn: { x: 0, y: 0, topX: 0, topY: 0, sternX: 0, sternY: 0, bowX: 0, bowY: 0, pitch: 0 },
@@ -631,6 +639,7 @@ export class Fleet {
         a.y = this.rowAt(L, a.station);
         a.hd = 0;
         a.flagA = isFlag;
+        a.cell = 0;
         a.speed = cv && cv.dRate > 0 ? 30 : 0;
         a.x = X + a.off;
         continue;
@@ -640,6 +649,12 @@ export class Fleet {
         a.dd += clamp((b.drawdown - a.dd) * kC, -0.3 * dt, 0.3 * dt);
       }
       this.rig(a, dt);
+      // its storm cell: gathering over half a second while a strike is coming or its bolt is live, thinning after
+      const cellOn = (this.strikeSoon.has(ind) && a.mode === 'at') || (a.strike !== null && this.tSec - a.strike.t0 < 0.9);
+      a.cell = clamp(a.cell + (cellOn ? dt / 0.5 : -dt / 1.4), 0, 1);
+      // (and whole a tenth of a second before its bolt lands, on the bolt's own clock: on a slow page or at 5x, eased
+      // by the frame's capped step alone, it was still gathering when the bolt left it)
+      if (a.strike && this.tSec < a.strike.t0 + 0.9) a.cell = Math.max(a.cell, clamp(1 - (a.strike.t0 - 0.1 - this.tSec) / 0.3, 0, 1));
       if (b && a.mode === 'at') a.hit.launch(this.month, b.fall, b.fallsAhead, hashSeed(ind, 9), false);
       a.hit.update(dt, this.pace, this.month, { bowX: a.x + 50 * L.scale, hull: 101 * L.scale, leftX: view.x0 });
       if (bT >= 0) a.back = clamp(a.back + clamp(bT - a.back, -dt / POSTURE_S, dt / POSTURE_S), 0, 1);

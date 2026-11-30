@@ -182,7 +182,9 @@ export class Squalls {
     ctx.save();
     ctx.globalAlpha = 0.92 * alpha;
     ctx.translate(x, base);
-    ctx.scale((flip ? -1 : 1) * 0.98 * s, 0.86 * s);
+    // (tall, so its body runs up past the picture's top and only its heavy underside hangs in view: drawn whole inside
+    // the picture it read as a flat pancake of cloud)
+    ctx.scale((flip ? -1 : 1) * 1.1 * s, 1.5 * s);
     ctx.drawImage(c.lv[0]!, c.ox, c.oy, c.w, c.h);
     ctx.restore();
     ctx.globalAlpha = 1;
