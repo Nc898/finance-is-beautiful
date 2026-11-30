@@ -13,7 +13,7 @@
  */
 import { Rand, clamp } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
-import { makeCanvas } from './cpu';
+import { makeCanvas, toGpu } from './cpu';
 import { HORIZON, PAINT, depthScale } from './geom';
 import { granulate, ribbon, spriteCtx } from './boatInk';
 import { archLine, brushBand, brushProfile, bloom } from './paintkit';
@@ -270,7 +270,7 @@ export class SeaMarks {
       const { cv, ctx } = spriteCtx(w, h, mq, 0, 0);
       paint(ctx, new Rand(seed));
       granulate(cv, seed, mq, 0.5);
-      return { cv, w, h };
+      return { cv: toGpu(cv), w, h };
     };
     for (let i = 0; i < 5; i++) {
       // a long swell streak: a dragged stroke of slate with a lifted edge on its lit upper side

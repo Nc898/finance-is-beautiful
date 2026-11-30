@@ -24,3 +24,16 @@ export function makeDrawCanvas(w: number, h: number): HTMLCanvasElement {
   c.height = Math.max(1, Math.round(h));
   return c;
 }
+
+/**
+ * A finished painting, copied once to a canvas the GPU keeps, for drawing every frame. A makeCanvas painting drawn into
+ * the page's canvas is uploaded to the GPU again at each draw: at 2x (a dense screen) the sky's clouds, the waves, the
+ * sea's marks and the veil came to about 12 million pixels a frame that way, and the page ran at about 23 fps
+ * (2026-11-30, the owner: "wave frame rate needs to be worked on during movement"). Only for paintings that are
+ * never painted on or read back again.
+ */
+export function toGpu(c: HTMLCanvasElement): HTMLCanvasElement {
+  const g = makeDrawCanvas(c.width, c.height);
+  g.getContext('2d')!.drawImage(c, 0, 0);
+  return g;
+}

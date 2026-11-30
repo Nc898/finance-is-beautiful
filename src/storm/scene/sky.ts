@@ -8,7 +8,7 @@
  */
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
-import { makeCanvas } from './cpu';
+import { makeCanvas, toGpu } from './cpu';
 import { HORIZON, PAINT } from './geom';
 import { SEPIA, granulate, inkDashes, ribbon, spriteCtx } from './boatInk';
 import { SoftLayer } from './paintkit';
@@ -367,7 +367,7 @@ export class Sky {
         const [w, h] = list[i]!;
         const k = tone === 'heavy' ? 1.1 : 1;
         const cv = (tone === 'heavy' ? paintMass : paintCloud)(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone);
-        this.sets[tone].push({ cv, lv: cloudLevels(cv), w: w * k, h: h * k, tone });
+        this.sets[tone].push({ cv, lv: cloudLevels(cv).map(toGpu), w: w * k, h: h * k, tone });
         await tick();
         if (!alive()) return;
       }
@@ -436,6 +436,7 @@ export class Sky {
     veil.ctx.setTransform(1, 0, 0, 1, 0, 0);
     veil.ctx.putImageData(vimg, 0, 0);
     veil.ctx.restore();
+    veil.freeze();
     this.veil = veil;
     // one rain shaft (a soft slanted band, drawn at several widths)
     const sw = 170;

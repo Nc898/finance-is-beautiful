@@ -10,6 +10,7 @@ import { Rand } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
 import { granulate, paintForm, smoothPoly, spriteCtx, type Pt } from './boatInk';
 import { archLine, brushBand, brushProfile } from './paintkit';
+import { toGpu } from './cpu';
 
 export type WaveKind = 'swell' | 'steep' | 'break';
 export interface WaveSpr {
@@ -180,7 +181,7 @@ function paintWave(kind: WaveKind, seed: number, q: number): WaveSpr {
   c.fillRect(x1 - 70, 0, 80, WAVE_H);
   c.restore();
   granulate(cv, seed, q, 0.5);
-  return { cv, w: WAVE_W, h: WAVE_H, xc, base: B };
+  return { cv: toGpu(cv), w: WAVE_W, h: WAVE_H, xc, base: B };
 }
 
 /**
@@ -284,7 +285,7 @@ function paintCrest(kind: WaveKind, len: number, seed: number, q: number): Crest
   }
   c.restore();
   granulate(cv, seed, q, 0.45);
-  return { cv, w: W, h: CREST_H, xc: W / 2, base: B, len };
+  return { cv: toGpu(cv), w: W, h: CREST_H, xc: W / 2, base: B, len };
 }
 
 /** green water coming over a bow: its lit upper edge rolling toward the left, a foam fringe, falling in streaks */
@@ -302,7 +303,7 @@ function paintSheet(seed: number, q: number): WaveSpr {
   }
   for (let k = 0; k < 16; k++) dab(c, r.range(12, W - 14), r.range(26, H - 8), r.range(0.8, 2), r.range(2, 7), r.range(0.25, 0.5), r.range(-0.2, 0.2));
   granulate(cv, seed, q, 0.5);
-  return { cv, w: W, h: H, xc: 0, base: H };
+  return { cv: toGpu(cv), w: W, h: H, xc: 0, base: H };
 }
 
 /** a cloud of spray: drops and a few fine streaks, brighter at its core */
@@ -320,7 +321,7 @@ function paintPuff(seed: number, q: number): WaveSpr {
   c.ellipse(S / 2, S / 2, S * 0.28, S * 0.22, 0.4, 0, Math.PI * 2);
   c.fill();
   granulate(cv, seed, q, 0.35);
-  return { cv, w: S, h: S, xc: S / 2, base: S / 2 };
+  return { cv: toGpu(cv), w: S, h: S, xc: S / 2, base: S / 2 };
 }
 
 export async function paintWaveArt(q: number, tick: () => Promise<void>): Promise<WaveArt> {

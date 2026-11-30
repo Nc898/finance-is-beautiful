@@ -8,7 +8,7 @@
  */
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { rgba, tracePoly } from '../../scene/watercolor';
-import { makeCanvas } from './cpu';
+import { makeCanvas, toGpu } from './cpu';
 import { HORIZON, LANES } from './geom';
 import { INK, toPart, type Part } from './boatArt';
 import { granulate, paintForm, spriteCtx } from './boatInk';
@@ -138,7 +138,8 @@ export class Squalls {
     this.clouds = [];
     const cq = Math.min(1, q * 0.55);
     for (let k = 0; k < 2; k++) {
-      this.clouds.push(paintCloud(cq, k));
+      const c = paintCloud(cq, k);
+      this.clouds.push({ ...c, lv: c.lv.map(toGpu) });
       await tick();
     }
   }

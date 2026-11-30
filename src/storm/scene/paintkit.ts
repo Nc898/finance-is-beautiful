@@ -7,7 +7,7 @@
  */
 import { Rand } from '../../scene/prng';
 import { deform, rgba, tracePoly } from '../../scene/watercolor';
-import { makeCanvas } from './cpu';
+import { makeCanvas, toGpu } from './cpu';
 
 export type Pt = [number, number];
 
@@ -70,7 +70,7 @@ export const brushProfile = (peak: number, head = 0.18) => (t: number): number =
  * upscaled with smoothing: every shape comes out soft-edged, like paint bleeding into a wet surface.
  */
 export class SoftLayer {
-  readonly cv: HTMLCanvasElement;
+  cv: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
   constructor(
     readonly x0: number,
@@ -82,6 +82,10 @@ export class SoftLayer {
     this.cv = makeCanvas(Math.ceil(w * res), Math.ceil(h * res));
     this.ctx = this.cv.getContext('2d')!;
     this.ctx.setTransform(res, 0, 0, res, -x0 * res, -y0 * res);
+  }
+  /** once it is painted for good: its pixels on the GPU, so compositing it each frame is a texture draw (toGpu) */
+  freeze(): void {
+    this.cv = toGpu(this.cv);
   }
   /** composite into a target whose current transform maps world units */
   draw(target: CanvasRenderingContext2D, alpha = 1, comp: GlobalCompositeOperation = 'source-over'): void {
