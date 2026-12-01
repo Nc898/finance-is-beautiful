@@ -294,6 +294,10 @@ export class Fleet {
    */
   async prepare(q: number, tick: () => Promise<void>, alive: () => boolean, first: number[]): Promise<void> {
     this.q = Math.min(q, 2.2);
+    const T0 = performance.now();
+    const lap = (name: string): void => {
+      if (import.meta.env.DEV) console.debug(`storm fleet ${name}: ${Math.round(performance.now() - T0)} ms`);
+    };
     const P = this.painter;
     P.q = this.q;
     this.arts.clear();
@@ -303,11 +307,15 @@ export class Fleet {
     P.damage = paintDamage(this.q);
     this.flags = { yours: paintFlag(this.q, FLAG_COLORS.yours, 1), market: paintFlag(this.q, FLAG_COLORS.market, 2) };
     await tick();
+    lap('cargo, water, damage, flags');
     await this.ship.prepare(this.q, tick, P.water, this.flags.market);
+    lap('ship');
     await tick();
     await this.squalls.prepare(this.q, tick);
+    lap('squalls');
     this.waves = await paintWaveArt(this.q, tick);
     this.ship.waves = this.waves;
+    lap('waves');
     const order: number[] = [...new Set([...first, ...Array.from({ length: 49 }, (_, i) => i)])].filter((i) => i >= 0 && i < 49);
     const paintOne = (i: number): void => {
       this.arts.set(i, paintBoat(specFor(i), this.q));
@@ -323,6 +331,7 @@ export class Fleet {
         await tick();
       }
     }
+    lap(`${first.length} boats`);
     // the turning views: twelve angles of each kind of boat, painted once (a boat's own views are these in its colours)
     P.bases.clear();
     const vq = Math.min(this.q, 1.7);
@@ -335,6 +344,7 @@ export class Fleet {
       }
       P.bases.set(deck, list);
     }
+    lap('turning views');
     const rest = order.filter((i) => !this.arts.has(i));
     void (async () => {
       for (const i of rest) {

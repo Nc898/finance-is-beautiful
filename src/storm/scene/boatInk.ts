@@ -410,21 +410,29 @@ export function granulate(cv: HTMLCanvasElement, seed: number, q: number, amt = 
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   };
+  // (the coarse grain once per cell of a row, and no clamps: the pixel array clamps and rounds what it is given. The
+  // same bytes as before, checked; about 12% faster: the per-pixel hash is most of the cost. It was the largest single
+  // cost of the load, 2026-11-30)
+  const cols = Math.ceil(W / cell);
+  const coarse = new Float64Array(cols);
+  let rowCy = -1;
   for (let y = 0; y < H; y++) {
     const cy = Math.floor(y / cell) + 3;
-    for (let x = 0; x < W; x++) {
-      const i = (y * W + x) * 4;
+    if (cy !== rowCy) {
+      rowCy = cy;
+      for (let c = 0; c < cols; c++) coarse[c] = hsh(c + 7, cy) * 0.55;
+    }
+    let i = y * W * 4;
+    for (let x = 0; x < W; x++, i += 4) {
       const al = d[i + 3]!;
       if (al === 0) continue;
-      const lo = hsh(Math.floor(x / cell) + 7, cy);
-      const hi = hsh(x, y);
-      const nn = lo * 0.55 + hi * 0.45;
+      const nn = coarse[Math.floor(x / cell)]! + hsh(x, y) * 0.45;
       const gr = nn - 0.5;
-      d[i + 3] = clamp(al * (1 + gr * 0.42 * amt) - (nn < 0.2 ? 8 * amt : 0), 0, 255);
+      d[i + 3] = al * (1 + gr * 0.42 * amt) - (nn < 0.2 ? 8 * amt : 0);
       const sh = 1 - gr * 0.12 * amt;
-      d[i] = clamp(d[i]! * sh, 0, 255);
-      d[i + 1] = clamp(d[i + 1]! * sh, 0, 255);
-      d[i + 2] = clamp(d[i + 2]! * sh, 0, 255);
+      d[i] = d[i]! * sh;
+      d[i + 1] = d[i + 1]! * sh;
+      d[i + 2] = d[i + 2]! * sh;
     }
   }
   ctx.putImageData(img, rx, ry);

@@ -152,12 +152,14 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const sk = new Sky();
       await sk.prepare(q, tick, alive);
       if (!alive()) return;
+      lap('sky alone');
       await fleet.prepare(q, tick, alive, last?.yours?.boats.map((b) => b.industry) ?? []);
       lap('sky');
       if (!alive()) return;
       fleet.attach();
       await weather.prepare(q, tick);
       if (!alive()) return;
+      lap('weather');
       const mk = new SeaMarks();
       mk.setCoast(coast);
       await mk.prepare(q, tick, alive);
