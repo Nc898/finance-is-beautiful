@@ -1,5 +1,6 @@
 /**
- * A return visit's copy of the scene's slowest paintings (the home port, the coast), kept in the visitor's own browser
+ * A return visit's copy of the scene's paintings (the home port, the coast, the sea and sky, the boats and the ship, the
+ * fishermen and their gear), kept in the visitor's own browser
  * (IndexedDB; nothing is sent anywhere), so the second visit restores them instead of painting them again. What is kept
  * is the canvases' exact pixels, gzipped, with the plain data painted alongside them (where the chimneys stand, and so
  * on). Each copy is keyed to the site's source (vite.config.ts hashes it into __STORM_ART__: any change to the code
@@ -8,7 +9,7 @@
  * written after the page shows, in idle time. Off in development, where the code changes under it (localStorage
  * 'storm-art-cache' = '1' turns it on, for testing). (2026-11-30, the owner: "Cache for return visits")
  */
-import { makeCanvas } from './cpu';
+import { makeCanvas, onGpu, toGpu } from './cpu';
 
 declare const __STORM_ART__: string;
 
@@ -65,32 +66,51 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>((res) => setTimeout(() => res(null), ms))]);
 }
 
+/**
+ * Every copy kept for this code, read once per page (one read of the store: the pixels themselves stay in it until a
+ * copy is unpacked, which loadArt does). Null when the store cannot be read.
+ */
+let shelf: Promise<Map<string, Entry> | null> | null = null;
+function kept(): Promise<Map<string, Entry> | null> {
+  shelf ??= (async (): Promise<Map<string, Entry> | null> => {
+    const db = await within(open(), 3000);
+    if (!db) return null;
+    const all = await within(
+      new Promise<Entry[]>((res, rej) => {
+        const rq = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+        rq.onsuccess = () => res(rq.result as Entry[]);
+        rq.onerror = () => rej(rq.error);
+      }),
+      4000,
+    );
+    if (!all) return null;
+    return new Map(all.filter((e) => e.ver === VERSION).map((e) => [e.key, e]));
+  })().catch(() => null);
+  return shelf;
+}
+
+/** in development, the keys not restored (localStorage 'storm-art-cache-skip', a pattern): for finding which copy differs */
+function skipped(key: string): boolean {
+  if (!import.meta.env.DEV) return false;
+  try {
+    const p = localStorage.getItem('storm-art-cache-skip');
+    return !!p && new RegExp(p).test(key);
+  } catch {
+    return false;
+  }
+}
+
 /** the copies kept under these keys (a key with none, or with one from other code, is left out) */
 export async function loadArt<M>(keys: string[]): Promise<Map<string, Restored<M>>> {
   const out = new Map<string, Restored<M>>();
   if (!keys.length || !artCacheOn()) return out;
   try {
-    const db = await within(open(), 3000);
-    if (!db) return out;
-    const recs = await within(
-      new Promise<(Entry | undefined)[]>((res, rej) => {
-        const tx = db.transaction(STORE, 'readonly');
-        const st = tx.objectStore(STORE);
-        const got: (Entry | undefined)[] = new Array(keys.length);
-        keys.forEach((k, j) => {
-          const rq = st.get(k);
-          rq.onsuccess = () => (got[j] = rq.result as Entry | undefined);
-        });
-        tx.oncomplete = () => res(got);
-        tx.onerror = () => rej(tx.error);
-        tx.onabort = () => rej(tx.error);
-      }),
-      4000,
-    );
-    if (!recs) return out;
+    const all = await kept();
+    if (!all) return out;
     await Promise.all(
-      recs.map(async (r) => {
-        if (!r || r.ver !== VERSION) return;
+      keys.map(async (k) => {
+        const r = all.get(k);
+        if (!r || skipped(k)) return;
         const canvases: HTMLCanvasElement[] = [];
         for (const im of r.imgs) {
           const buf = await new Response(im.data.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -119,6 +139,104 @@ export function keepArt(key: string, meta: unknown, canvases: HTMLCanvasElement[
   queue.push({ key, meta: structuredClone(meta), canvases });
 }
 
+/* ---------------------------------------------------------------- whole sprite sets */
+
+/** where a canvas stood in a packed value (its index among the value's canvases) */
+const SLOT = '__keptCanvas';
+interface Packed {
+  shape: unknown;
+  /** which of the canvases lived on the GPU (cpu.ts makeDrawCanvas): put back there on restoring */
+  gpu: boolean[];
+}
+
+/**
+ * Keep a painted value for the next visit: anything made of numbers, strings, booleans, arrays, plain objects and
+ * canvases (a sprite set, a cloud and its sizes). Its shape is kept as it is now, the same canvas or object in two
+ * places stays the same one; the canvases' pixels are read when the copies are written. A value holding anything else
+ * (a function, a class's instance) is not kept.
+ */
+export function keepValue(key: string, value: unknown): void {
+  if (!artCacheOn()) return;
+  const canvases: HTMLCanvasElement[] = [];
+  const gpu: boolean[] = [];
+  const seen = new Map<object, unknown>();
+  const walk = (x: unknown): unknown => {
+    if (typeof x === 'function' || typeof x === 'symbol' || typeof x === 'bigint') throw new Error('a ' + typeof x);
+    if (x === null || typeof x !== 'object') return x;
+    const s = seen.get(x);
+    if (s !== undefined) return s;
+    if (x instanceof HTMLCanvasElement) {
+      const ref = { [SLOT]: canvases.length };
+      canvases.push(x);
+      gpu.push(onGpu.has(x));
+      seen.set(x, ref);
+      return ref;
+    }
+    if (Array.isArray(x)) {
+      const a: unknown[] = new Array(x.length);
+      seen.set(x, a);
+      for (let i = 0; i < x.length; i++) a[i] = walk(x[i]);
+      return a;
+    }
+    const proto = Object.getPrototypeOf(x) as object | null;
+    if (proto !== Object.prototype && proto !== null) throw new Error('a ' + ((x as object).constructor?.name ?? 'class'));
+    const o: { [k: string]: unknown } = {};
+    seen.set(x, o);
+    for (const [k, v] of Object.entries(x)) o[k] = walk(v);
+    return o;
+  };
+  try {
+    const p: Packed = { shape: walk(value), gpu };
+    keepArt(key, p, canvases);
+  } catch (e) {
+    if (import.meta.env.DEV) console.warn('storm art cache: ' + key + ' not kept (' + (e as Error).message + ')');
+  }
+}
+
+/** a value kept by keepValue, as it was (its GPU canvases back on the GPU), or null to paint it */
+export async function restoreValue<T>(key: string): Promise<T | null> {
+  const got = (await loadArt<Packed>([key])).get(key);
+  if (!got) return null;
+  const { shape, gpu } = got.meta;
+  const cvs = got.canvases.map((c, i) => (gpu[i] ? toGpu(c) : c));
+  const seen = new Map<object, unknown>();
+  const walk = (x: unknown): unknown => {
+    if (x === null || typeof x !== 'object') return x;
+    const s = seen.get(x);
+    if (s !== undefined) return s;
+    if (SLOT in x) {
+      const c = cvs[(x as { [SLOT]: number })[SLOT]];
+      if (!c) throw new Error('a canvas missing');
+      seen.set(x, c);
+      return c;
+    }
+    if (Array.isArray(x)) {
+      const a: unknown[] = new Array(x.length);
+      seen.set(x, a);
+      for (let i = 0; i < x.length; i++) a[i] = walk(x[i]);
+      return a;
+    }
+    const o: { [k: string]: unknown } = {};
+    seen.set(x, o);
+    for (const [k, v] of Object.entries(x)) o[k] = walk(v);
+    return o;
+  };
+  try {
+    return walk(shape) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** a painted value as kept from an earlier visit, or painted now (and kept for the next) */
+export async function paintedOnce<T>(key: string, paint: () => T | Promise<T>): Promise<T> {
+  const k = await restoreValue<T>(key);
+  if (k !== null) return k;
+  const v = await paint();
+  if (v !== null && v !== undefined) keepValue(key, v);
+  return v;
+}
+
 /** a moment between slices of the work, when the browser has one */
 const idle = (): Promise<void> =>
   new Promise((res) => {
@@ -133,14 +251,25 @@ const idle = (): Promise<void> =>
  */
 async function packed(cv: HTMLCanvasElement): Promise<Blob> {
   const { width: w, height: h } = cv;
-  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  // a canvas on the GPU is copied out once (each read of it in bands would be a stall, and the browser may give up
+  // keeping it on the GPU)
+  let g: CanvasRenderingContext2D | null = null;
+  const src = (): CanvasRenderingContext2D => {
+    if (g) return g;
+    if (onGpu.has(cv)) {
+      const c = makeCanvas(w, h);
+      g = c.getContext('2d')!;
+      g.drawImage(cv, 0, 0);
+    } else g = cv.getContext('2d', { willReadFrequently: true })!;
+    return g;
+  };
   const cs = new CompressionStream('gzip');
   const out = new Response(cs.readable).blob();
   const wr = cs.writable.getWriter();
   const band = Math.max(8, Math.floor(400_000 / Math.max(1, w * 4)));
   for (let y = 0; y < h; y += band) {
     const bh = Math.min(band, h - y);
-    const px = g.getImageData(0, y, w, bh).data;
+    const px = src().getImageData(0, y, w, bh).data;
     await wr.write(new Uint8Array(px.buffer, px.byteOffset, px.byteLength));
     await idle();
   }

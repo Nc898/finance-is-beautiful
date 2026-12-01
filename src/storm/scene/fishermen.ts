@@ -23,6 +23,7 @@ import { FIGURE_SPOTS, QUAY_FRONT, QUAY_STEPS } from './geom';
 import { CART_HOME, quayK } from './quay';
 import { Figure, type Held, type W3 } from './fisherFigure';
 import { buildFisherSet, fillHoods, fillViews, type FisherId } from './fisherArt';
+import { artKey, paintedOnce } from './artCache';
 import { BOX, CART, boxSprites, boxView, cartSprites, drawDrape, netSprites, puntSprites, put, type BoxSet, type CartSprites, type NetSprites, type PuntSprites } from './harborProps';
 import type { Env } from './env';
 import type { FrontFacade } from './buildings';
@@ -269,11 +270,12 @@ export class HarborLife {
     if (!ss || !check()) return;
     this.skipper.sprites(ss);
     const qm = q * pxm(760) * 1.6;
-    this.boxes = boxSprites(qm);
-    this.cartS = cartSprites(qm);
+    // (as kept from an earlier visit at this size, artCache.ts)
+    this.boxes = await paintedOnce(artKey('props-boxes', qm), () => boxSprites(qm));
+    this.cartS = await paintedOnce(artKey('props-cart', qm), () => cartSprites(qm));
     await tick();
-    this.puntS = puntSprites(qm);
-    this.netS = netSprites(qm);
+    this.puntS = await paintedOnce(artKey('props-punt', qm), () => puntSprites(qm));
+    this.netS = await paintedOnce(artKey('props-net', qm), () => netSprites(qm));
     this.ready = true;
   }
 

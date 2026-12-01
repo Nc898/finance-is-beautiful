@@ -38,6 +38,7 @@
 import type { Convoy, StormFrame } from '../types';
 import { DAMAGE, SQUALL_FALL } from '../types';
 import { clamp, hashSeed } from '../../scene/prng';
+import { artKey, keepValue, paintedOnce, restoreValue } from './artCache';
 import { LANES, LIGHTHOUSE, QUAY_FRONT, boatScale, courseX, homeX, homeY } from './geom';
 import { boltTop, cellBase, type Strike } from './lightning';
 import { paintBoat, paintCargo, paintWater, specFor, type BoatArt, type Part } from './boatArt';
@@ -313,17 +314,31 @@ export class Fleet {
     await tick();
     await this.squalls.prepare(this.q, tick);
     lap('squalls');
+    // (painted every visit, not kept for the next as the rest is: they live on the GPU, and reading some thirty of them
+    // back to keep them cost the first visit a dropped frame now and then, for a tenth of a second saved)
     this.waves = await paintWaveArt(this.q, tick);
     this.ship.waves = this.waves;
     lap('waves');
     const order: number[] = [...new Set([...first, ...Array.from({ length: 49 }, (_, i) => i)])].filter((i) => i >= 0 && i < 49);
-    const paintOne = (i: number): void => {
-      this.arts.set(i, paintBoat(specFor(i), this.q));
+    const setArt = (i: number, art: BoatArt): void => {
+      this.arts.set(i, art);
       for (const l of [this.lanes.yours, this.lanes.market]) {
         const a = l.agents.get(i);
-        if (a) a.art = this.arts.get(i)!;
+        if (a) a.art = art;
       }
     };
+    const boatKey = (i: number): string => artKey(`boat-${i}`, this.q);
+    const paintOne = (i: number): void => {
+      const art = paintBoat(specFor(i), this.q);
+      setArt(i, art);
+      keepValue(boatKey(i), art);
+    };
+    // every boat as kept from an earlier visit at this size (artCache.ts), all at once: the ones not kept are painted
+    // as before, those sailing first now and the rest in small slices
+    for (const [i, art] of await Promise.all(order.map(async (i) => [i, await restoreValue<BoatArt>(boatKey(i))] as const))) {
+      if (art) setArt(i, art);
+    }
+    if (!alive()) return;
     for (const i of first) {
       if (!alive()) return;
       if (!this.arts.has(i)) {
@@ -339,7 +354,8 @@ export class Fleet {
       const list: BaseView[] = [];
       for (const phi of VIEW_ANGLES) {
         if (!alive()) return;
-        list.push(paintBase(deck, vq, phi));
+        // (as kept from an earlier visit at this size, artCache.ts)
+        list.push(await paintedOnce(artKey(`view-${deck}-${phi.toFixed(4)}`, vq), () => paintBase(deck, vq, phi)));
         await tick();
       }
       P.bases.set(deck, list);

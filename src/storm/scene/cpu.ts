@@ -22,8 +22,12 @@ export function makeDrawCanvas(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w));
   c.height = Math.max(1, Math.round(h));
+  onGpu.add(c);
   return c;
 }
+
+/** the canvases made by makeDrawCanvas (a return visit's copy of one is put back on the GPU: artCache.ts) */
+export const onGpu = new WeakSet<HTMLCanvasElement>();
 
 /**
  * A finished painting, copied once to a canvas the GPU keeps, for drawing every frame. A makeCanvas painting drawn into

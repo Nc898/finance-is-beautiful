@@ -19,6 +19,7 @@
 import { Rand } from '../../scene/prng';
 import { tracePoly } from '../../scene/watercolor';
 import { makeCanvas } from './cpu';
+import { artKey, keepValue, restoreValue } from './artCache';
 import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 
@@ -1058,6 +1059,14 @@ export function buildFisherSet(id: FisherId, q: number, tick: () => Promise<void
   const p = pending.get(key);
   if (p) return p;
   const run = (async (): Promise<Sprites | null> => {
+    // as kept from an earlier visit at this size (artCache.ts): the set as this leaves it (fillViews and fillHoods
+    // paint the rest after the page shows, as they do on a first visit)
+    const keepKey = artKey(`fisher-${id}`, q);
+    const kept = await restoreValue<Sprites>(keepKey);
+    if (kept) {
+      sets.set(key, kept);
+      return kept;
+    }
     const L = lookFor(id);
     // every fourth view now (each in-between one stood in for by its nearest until fillViews paints it, after the page
     // shows: at these figures' size the stand-in is a slightly coarser turn for the first second or two)
@@ -1110,6 +1119,7 @@ export function buildFisherSet(id: FisherId, q: number, tick: () => Promise<void
       elbow: arm.elbow,
     };
     sets.set(key, s);
+    keepValue(keepKey, s);
     return s;
   })();
   pending.set(key, run);

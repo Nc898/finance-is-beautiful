@@ -9,6 +9,7 @@
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
 import { makeCanvas, toGpu } from './cpu';
+import { artKey, keepValue, paintedOnce, restoreValue } from './artCache';
 import { HORIZON, PAINT } from './geom';
 import { SEPIA, granulate, inkDashes, ribbon, spriteCtx } from './boatInk';
 import { SoftLayer } from './paintkit';
@@ -366,7 +367,10 @@ export class Sky {
       for (let i = 0; i < list.length; i++) {
         const [w, h] = list[i]!;
         const k = tone === 'heavy' ? 1.1 : 1;
-        const cv = (tone === 'heavy' ? paintMass : paintCloud)(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone);
+        // (as kept from an earlier visit at this size, artCache.ts)
+        const cv = await paintedOnce(artKey(`sky-${tone}-${i}`, cq), () =>
+          (tone === 'heavy' ? paintMass : paintCloud)(7000 + i * 31 + (tone === 'heavy' ? 500 : 0), w * k, h * k, cq, tone),
+        );
         this.sets[tone].push({ cv, lv: cloudLevels(cv).map(toGpu), w: w * k, h: h * k, tone });
         await tick();
         if (!alive()) return;
@@ -408,6 +412,21 @@ export class Sky {
     const vh = HORIZON - PAINT.y0 + 30;
     const vres = 0.25;
     const veil = new SoftLayer(PAINT.x0, PAINT.y0, vw, vh, vres);
+    // (its pixels as kept from an earlier visit, artCache.ts: the same at every size)
+    const veilKey = artKey('sky-veil', vres);
+    const keptVeil = await restoreValue<HTMLCanvasElement>(veilKey);
+    if (keptVeil && keptVeil.width === veil.cv.width && keptVeil.height === veil.cv.height) veil.cv = keptVeil;
+    else {
+      this.paintVeil(veil, vres);
+      keepValue(veilKey, veil.cv);
+    }
+    veil.freeze();
+    this.veil = veil;
+    this.paintShaft(rnd);
+  }
+
+  /** the veil's noise field, into its layer */
+  private paintVeil(veil: SoftLayer, vres: number): void {
     const vn = makeNoise2D(5151);
     const vimg = veil.ctx.createImageData(veil.cv.width, veil.cv.height);
     const VW = veil.cv.width;
@@ -436,9 +455,10 @@ export class Sky {
     veil.ctx.setTransform(1, 0, 0, 1, 0, 0);
     veil.ctx.putImageData(vimg, 0, 0);
     veil.ctx.restore();
-    veil.freeze();
-    this.veil = veil;
-    // one rain shaft (a soft slanted band, drawn at several widths)
+  }
+
+  /** one rain shaft (a soft slanted band, drawn at several widths) */
+  private paintShaft(rnd: Rand): void {
     const sw = 170;
     const sh = 220;
     const sc = makeCanvas(sw * 0.5, sh * 0.5);

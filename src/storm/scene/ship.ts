@@ -21,6 +21,7 @@ import { clamp } from '../../scene/prng';
 import { DAMAGE, type Convoy } from '../types';
 import { LANES, courseX } from './geom';
 import { makeDrawCanvas, partToGpu } from './cpu';
+import { artKey, paintedOnce } from './artCache';
 import { swellAt, swellSlope } from './sea';
 import { HitWaves } from './waves';
 import type { WaveArt } from './waveArt';
@@ -298,7 +299,8 @@ export class MarketShip {
     this.water = water;
     this.flag = flag ? partToGpu(flag) : null;
     // (the parts drawn live each frame, on the GPU: drawn from CPU canvases they were uploaded again at every draw)
-    const art = await paintShipArt(Math.min(q, 2.2), tick);
+    // (as kept from an earlier visit at this size, artCache.ts: the art before its parts go to the GPU)
+    const art = await paintedOnce(artKey('ship', Math.min(q, 2.2)), () => paintShipArt(Math.min(q, 2.2), tick));
     for (const id of ['fore', 'main'] as const) art.square[id] = art.square[id].map((s) => ({ ...s, cloth: partToGpu(s.cloth), tears: partToGpu(s.tears) }));
     art.bunt = partToGpu(art.bunt);
     art.rolls = art.rolls.map(partToGpu);

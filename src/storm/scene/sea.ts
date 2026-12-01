@@ -14,6 +14,7 @@
 import { Rand, clamp } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
 import { makeCanvas, toGpu } from './cpu';
+import { artKey, keepValue, restoreValue } from './artCache';
 import { HORIZON, PAINT, depthScale } from './geom';
 import { granulate, ribbon, spriteCtx } from './boatInk';
 import { archLine, brushBand, brushProfile, bloom } from './paintkit';
@@ -71,6 +72,17 @@ export class SeaWash {
     const P = PAINT.x1 - PAINT.x0;
     const y0 = this.y0;
     const y1 = PAINT.y1;
+    // as kept from an earlier visit at this size (artCache.ts): the tile and the sheen before they went to the GPU
+    const key = artKey('sea-wash', res);
+    const kept = await restoreValue<{ tile: HTMLCanvasElement; sheen: { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number } }>(key);
+    if (kept) {
+      this.sheen = { ...kept.sheen, cv: toGpu(kept.sheen.cv) };
+      this.tile = toGpu(kept.tile);
+      this.res = res;
+      this.P = P;
+      this.y1 = y1;
+      return;
+    }
     const cv = makeCanvas(Math.ceil((P + 2 * WM) * res), Math.ceil((y1 - y0) * res));
     const ctx = cv.getContext('2d')!;
     ctx.setTransform(res, 0, 0, res, WM * res, -y0 * res);
@@ -151,6 +163,7 @@ export class SeaWash {
         brushBand(sg, archLine(px, py, len, 0.4 * sc, 0.5 * sc, rnd.range(0, 6), 6), brushProfile((0.8 + 3 * sc) * rnd.range(0.6, 1.1), 0.3), '#FBF9F0', rnd.range(0.25, 0.55), rnd, { layers: 2, bristles: 1 });
       }
       this.sheen = { cv: toGpu(scv), x: sx0, y: sy0, w: sw, h: sh };
+      keepValue(key, { tile: cv, sheen: { cv: scv, x: sx0, y: sy0, w: sw, h: sh } });
     }
     // (drawn into the panned band whenever it is rebuilt, which while the camera moves is often: from the GPU)
     this.tile = toGpu(cv);
