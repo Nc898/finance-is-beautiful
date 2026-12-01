@@ -8,6 +8,7 @@
  */
 import { Rand } from '../../scene/prng';
 import { rgba } from '../../scene/watercolor';
+import { artKey, keepArt, loadArt } from './artCache';
 import { makeCanvas } from './cpu';
 import { pen } from './art';
 import { brush, mix, paintForm, speckle } from './boatInk';
@@ -65,8 +66,32 @@ export const HARBOR_GEOM: HarborGeom[] = HARBOR_TOWNS.map((t) => {
     label: t.label,
     lamp: { lampX: 0, lampY: 0 },
   };
+  const L = headLight(g);
+  g.lamp = { lampX: L.lampX, lampY: L.lampY };
   return g;
 });
+
+/**
+ * The light on a breakwater's round head (world): the drum's radius, the tower standing on it (harborWorks.ts head
+ * paints them), and its lantern, 3 below the tower's top (mole.ts paintLighthouse). Worked out from the harbor's shape
+ * alone, so the lantern's glow is there whether or not the tile with the head has been painted (or was kept from an
+ * earlier visit, artCache.ts); it was set by painting the head, and stood at the world's corner until then.
+ */
+export function headLight(h: Pick<HarborGeom, 'head' | 'wallTop' | 'big'>): {
+  r: number;
+  x: number;
+  baseY: number;
+  height: number;
+  baseW: number;
+  lampX: number;
+  lampY: number;
+} {
+  const r = h.big ? 15 : 12;
+  const x = h.head - r * 0.4;
+  const baseY = h.wallTop - 3;
+  const height = h.big ? 120 : 74;
+  return { r, x, baseY, height, baseW: h.big ? 30 : 22, lampX: x, lampY: baseY - height + 3 };
+}
 
 /** what the towns leave for the scene: their chimneys (for smoke) and panes (lit at dusk), filled as they are painted */
 export const HARBOR_LIFE: { chimneys: Chimney[]; panes: Pane[] } = { chimneys: [], panes: [] };
@@ -131,14 +156,41 @@ export function nameBoard(ctx: CanvasRenderingContext2D, cx: number, foot: numbe
 }
 
 /** each town painted once at the tiles' scale (a long job: done at load, then every tile it reaches copies it) */
-const townCache = new Map<number, { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number; R: number }>();
-function townCanvas(h: HarborGeom, i: number, R: number): { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number } {
+interface TownLife {
+  chimneys: Chimney[];
+  panes: Pane[];
+}
+interface Town {
+  cv: HTMLCanvasElement;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  R: number;
+  /** the chimneys and panes painted with it */
+  life: TownLife;
+}
+const townCache = new Map<number, Town>();
+const townReady = (i: number, R: number): boolean => {
+  const c = townCache.get(i);
+  return !!c && Math.abs(c.R - R) < 1e-3;
+};
+/** a town's rect (world) */
+const townRect = (h: HarborGeom): { x: number; y: number; w: number; h: number } => ({ x: h.x0 - 80, y: h.frontY - 420, w: h.x1 - h.x0 + 160, h: 450 });
+/** a town's painting into the cache, and its chimneys and panes into the harbors' life (once) */
+function placeTown(h: HarborGeom, i: number, R: number, cv: HTMLCanvasElement, life: TownLife): Town {
+  if (!HARBOR_LIFE.chimneys.some((ch) => ch.x > h.x0 - 40 && ch.x < h.x1 + 40)) {
+    HARBOR_LIFE.chimneys.push(...life.chimneys);
+    HARBOR_LIFE.panes.push(...life.panes);
+  }
+  const made = { cv, ...townRect(h), R, life };
+  townCache.set(i, made);
+  return made;
+}
+function townCanvas(h: HarborGeom, i: number, R: number): Town {
   const c = townCache.get(i);
   if (c && Math.abs(c.R - R) < 1e-3) return c;
-  const x = h.x0 - 80;
-  const w = h.x1 - h.x0 + 160;
-  const y = h.frontY - 420;
-  const hh = 450;
+  const { x, y, w, h: hh } = townRect(h);
   const cv = makeCanvas(Math.ceil(w * R), Math.ceil(hh * R));
   const g = cv.getContext('2d')!;
   g.setTransform(R, 0, 0, R, -x * R, -y * R);
@@ -149,19 +201,26 @@ function townCanvas(h: HarborGeom, i: number, R: number): { cv: HTMLCanvasElemen
     { seed: 7100 + i * 911, x0: h.x0, x1: h.x1, frontY: h.frontY, s: h.s, rows: h.rows, pinch: h.pinch, haze: 0.06, church: h.big ? 0.34 : undefined },
     { x0: h.x0 - 80, x1: h.x1 + 80, y0: 0, y1: 1000 },
   );
-  if (!HARBOR_LIFE.chimneys.some((ch) => ch.x > h.x0 - 40 && ch.x < h.x1 + 40)) {
-    HARBOR_LIFE.chimneys.push(...out.chimneys);
-    HARBOR_LIFE.panes.push(...out.panes);
-  }
-  const made = { cv, x, y, w, h: hh, R };
-  townCache.set(i, made);
-  return made;
+  return placeTown(h, i, R, cv, { chimneys: out.chimneys, panes: out.panes });
 }
 
 /** paint the towns now (at load, behind the loading screen) */
 export async function prepareTowns(R: number, tick: () => Promise<void>): Promise<void> {
+  // each town as kept from an earlier visit at this size (artCache.ts), with the chimneys and panes painted with it;
+  // the rest painted, and kept for the next
+  const key = (i: number): string => artKey(`town-${i}`, R);
+  const todo = HARBOR_GEOM.map((_, i) => i).filter((i) => !townReady(i, R));
+  const kept = await loadArt<TownLife>(todo.map(key));
   for (let i = 0; i < HARBOR_GEOM.length; i++) {
-    townCanvas(HARBOR_GEOM[i]!, i, R);
+    if (townReady(i, R)) continue;
+    const k = kept.get(key(i));
+    const cv = k?.canvases[0];
+    if (k && cv) {
+      placeTown(HARBOR_GEOM[i]!, i, R, cv, k.meta);
+      continue;
+    }
+    const t = townCanvas(HARBOR_GEOM[i]!, i, R);
+    keepArt(key(i), t.life, [t.cv]);
     await tick();
   }
 }

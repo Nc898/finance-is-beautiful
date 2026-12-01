@@ -8,6 +8,7 @@
  * something nearer stands in front of them.
  */
 import { Rand } from '../../scene/prng';
+import { artKey, keepArt, loadArt } from './artCache';
 import { makeCanvas } from './cpu';
 import { BASIN, HOME, HOME_PLAN, QUAY_FRONT, homeX, homeY } from './geom';
 import { paintHomeBasin } from './harborWorks';
@@ -166,4 +167,48 @@ export async function paintHome(R: number, tick: () => Promise<void>, alive: () 
     lamp: { lampX: homeX(lampH.lampX), lampY: homeY(lampH.lampY) },
     front: town.front,
   };
+}
+
+/** what a kept home port holds besides its canvases */
+interface HomeMeta {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  lamps: { x: number; y: number; w: number; h: number } | null;
+  chimneys: Chimney[];
+  lamp: { lampX: number; lampY: number };
+  front: FrontFacade[];
+}
+
+/** home port as kept from an earlier visit at this size (artCache.ts), or null to paint it */
+export async function restoreHome(R: number): Promise<HomePort | null> {
+  const key = artKey('home', R);
+  const got = (await loadArt<HomeMeta>([key])).get(key);
+  if (!got) return null;
+  const m = got.meta;
+  const [cv, early, late, wet] = got.canvases;
+  if (!cv) return null;
+  let lamps: HomePort['lamps'] = null;
+  if (m.lamps) {
+    if (!early || !late || !wet) return null;
+    lamps = { early, late, wet, ...m.lamps };
+  }
+  return { cv, x: m.x, y: m.y, w: m.w, h: m.h, lamps, chimneys: m.chimneys, lamp: m.lamp, front: m.front };
+}
+
+/** keep a freshly painted home port for the next visit (written once the page shows) */
+export function keepHome(R: number, hp: HomePort): void {
+  const l = hp.lamps;
+  const meta: HomeMeta = {
+    x: hp.x,
+    y: hp.y,
+    w: hp.w,
+    h: hp.h,
+    lamps: l ? { x: l.x, y: l.y, w: l.w, h: l.h } : null,
+    chimneys: hp.chimneys,
+    lamp: hp.lamp,
+    front: hp.front,
+  };
+  keepArt(artKey('home', R), meta, l ? [hp.cv, l.early, l.late, l.wet] : [hp.cv]);
 }

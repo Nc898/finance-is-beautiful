@@ -12,7 +12,7 @@ import { dab, pen, quad, type Pt } from './art';
 import { brush, mix, paintForm } from './boatInk';
 import { brushBand, paintStone } from './paintkit';
 import { paintLighthouse } from './mole';
-import { courses, nameBoard, type HarborGeom } from './harbors';
+import { courses, headLight, nameBoard, type HarborGeom } from './harbors';
 
 const HULLS = ['#7A3A2E', '#3E5A6A', '#D8C27A', '#E8E2D0', '#4A5A3A', '#2E3A44', '#A8452E'];
 
@@ -143,9 +143,10 @@ function breakwater(ctx: CanvasRenderingContext2D, h: HarborGeom, rnd: Rand): vo
 }
 
 /** the round head: a drum of stone whose courses wrap round it, the light on top */
-function head(ctx: CanvasRenderingContext2D, h: HarborGeom, rnd: Rand): { lampX: number; lampY: number } {
-  const R = h.big ? 15 : 12;
-  const hx = h.head - R * 0.4;
+function head(ctx: CanvasRenderingContext2D, h: HarborGeom, rnd: Rand): void {
+  const L = headLight(h);
+  const R = L.r;
+  const hx = L.x;
   const top = h.wallTop - 2;
   const foot = h.wallFoot + 1;
   const drum: number[] = [];
@@ -176,9 +177,7 @@ function head(ctx: CanvasRenderingContext2D, h: HarborGeom, rnd: Rand): { lampX:
   }
   dab(ctx, hx + R * 0.5, (top + foot) / 2, R * 0.5, (foot - top) * 0.5, '#1E262E', 0.3, rnd, 2);
   brushBand(ctx, [[hx - R, top], [hx, top - 2.4], [hx + R, top]], () => 1.4, '#DCD5C2', 0.85, rnd, { layers: 2 });
-  const H = h.big ? 120 : 74;
-  const W = h.big ? 30 : 22;
-  return paintLighthouse(ctx, rnd, { x: hx, baseY: top - 1, height: H, baseW: W });
+  paintLighthouse(ctx, rnd, { x: hx, baseY: L.baseY, height: L.height, baseW: L.baseW });
 }
 
 /** the east arm across the mouth: rock and rough blocks, a low wall along it */
@@ -203,7 +202,8 @@ function foam(ctx: CanvasRenderingContext2D, a: number, b: number, y: number, rn
 
 /**
  * A destination harbor's works, back to front, in parts (each its own mark, so a tile paints them a slice at a time).
- * Each part has its own seed, so painting any one again gives the same strokes; the head's sets `lamp` (its lantern).
+ * Each part has its own seed, so painting any one again gives the same strokes. (The head's lantern is harbors.ts
+ * headLight, worked out without painting.)
  */
 export function worksParts(h: HarborGeom, i: number): ((ctx: CanvasRenderingContext2D) => void)[] {
   const rn = (k: number): Rand => new Rand(7300 + i * 31 + k * 977);
@@ -217,7 +217,7 @@ export function worksParts(h: HarborGeom, i: number): ((ctx: CanvasRenderingCont
     (ctx) => breakwater(ctx, h, rn(3)),
     (ctx) => {
       const r = rn(4);
-      h.lamp = head(ctx, h, r);
+      head(ctx, h, r);
       eastArm(ctx, h, r);
     },
     (ctx) => {

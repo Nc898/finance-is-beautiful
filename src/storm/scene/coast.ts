@@ -20,6 +20,7 @@ import { LAND_X0, LAND_X1, LAND_Y0, LAND_Y1, SHORE_MAX, landAt, rockAt, shoreY, 
 import { alongGradient, bodyPoly, coastPlan, facePoly, type Mark } from './coastPlan';
 import { PanCache } from './pan';
 import { HARBOR_GEOM, basinPoly, prepareTowns, townMarks, worksMarks } from './harbors';
+import { artKey, keepArt, loadArt } from './artCache';
 
 export const TILE_W = 512;
 const FAR_H = BACK_Y1 - BACK_Y0;
@@ -284,11 +285,50 @@ export class CoastLand implements Coast {
     this.toMask(t.cv, i * TILE_W, LAND_Y0, TILE_W, TH);
   }
 
-  /** paint every tile over [x0, x1] now (at load, behind the loading screen), yielding between slices */
+  /**
+   * Paint every tile over [x0, x1] now (at load, behind the loading screen), yielding between slices. The far hills and
+   * the tiles kept from an earlier visit at this size are restored instead (artCache.ts), and what is painted fresh is
+   * kept for the next.
+   */
   async prepare(x0: number, x1: number, tick: () => Promise<void>, alive: () => boolean): Promise<void> {
-    if (!this.far) await this.paintFar(tick);
-    await prepareTowns(this.R, tick);
-    for (let i = Math.max(I0, Math.floor(x0 / TILE_W)); i <= Math.min(I1, Math.floor(x1 / TILE_W)); i++) {
+    const T0 = performance.now();
+    const lap = (name: string): void => {
+      if (import.meta.env.DEV) console.debug(`storm coast ${name}: ${Math.round(performance.now() - T0)} ms`);
+    };
+    const R = this.R;
+    const i0 = Math.max(I0, Math.floor(x0 / TILE_W));
+    const i1 = Math.min(I1, Math.floor(x1 / TILE_W));
+    const farKey = artKey('coast-far', R);
+    const tileKey = (i: number): string => artKey(`coast-tile-${i}`, R);
+    const keys: string[] = [];
+    if (!this.far) keys.push(farKey);
+    for (let i = i0; i <= i1; i++) if (!this.tiles.get(i)?.done) keys.push(tileKey(i));
+    const kept = await loadArt<null>(keys);
+    if (!alive()) return;
+    lap('kept copies read');
+    if (!this.far) {
+      const cv = kept.get(farKey)?.canvases[0];
+      if (cv) this.far = cv;
+      else {
+        await this.paintFar(tick);
+        if (this.far) keepArt(farKey, null, [this.far]);
+      }
+    }
+    lap('far hills');
+    for (let i = i0; i <= i1; i++) {
+      const cv = kept.get(tileKey(i))?.canvases[0];
+      if (cv && !this.tiles.get(i)?.done) {
+        const t: Tile = { cv, done: false, job: null };
+        this.tiles.set(i, t);
+        this.finish(i, t);
+      }
+    }
+    // (the towns even when every tile here is kept: their chimneys are the harbors' smoke, and the tiles painted later
+    // copy them)
+    await prepareTowns(R, tick);
+    lap('towns');
+    for (let i = i0; i <= i1; i++) {
+      if (this.tiles.get(i)?.done) continue;
       const t = this.tile(i);
       while (t.job) {
         const r = t.job.next();
@@ -300,7 +340,9 @@ export class CoastLand implements Coast {
         if (!alive()) return;
       }
       this.finish(i, t);
+      keepArt(tileKey(i), null, [t.cv]);
     }
+    lap('tiles');
   }
 
   /**

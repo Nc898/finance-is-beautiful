@@ -31,7 +31,8 @@ import { CoastLand } from './coast';
 import { LAND_Y0, LAND_Y1, rockAt } from './coastProfile';
 import { HARBOR_GEOM, HARBOR_LIFE } from './harbors';
 import { CourseMarks } from './course';
-import { paintHome, type HomePort } from './home';
+import { keepHome, paintHome, restoreHome, type HomePort } from './home';
+import { flushArt } from './artCache';
 import { shoulderX } from './terrain';
 import { Fleet } from './fleet';
 import { Weather } from './weather';
@@ -130,11 +131,17 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       const q = Math.min(3, R * 1.25);
       const pp = makeCanvas(Wd, Hd);
       paintPaperBackdrop(pp.getContext('2d')!, Wd, Hd, tile, dpr);
+      // home port as kept from an earlier visit (artCache.ts), read while the sea is painted
+      const keptHome = restoreHome(R);
       await tick();
       await wash.prepare(Math.min(1.4, R) * 0.7, new Rand(1217), tick, alive);
       if (!alive()) return;
       lap('sea');
-      const hp = await paintHome(R, tick, alive);
+      let hp = await keptHome;
+      if (!hp) {
+        hp = await paintHome(R, tick, alive);
+        if (hp) keepHome(R, hp);
+      }
       if (!alive() || !hp) return;
       lap('home');
       coast.setRes(R);
@@ -185,7 +192,13 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
       }
       if (last) api.render(last);
       const idle = (globalThis as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-      const fill = (): void => void life.fillLater(fq, tick, alive);
+      const fill = (): void => {
+        void (async () => {
+          await life.fillLater(fq, tick, alive);
+          // the paintings made fresh this time, kept for the next visit
+          await flushArt(alive);
+        })();
+      };
       setTimeout(() => (idle ? idle(fill, { timeout: 2000 }) : fill()), 1500);
     })().catch((e) => console.error('storm scene build failed', e));
   };
