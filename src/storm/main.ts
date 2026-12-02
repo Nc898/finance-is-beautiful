@@ -4,6 +4,8 @@ import '@fontsource/libre-caslon-text/400-italic.css';
 import '@fontsource-variable/figtree';
 import '../styles/storm.css';
 import '../styles/intro.css';
+import '../styles/phone.css';
+import { Bleed, stowLoader } from '../shared/bleed';
 
 import { createStore } from './app/store';
 import { createUI } from './app/ui';
@@ -31,13 +33,17 @@ const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const store = createStore({ reducedMotion: motionQuery.matches });
 
 void loadScene().then((scene) => {
+  // (on a phone the canvas runs on under the browser's toolbar: the bleed is added to the scene's bottom inset)
+  const bleed = new Bleed((i: { top: number; bottom: number; side: number }) => scene.setInsets(i));
   const ui = createUI(store, {
     labelAnchor: (id) => scene.labelAnchor(id),
     boatAnchor: (industry) => scene.boatAnchor(industry),
     convoyAnchor: (lane) => scene.convoyAnchor(lane),
-    setInsets: (i) => scene.setInsets(i),
+    setInsets: bleed.insets,
   });
   const loop = startLoop(store, scene, ui);
+  // (a rebuild may move every anchor: the labels follow it, also when reduced motion draws only on a change)
+  scene.onRebuilt = () => loop.invalidate();
   // Fill the labels before the first measure: the scene's bottom band is sized from them, and a build started while
   // they were still empty was thrown away and painted again once they filled.
   ui.update(snapshot(Math.max(1, store.state.n), store.state.draw, store.state.month));
@@ -48,10 +54,11 @@ void loadScene().then((scene) => {
   const fit = () => {
     const w = Math.max(1, Math.round(stage.clientWidth));
     const h = Math.max(1, Math.round(stage.clientHeight));
-    if (w === fitW && h === fitH) return;
+    const grew = bleed.measure();
+    if (w === fitW && h === fitH && !grew) return;
     fitW = w;
     fitH = h;
-    scene.resize(w, h, Math.min(window.devicePixelRatio || 1, 2));
+    scene.resize(w, h + bleed.below, Math.min(window.devicePixelRatio || 1, 2));
     ui.setStageSize(w, h);
     loop.invalidate();
   };
@@ -88,6 +95,7 @@ void loadScene().then((scene) => {
   // blurred scene; closing it points the eye at the controls.
   scene.ready.then(whenSmooth).then(() => {
     document.body.dataset.ready = '1';
+    stowLoader();
     setupIntro({
       slug: 'weather-the-storm',
       dialog: document.getElementById('intro') as HTMLDialogElement,

@@ -191,6 +191,7 @@ export function createStormScene(canvas: HTMLCanvasElement): StormSceneAPI {
         resolveReady();
       }
       if (last) api.render(last);
+      api.onRebuilt?.();
       const idle = (globalThis as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
       const fill = (): void => {
         void (async () => {

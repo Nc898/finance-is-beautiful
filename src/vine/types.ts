@@ -155,6 +155,12 @@ export interface VineSceneAPI {
   /** CSS-px bands reserved for header/caption (top), labels (bottom) and the side panel (side, as in the river). */
   setInsets(insets: { top: number; bottom: number; side?: number }): void;
   render(frame: VineFrame): void;
+  /**
+   * Called once a rebuild for a new size or new insets is in place (the camera, so every anchor, may have moved): the
+   * page redraws its labels then. With reduced motion the loop draws only on a change, and the labels kept the old
+   * camera's places (Nip It in the Bud's two labels lay on top of each other on a phone).
+   */
+  onRebuilt?: () => void;
   /** Screen point just above a cottage's roof ridge (for its label), as of the last frame (camera applied). */
   labelAnchor(id: PlanId): VineScreenPoint;
   /** Screen point just above a cottage's clippings pile (for its "in interest" tag), as of the last frame. */

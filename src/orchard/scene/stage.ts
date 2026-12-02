@@ -121,6 +121,7 @@ export function createOrchardStage(canvas: HTMLCanvasElement, parts: OrchardPart
         resolveReady();
       }
       if (last) api.render(last);
+      api.onRebuilt?.();
     })().catch((e) => console.error('orchard scene build failed', e));
   };
 

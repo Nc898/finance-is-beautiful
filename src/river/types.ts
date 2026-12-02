@@ -100,6 +100,12 @@ export interface RiverSceneAPI {
   /** CSS-px bands reserved for header/caption (top) and labels (bottom); the river is framed inside them. */
   setInsets(insets: { top: number; bottom: number; side?: number }): void;
   render(frame: RiverFrame): void;
+  /**
+   * Called once a rebuild for a new size or new insets is in place (the camera, so every anchor, may have moved): the
+   * page redraws its labels then. With reduced motion the loop draws only on a change, and the labels kept the old
+   * camera's places.
+   */
+  onRebuilt?: () => void;
   /** Screen point just above a boat's bow (for its label), as of the last frame. */
   boatAnchor(id: BoatId): RiverScreenPoint;
   /**

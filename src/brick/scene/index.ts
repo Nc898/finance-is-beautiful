@@ -145,6 +145,7 @@ export function createBrickScene(canvas: HTMLCanvasElement): BrickSceneAPI {
         resolveReady();
       }
       if (last) api.render(last);
+      api.onRebuilt?.();
     })().catch((e) => console.error('brick scene build failed', e));
   };
 

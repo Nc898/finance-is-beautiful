@@ -1,6 +1,8 @@
 /* Bread and Butter: quiet chrome around a watercolor illustration (same system as the other demonstrations). */
 
 :root {
+  /* the scene's top edge (on a phone the strip under the clock takes it: phone.css) */
+  --edge-top: #4d3e2d;
   --paper: #fbf6ea;
   --paper-shade: #efe5cf;
   --ink: #2f2a22;

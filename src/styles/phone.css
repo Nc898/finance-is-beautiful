@@ -1,0 +1,31 @@
+/* A demonstration on a phone held upright fills the whole screen (every demo imports this after its own styles).
+
+   Measured on the owner's iPhone (402x874, Safari 27, 2026-12-01): Safari draws the page under its floating toolbar,
+   98 css px below the stage (100svh), and fills the strip under the clock (62 px) with the page's background colour,
+   never with the page itself. So:
+   - the scene's canvas runs on below the stage, under the toolbar (src/shared/bleed.ts reads --bleed-below and
+     frames the scene as before); the page itself does not scroll;
+   - the page's background is the colour of the scene's top edge (each demo sets --edge-top), so the strip under the
+     clock reads as more of its sky. */
+
+@media (orientation: portrait) and (max-width: 899px) and (pointer: coarse) {
+  :root {
+    /* (the toolbar's reach below the stage, with room to spare: what is past the screen's foot is never seen) */
+    --bleed-below: max(120px, calc(100lvh - 100svh + 80px));
+  }
+  html {
+    background: var(--edge-top, var(--paper, #fbf6ea));
+  }
+  body {
+    overflow: hidden;
+  }
+  /* (open below, for the canvas; still trimmed at the sides, where leaves and labels reaching past the edge widened the
+     page and a phone zoomed out to fit it) */
+  .stage {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+  #scene {
+    height: calc(100% + var(--bleed-below));
+  }
+}

@@ -152,6 +152,12 @@ export interface BrickSceneAPI {
   /** CSS-px bands reserved for header/notes (top), the labels (bottom) and the side panel (side). */
   setInsets(insets: { top: number; bottom: number; side?: number }): void;
   render(frame: BrickFrame): void;
+  /**
+   * Called once a rebuild for a new size or new insets is in place (the camera, so every anchor, may have moved): the
+   * page redraws its labels then. With reduced motion the loop draws only on a change, and the labels kept the old
+   * camera's places (Nip It in the Bud's two labels lay on top of each other on a phone).
+   */
+  onRebuilt?: () => void;
   /** Top centre of a house's label, in the bottom band under its plot, as of the last frame (CSS px). */
   labelAnchor(id: LoanId): BrickScreenPoint;
   destroy(): void;

@@ -1,6 +1,8 @@
 /* On a Roll: quiet chrome around a watercolor illustration (same system as Time to Grow, Against the Current and Nip It in the Bud). */
 
 :root {
+  /* the scene's top edge (on a phone the strip under the clock takes it: phone.css) */
+  --edge-top: #8391a7;
   --paper: #fbf6ea;
   --paper-shade: #efe5cf;
   --ink: #2f2a22;

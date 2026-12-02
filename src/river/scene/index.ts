@@ -121,6 +121,7 @@ export function createRiverScene(canvas: HTMLCanvasElement): RiverSceneAPI & Riv
         resolveReady();
       }
       if (last) api.render(last);
+      api.onRebuilt?.();
     })();
   };
 

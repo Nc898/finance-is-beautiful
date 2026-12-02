@@ -1,6 +1,8 @@
 /* Time to Grow: quiet chrome around a watercolor illustration. */
 
 :root {
+  /* the scene's top edge (on a phone the strip under the clock takes it: phone.css) */
+  --edge-top: #b4c7cb;
   --paper: #fbf6ea;
   --paper-shade: #efe5cf;
   --ink: #2f2a22;

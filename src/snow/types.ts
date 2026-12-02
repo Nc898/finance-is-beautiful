@@ -188,6 +188,12 @@ export interface SnowSceneAPI {
   /** CSS-px bands reserved for header/caption (top), the foot (bottom) and the side panel (side). */
   setInsets(insets: { top: number; bottom: number; side?: number }): void;
   render(frame: SnowFrame): void;
+  /**
+   * Called once a rebuild for a new size or new insets is in place (the camera, so every anchor, may have moved): the
+   * page redraws its labels then. With reduced motion the loop draws only on a change, and the labels kept the old
+   * camera's places (Nip It in the Bud's two labels lay on top of each other on a phone).
+   */
+  onRebuilt?: () => void;
   /** Screen point above a hill's crest (for its label), as of the last frame (camera applied). */
   labelAnchor(id: StrategyId): SnowScreenPoint;
   /** Screen point just above a ball (for its small name tag), as of the last frame. Follows the ball. */

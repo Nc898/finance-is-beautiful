@@ -261,6 +261,7 @@ export function createVineScene(canvas: HTMLCanvasElement): VineSceneAPI {
         resolveReady();
       }
       if (last) api.render(last);
+      api.onRebuilt?.();
     })().catch((e) => console.error('vine scene build failed', e));
   };
 

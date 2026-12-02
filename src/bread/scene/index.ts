@@ -95,6 +95,7 @@ export function createBreadScene(canvas: HTMLCanvasElement): BreadSceneAPI {
         resolveReady();
       }
       if (last) api.render(last);
+      api.onRebuilt?.();
     })().catch((e) => console.error('bread scene build failed', e));
   };
 

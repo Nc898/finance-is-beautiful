@@ -107,6 +107,7 @@ export function createSnowScene(canvas: HTMLCanvasElement): SnowSceneAPI {
         resolveReady();
       }
       if (last) api.render(last);
+      api.onRebuilt?.();
     })().catch((e) => console.error('snow scene build failed', e));
   };
 
