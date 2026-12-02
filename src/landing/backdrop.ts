@@ -20,9 +20,13 @@ export interface HeroGeometry {
   groundY: number;
 }
 
-export function heroGeometry(w: number, h: number, dpr: number): HeroGeometry {
+/**
+ * The grove under the hero's text: the crowns at 37% of the height, or lower where the text reaches further down
+ * (`clear`, css px: on a phone the title takes two lines and the subtitle ran into the canopy), never below 55%.
+ */
+export function heroGeometry(w: number, h: number, dpr: number, clear = 0): HeroGeometry {
   const groundY = h * 0.835;
-  const crownTop = h * 0.372;
+  const crownTop = Math.min(h * 0.55, Math.max(h * 0.372, clear));
   const s = (groundY - crownTop) / 585;
   return { w, h, dpr: Math.min(2, dpr || 1), s, groundY };
 }

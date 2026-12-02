@@ -289,8 +289,11 @@ export function startHero(hero: HTMLElement, canvas: HTMLCanvasElement, reduced:
     const w = Math.round(hero.clientWidth);
     const h = Math.round(hero.clientHeight);
     if (w < 50 || h < 50) return;
-    const g = heroGeometry(w, h, window.devicePixelRatio || 1);
-    if (geo && geo.w === g.w && geo.h === g.h && geo.dpr === g.dpr) return;
+    // the crowns stay clear of the title and subtitle (offsets, so the text's rise animation does not move them)
+    const text = hero.querySelector<HTMLElement>('.hero-text');
+    const clear = text && subline ? text.offsetTop + subline.offsetTop + subline.offsetHeight + 28 : 0;
+    const g = heroGeometry(w, h, window.devicePixelRatio || 1, clear);
+    if (geo && geo.w === g.w && geo.h === g.h && geo.dpr === g.dpr && geo.s === g.s) return;
     const my = ++gen;
     void Promise.all([ensureSprites(g.s * g.dpr), applyHeroBackdrop(canvas, g)]).then(([sp, b]) => {
       if (destroyed || my !== gen) return;
@@ -346,6 +349,11 @@ export function startHero(hero: HTMLElement, canvas: HTMLCanvasElement, reduced:
   mq.addEventListener('change', onMotion);
 
   layout();
+  // (and again once the web fonts are in: the text's height, and so the room left for the crowns, depends on them;
+  // nothing is repainted unless the grove's scale changes)
+  void document.fonts?.ready.then(() => {
+    if (!destroyed) layout();
+  });
 
   return {
     ready,

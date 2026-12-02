@@ -893,6 +893,24 @@ html[data-ready] .hero-sub {
 /* ---------- Phones: the demonstrations in one column, the painting above its words ---------- */
 /* (the page was built desktop first: below this width the two-column entries squeezed their titles to a word a
    line). Placed last so it overrides each theme's own column order at equal specificity. */
+/* the title on one line needs about 3.9 times its size, plus the hero's margins: on a narrower screen it breaks into
+   "Finance is / beautiful", sized to the screen (it ran off a phone's edge at 96px) */
+@media (max-width: 780px) {
+  .hero-text {
+    padding: 0 20px;
+  }
+  .hero-title {
+    font-size: min(96px, calc((100vw - 40px) / 4.1));
+    white-space: normal;
+    text-wrap: balance;
+  }
+  /* (two even lines, also on the narrowest phones) */
+  .hero-sub {
+    font-size: min(26px, calc((100vw - 40px) / 13));
+    text-wrap: balance;
+  }
+}
+
 @media (max-width: 760px) {
   :root {
     --page: calc(100% - 40px);
