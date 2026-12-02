@@ -8,7 +8,8 @@ Canvas 2D, Vitest, Playwright). The owner, Nick, holds them to a high, specific 
 1. `docs/QUALITY_BAR.md`: the owner's expectations for concept, art, motion, copy and process, with his own
    corrections quoted. **Mandatory, in full, for every session and every subagent brief.**
 2. `docs/HANDOFF.md`: the current state and open decisions.
-3. The spec of the demo you are touching (`docs/*_SPEC.md`) and `docs/NOTES.md` (the design tokens).
+3. The spec of the demo you are touching (`docs/*_SPEC.md`), `docs/NOTES.md` (the design tokens and the shared
+   decisions) and `docs/TESTING.md` (including testing on his phone and his GPU).
 
 ## Hard rules (details in QUALITY_BAR.md)
 
@@ -26,8 +27,14 @@ Canvas 2D, Vitest, Playwright). The owner, Nick, holds them to a high, specific 
   when the metaphor naturally calls for them, and never force them in.
 - **Art matches the collection at 2× zoom:** ink under watercolor, nothing vector, gridded, cloned, flat or
   unfinished. Compare crops with a sister demo before showing anything.
+- **Clear before beautiful.** The picture must show the lesson without the notes: a destination, a comparison of two,
+  consequences you can see. Check that before finishing the art (QUALITY_BAR.md section 13, Weather the Storm).
 - **Motion is physical and continuous.** Nothing moves "like magic", nothing passes through anything, there are no
-  teleports, and scrubbing rebuilds the scene exactly. Human motion comes from CMU mocap (`tools/mocap`).
+  teleports, and scrubbing rebuilds the scene exactly. Human motion comes from CMU mocap (`tools/mocap`). Test every
+  moving thing against every other thing it can meet, in motion.
+- **His phone and his GPU:** every page works on his iPhone (fits, fills the screen, nothing covers a playing scene);
+  measure frame rate on the laptop's integrated Intel GPU, where his Chrome runs (QUALITY_BAR.md sections 6 and 8,
+  TESTING.md).
 - **Copy:** no eyebrows, no em-dashes, no 3-step visualizations, no long paragraphs. Short, hopeful, never shaming.
 - **Before UI work, load a UI design skill** (`frontend-design`, `better-ui` / `better-interface`).
 - **Push only when the owner asks.** Never delete branches you didn't create. Unapproved work goes on its own
@@ -43,5 +50,6 @@ npm install
 npm run dev            # owner's usual port: npx vite --port 5180
 npm run typecheck
 npm test               # Vitest
-npx playwright test    # browser tests (starts its own server)
+npx playwright test    # browser tests (starts its own server; the full suite takes over two hours)
+npx playwright test tests/e2e/phone.spec.ts --project=mobile   # the phone checks
 ```

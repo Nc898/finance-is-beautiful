@@ -4,8 +4,9 @@ Every session and every subagent working on this repo reads this before touching
 coordinator or worker. Nobody has to tell you to.
 
 It records what the owner (Nick) expects. It was drawn from five weeks of his feedback on six demonstrations
-(October 6 to November 4, 2026) and his own words. Where a rule came from a specific correction, the correction is
-quoted, so you can see the kind of mistake it prevents.
+(October 6 to November 4, 2026) and his own words, then extended with Bread and Butter (November 11 to 13) and Weather
+the Storm and the site's phone pass (November 13 to December 2). Where a rule came from a specific correction, the
+correction is quoted, so you can see the kind of mistake it prevents.
 
 Why it exists: on November 5 a cloud session, given only the handoff notes, built a seventh demo overnight
 ("A Little Off the Top", branch `claude/fees-demo`). In the owner's words, it is "a rehashed and worse quality time
@@ -35,6 +36,10 @@ as done.
 6. **Short copy.** No eyebrows, no em-dashes, no 3-step visualizations, no long paragraphs.
 7. **Verify as the owner will see it.** Look at real screenshots and 2× crops next to a sister demo, and watch the
    motion frame by frame. Claim only what you checked.
+8. **Clear before beautiful.** A reader must get the lesson from the picture without the notes: a destination, a
+   comparison of two, and consequences you can see. A finished painting that doesn't explain itself fails (section 13).
+9. **It works on his phone.** He shares the site from his iPhone. Every page fits a phone, the scene fills the screen,
+   and nothing covers it while it plays (section 8).
 
 ---
 
@@ -151,7 +156,11 @@ Final report (concise): files, captures, contract issues, anything not verified.
 ### The pattern every demo follows
 
 - **One lesson, shown by a comparison of two.** Two people, trees, boats or homes start the same and differ in one
-  thing. The picture shows the difference at every moment of the timeline.
+  thing. The picture shows the difference at every moment of the timeline. Weather the Storm's first version had no
+  comparison and no destination, and the owner sent it back: "I think that there needs to be some sort of destination
+  for the ships to make the demo more understandable... We may also need a comparison for this scene" (section 13).
+- **Where the picture goes is the math.** The rule above applies to distance as much as size: in the voyage, how far a
+  boat has sailed is what it is worth, with a buoy at every doubling, so a fall of half reads as one buoy back.
 - **A metaphor where the picture is the math.** Each visible quantity maps to a number, the mapping is monotonic and
   shared by both sides, and it's disclosed. Examples: interest bricks go into the lender's cart, snowfall is
   interest settling on each debt, the vine's growth follows the balance owed.
@@ -188,8 +197,11 @@ Final report (concise): files, captures, contract issues, anything not verified.
 | Brick by Brick | 15 vs 30-year mortgage | **spring** building site, blossom | houses built brick by brick; interest bricks go to the lender's cart | builders, the lender's cart |
 | Low-Hanging Fruit | employer match | late-summer orchard | fruit picked into baskets and planted as orchards | pickers |
 | Bread and Butter | prices vs pay, with **real data** (BLS prices and median pay, 1980 to now) | **indoors**: a lamplit corner grocery on a rainy morning | a split-flap price board that clicks over with the months; the headline is the minutes of work a week's basket costs | the grocer, ringing up the basket at the counter |
+| Weather the Storm | diversification, with **real data** (49 US industries' returns since 1969, Kenneth French; CPI from FRED) | **the sea**: a harbor town on a stormy coast in late autumn | a voyage along the coast: **how far a boat sails is what it is worth**; your portfolio as a convoy of named boats against the market as one big ship, waves sized by each industry's real falls, lightning on a fall of 20% | the fishermen at home port (not on the boats) |
 
-A new demo needs a centerpiece that is not "a tree whose size is money". Time to Grow owns that image. Planted
+A new demo needs a centerpiece that is not "a tree whose size is money". Time to Grow owns that image. Boats appear
+twice (the river's rowers, the storm's fleet): that worked because the water, the role of the boats and the lesson are
+all different (rowing against inflation, against a fleet's spread at sea), and each looks its own world. Planted
 orchards reuse trees, but there the trees are an outcome of the pickers' work, not the whole picture. It also needs
 a season and setting not in this table.
 
@@ -231,6 +243,13 @@ a season and setting not in this table.
 | The grocer re-chalking the board (Bread) | "the grocers and chalkboard need to be worked on to make sense with the year and number shown on the bottom of the demo. these don't update togethor at 1x speed, leaving the viewer confused. he also blocks the board while erasing and writing." | A split-flap price board that shows the labels' month at every moment, and a new job for the grocer away from it (weighing and ringing up the basket). The owner chose this from three options; he had said the grocer "can have a different role" |
 | A split-flap board rolling through digits (Bread) | (caught in review before the owner saw it: a glance read "$6.75" while the receipt said $8.95) | Each changed cell flaps once, straight from the old figure to the new; at any moment it reads the old figure, the new one or a clean half-flap |
 | Labels overlapping at a narrower width (Bread) | "this is off." (a screenshot of the receipt, headline and envelope running into each other) | The labels are pushed apart in a row, with the headline under the others where three won't fit. Checked from 390 to 1920 px, panel open and closed |
+| The harbor town's plan (Storm) | "some trees are seen ontop of houses. the pathgoes through houses as well. redisgn it into an actual road. take a full look at the town and its structure. make sure it all makes sense"; then "the town can't all be houses. maybe some businesses, church, etc" | The town re-planned around a real street in strict depth order, then remade from aerial photos of real harbor villages (Mousehole, Staithes); shops with fascias, a harbour office, a fish market, a church, a lifeboat station, a school |
+| A street that reads as a wall (Storm) | "the street looks like a wall i cant tell what is going on becuase there is no depth" | Painted as ground: setts and earth, kerbs, shading that recedes, houses fronting it |
+| Boats only ever seen broadside (Storm) | "when turning you never actually see the side of the boats so it looks fake" (the same failure the figures once had) | Each boat painted at twelve angles (turning views), so a boat that comes about shows its bow and stern |
+| Names lost, clipped or crossing (Storm) | "labels still sometimes arent attached to their ships, particularly when first appearing onto the screen from offscreen"; "this box clips the number of the lowest ship"; "keep the label below the ship, just move the ship higher"; "the markets label is overtop one of our industries. half the industry boats also dont have a label/value" | A name shows only while its boat is drawn and never leaves its hull at the edge; names always under their boats, the boats raised to make room above the boxes; room kept for every name (the formation spaced by name width), and "The market" above the ship's masts |
+| A crowd for the market (Storm) | "the market ships are too close togethor. what about just one, big ship for the market?" | One three-masted barque for the market, finished to the boats' standard |
+| Ghost sails (Storm) | "i think we have to get rid of the ghost ships, what was the meaning behind those again?" (after three rounds of repairs) | Removed. The range box shows the spread. A feature that needs explaining and keeps needing repair is a sign to cut it |
+| Theme words for finance (Storm) | "its a little confusing what the demo is showing. you can use more finance related terms instead of theme related" | Plain finance words on the labels: your portfolio, portfolios of 10 industries with a median, the market as a whole |
 
 ### Finish checks for every element
 
@@ -272,11 +291,27 @@ should flow, move, and feel together" appear in almost every request.
   either edge.
 - The current works against the rowers, not with them. Fish travel downstream and splash when they land. The
   physics must make sense.
+- **The sky's events come from the sky** (Weather the Storm):
+  - "rain shoudl fall directly from clouds, harder during storms and calmer otherwise";
+  - "the lightning doesnt strike from the clouds it strikes from the middle of the sky", said twice. The fix that
+    held: a dark cell hanging from the top of the picture that gathers about a second before the bolt;
+  - "rain can also move in reverse direction when scene is paused and pressed". Near rain is drawn in the land's
+    space, so it never slides against what it falls in front of.
+- **Water obeys the shore and the boats:**
+  - "waves/current looks like it passes through the coast/cliffs/harbor instead of hitting it". Waves now break on
+    the shore, spray up the walls and spread foam at their foot.
+  - "waves meant for ships in the back will just pass through ships infront of them. waves also shouldn't just stop
+    when they hit a boat". A wave lifts every boat it passes under and rolls on out of the picture.
+  - "the waves start from right infront of the ships instead of from the side of the page", and "shouldn't the
+    curent be flowing towards them". Waves set out from the picture's edge, and the water flows toward the boats.
 
 **Bodies:**
 
 - Nothing passes through anything. Tools don't go through bodies, limbs don't show through the torso, hands aren't
-  behind the back while raking, and walkers step over walls instead of through them.
+  behind the back while raking, and walkers step over walls instead of through them. Boats sailing home kept passing
+  through the market's ship: "this cant happen", and "this shoulve been something that you spotted". **Before
+  showing anything that moves, test every moving thing against every other thing it can meet, in motion**, not only
+  the pair you were working on.
 - Tools are used the right way up ("rake is being used upside down").
 - Boots line up with the trousers.
 - **Human motion comes from motion capture** (CMU, via `tools/mocap`). Procedural walks and turns looked robotic
@@ -291,7 +326,12 @@ should flow, move, and feel together" appear in almost every request.
 - **Scrubbing reconstructs.** Dragging the timeline backward or forward rebuilds every element exactly: vines,
   figures, piles, labels. The same month with the same inputs always gives the same picture.
 - Pace that reads: "the entire raking process looks better but is too slow"; walks at a human cadence. The speed
-  slider scales everything together.
+  slider scales everything together. "the default speed for this demo is too fast to be understandable": 1× in Bread
+  and Butter and Weather the Storm is a year every 6 s (half a second a month).
+- **Nothing makes the reader wait.** "ships take way to long to come into view when user adds more industries", "boats
+  need to turn faster", "when you lower the amount of industries in the fleet the old boats don't go anywhere". Added
+  things arrive within a second or two; removed things leave the way they came (boats taken out sail home to port and
+  stay in sight until they are in).
 - **Work must keep up with the timeline it shows.** The grocer's board fell years behind its labels at 1×. A legible
   pass took him about 6.5 s, but a year lasted 2 s. Slowing 1× and chalking yearly still left the board a year
   behind and him in front of it, and the owner found it confusing. The lesson: a figure the reader must compare
@@ -305,6 +345,16 @@ should flow, move, and feel together" appear in almost every request.
 
 **Frame rate:** scenes are capped at 30 fps for performance; the boats run at 60, because rowing at 30 looked
 stepped. "It's moving at about 5 fps" on Brick was a release-blocking failure. Measure on a modest machine.
+
+- **His machine has two GPUs, and he browses on the integrated one.** His Chrome uses the laptop's Intel Iris Xe.
+  Headless Chromium picks the NVIDIA unless launched with `--force_low_power_gpu`, so a test that looks smooth may
+  not be smooth for him. Measure on the Intel (TESTING.md).
+- **Smooth when the camera moves, not only when it sits still:** "wave frame rate needs to be worked on during
+  movement". Measure while playing at 1× and 5× with the camera travelling.
+- **A canvas the CPU can read is uploaded to the GPU at every draw.** Paintings drawn each frame must be GPU copies.
+  At 2× that alone held Weather the Storm at 23 fps. Never paint and draw the same cache in one frame: each one stalls
+  the GPU.
+- **Re-measure after every feature:** "recheck the demo laggyness. its much higher now". Each addition costs frames.
 
 ---
 
@@ -340,7 +390,43 @@ stepped. "It's moving at about 5 fps" on Brick was a release-blocking failure. M
   such as `better-ui` and `better-interface`). Plan the palette, type and layout, check the plan against the generic
   defaults, then build and screenshot.
 - Avoid dashboard styling, cards, pills, heavy borders, and cartoon money symbols.
-- Desktop first. Phones must work, but he has twice said to stop on mobile when it slows the main work.
+- **Finance words, not theme words, for anything the reader must understand.** Keep the metaphor in the picture and
+  say the finance plainly on the labels ("your portfolio", "the market as a whole").
+- **Numbers say what they count and where they run:**
+  - "the line should have values on both ends"; "53% of what are below the market. fill that in";
+  - "change this to best industry: and worst industry:".
+- **Long lists:** "have the selection go with two options per row instead of all the options in one descending list
+  ... also add a search bar". "Clear" leaves nothing selected.
+
+### Phones
+
+Desktop first, and he has twice said to stop on mobile when it slows the main work. But he shares the site from his
+iPhone, so before a link goes out, phones must be right. From the December 1 pass ("there is some much needed mobile
+testing that needs to be done before I post out the link"):
+
+- **The landing title fits.** "the entire Finance-is-beautiful title is not visible on mobile." It now breaks into
+  two lines below 780 px, and the grove stays clear of the subtitle.
+- **Nothing covers the scene while it plays.** "once the user presses play on a demo, the sidebar should
+  automatically close, otherwise it will take up the entire screen". On a phone, Play folds the panel away.
+- **The scene fills the whole screen,** "an extention of the artwork", with every label where it was. Measured on his
+  iPhone (402×874, Safari 27):
+  - Safari draws the page under its floating toolbar, 98 px below the small viewport (`100svh`). The scene's canvas
+    runs 120 px or more below the stage, and the bleed is added to the scene's bottom inset, so the framing doesn't
+    change.
+  - It fills the strip under the clock with a colour, never with the page, while the page sits at its top. Each demo
+    sets that colour to its scene's top edge (`--edge-top`). Safari picks the colour from fixed elements near the
+    top, invisible ones too, so nothing fixed may linger there: the faded loading screen is removed from the page.
+  - He chose the colour over real artwork: "Sky colour is fine". Artwork is possible, with the page loaded scrolled
+    onto a band of art above the stage, and Safari 27 does draw it, but it costs every demo's layout.
+- **The page is exactly as wide as the screen.** Anything reaching past the side makes the phone zoom the whole page
+  out. The stage clips at its sides (`overflow-x: clip`) even where it opens below.
+- **The intro card opens at its title,** not scrolled down to its button.
+- **Reduce Motion is a common iPhone setting.** Test phones with it on as well: labels must follow a scene that
+  finishes rebuilding after the page has settled.
+- **Check on the real phone when Safari's behaviour matters.** An emulator has no Safari toolbars or status-bar
+  strip. Serve the dev site to his phone over Wi-Fi and give him a probe page that shows what you need to know
+  (TESTING.md, "On a real phone"). One screenshot of a probe showed what the emulator could not, and a second
+  answered whether artwork could reach under the clock.
 
 ---
 
@@ -351,6 +437,13 @@ stepped. "It's moving at about 5 fps" on Brick was a release-blocking failure. M
   pageload process still isnt smooth."
 - Paint expensive art once, into cached canvases or sprites; per frame, only what moves. Profile before you claim it
   is smooth.
+- **Time the load from the landing page**, as a visitor arrives: "let's work to improve the loading time for this demo
+  from the landing page". Weather the Storm took 8 to 12 s on a first visit.
+- **A return visit restores instead of painting** ("Cache for return visits"). Weather the Storm keeps its paintings in
+  the visitor's own browser, exact pixels, keyed to the site's source, and is ready in about 2 s on a return visit. It
+  must restore the very same picture; NOTES.md lists what a cache must also bring back besides pixels.
+- **Measure load cost by CPU busy time, not by one wall-clock run.** On this laptop one timing made a change look as
+  if it cut the load from 17.6 to 6.7 s; the CPU profile's busy time showed it saved nothing, and it was undone.
 
 ---
 
@@ -367,8 +460,10 @@ Work through this list, and say in the report which items were done and which co
 4. **The six-part final analysis** he asks for ("check functionality, art/style, movement, readability, user
    experience, ease of understanding"), written down with fixes.
 5. **Tests:** `npm run typecheck`, `npm test`, `npx playwright test` for every demo the change touches. Shared modules
-   (the gait, the tree painter, the intro) touch several demos.
-6. **Then honesty:** report what you saw, what is still weak, and what you could not check (a hidden browser pane,
+   (the gait, the tree painter, the intro, the phone styles) touch several demos.
+6. **Phones and his GPU:** the page at 390 and 402 px wide (labels, the panel after Play, the page width), with
+   reduced motion too; and the frame rate on the integrated Intel GPU while the camera moves.
+7. **Then honesty:** report what you saw, what is still weak, and what you could not check (a hidden browser pane,
    no GPU, no phone). A green suite on a demo that looks worse than its sisters is not a success, and must not be
    reported as one.
 
@@ -391,6 +486,9 @@ Work through this list, and say in the report which items were done and which co
   used by several demos. Change them only by opt-in, or test every demo that uses them.
 - **Each demo's spec** (`docs/*_SPEC.md`) records the owner's choices. Update it when they change.
   `docs/HANDOFF.md` records the current state and open decisions.
+- **Preview stills** are baked from the real scene by `scripts/bake-*-preview.mjs`, never painted separately. Hide the
+  page's text with `visibility: hidden`, not `display: none`: removing it from the layout changes the scene's insets,
+  and the camera frames something else. When a bake is redone, offer him a few moments to choose from.
 
 ---
 
@@ -444,6 +542,34 @@ and its browser tests pass. The problems are all in what this document covers.
 **Lesson:** a session without the owner's history optimizes for what it can measure (tests, spec coverage) and fills
 the creative gaps by reusing whatever is nearest. The answer is this document, and the rule in section 2: new
 concepts are his to choose.
+
+---
+
+## 13. Case study: Weather the Storm's first version (November 13 to 23)
+
+The owner chose the concept, the data and the world, and it was built with the recipe: real industry returns, a
+harbor town at the sister demos' finish, named boats, fishermen, lightning on the worst months. It passed its tests and
+much of its art review. Ten days in, he wrote:
+
+> "I do not think that this demo currently meets readability, clarity, understandability standards. I think the impact
+> of bad periods for industries is understated in this demo even with the lightning strikes and the key lessons of
+> diversification aren't shown to the highest potential... I think that there needs to be some sort of destination
+> for the ships to make the demo more understandable. also it might be good to add waves / ships sinking or damaged
+> during down periods... We may also need a comparison for this scene to make it more understandable."
+
+Earlier warnings were already in his feedback: "I don't really understand this demo as it plays. its not very
+intuitive" (November 16), and labels that used the theme's words instead of finance terms.
+
+**What went wrong:** the art was polished before the picture made the lesson obvious. The boats sat in a harbor; a
+reader could not see who was ahead, by how much, or against what.
+
+**What fixed it** (the voyage, his choice from offered directions):
+- a destination and a scale: the course along the coast, a buoy at every doubling, two harbors;
+- a comparison of two: your portfolio against the market's one ship;
+- consequences you can see: waves sized by the real falls, damage, towing, lightning from its cloud.
+
+**Lesson:** before finishing the art, put the picture in front of someone who hasn't read the notes, and ask what it
+shows. If the lesson needs explaining, fix the concept before the painting.
 
 ---
 
@@ -542,3 +668,41 @@ concepts are his to choose.
   - the board and the labels "don't update togethor at 1x speed"; he "blocks the board"; "he can have a different
     role": chose a split-flap board and the grocer serving at the counter, on a new branch, built by Sonnet builders
   - "Merge and push live"
+- **Nov 13 · Bread and Butter, Time to Grow:** produce aisles for the empty floor; the month on the flip board; "touch
+  up time to grow and add more detail in the watercolor (ground, grass,...)"; faster loading
+- **Nov 13 · Weather the Storm chosen:** "lets start working on a demo about diversification. thoughts?"; a harbor
+  fleet, real industries, a slider for the fleet's size
+- **Nov 14 to 19 · the harbor:**
+  - the town replanned ("trees are seen ontop of houses... the pathgoes through houses"), then "the town can't all
+    be houses"
+  - "each boat should have a label for which indusrty it represents"
+  - lightning, and each boat's money under its name ("so the viewer can tell if they are being successful or not")
+  - "the performance is pretty slow and laggy"; waves that hit the coast instead of passing through it; names that
+    stay on their boats and below them
+  - "the default speed for this demo is too fast to be understandable"; the far hills touched up; finance words
+  - choosing industries by hand; boats that show their bow when they turn and turn faster; rain from the clouds; a
+    two-column list with a search; a street with depth
+- **Nov 23 · the voyage:** start in any year; "The market as a whole"; a clear that clears; then the readability
+  verdict (section 13), "The voyage", "Approve it"
+- **Nov 26 to 28 · the voyage built:**
+  - "Fix performance"; home's quay seen from the sea
+  - "one, big ship" for the market; more detail in the background land
+  - your boats spread out to read, and leaving boats that go somewhere
+  - waves sized by the falls, coming from the page's edge, the current toward the boats
+  - "found a bug where when i press play all of the ships disappear"
+  - boats sent home to port, never through the ship ("this shoulve been something that you spotted")
+  - the ghost sails removed
+- **Nov 28 to 30 · weather and motion:**
+  - lightning from the clouds, said twice; rain that never runs backwards
+  - "waves aren't very realistic right now", so waves ride on
+  - "wave frame rate needs to be worked on during movement"
+  - "is it possible to have the site identify the users graphics card and react accordingly?", then "lets do the
+    adaptive detail work a little later"
+- **Dec 1 · loading:** "improve the loading time for this demo from the landing page"; "Cache for return visits", then
+  "Yes, extend it"
+- **Dec 1 to 2 · phones and release:**
+  - the phone pass (section 8); "it should extend up and down to fill up the rest. all the current text/object
+    placements are great just an extention of the artwork"; "the bottom of the screen looks good but the art still
+    doesnt extend to the top"; then "Sky colour is fine"
+  - "remake the landing page part for weather the storm" (the 1974 storm still, a shorter summary)
+  - "merge and push live"

@@ -2,6 +2,63 @@
 
 Three layers: engine/app unit tests (Vitest), browser end-to-end tests (Playwright), and a performance probe.
 
+## The collection now (2026-12-02)
+
+The sections after this one describe Time to Grow's suite as it was written in October. Since then every demo has its
+own spec, and the suite covers the whole site:
+
+- **Vitest:** 739 tests in 30 files (`tests/**/*.test.ts`: each demo's engine, mapping and store, the landing catalog).
+- **Playwright:** 870 tests in 16 spec files across four projects: `desktop` 218, `laptop` 218, `mobile` 218 (Pixel 7,
+  412×915, touch), `reduced-motion` 216. The whole suite takes well over two hours on this laptop; for a change, run
+  the specs and projects it touches (`npx playwright test tests/e2e/storm.spec.ts --project=mobile`). It rewrites
+  `docs/screens/e2e/*.png`: restore them afterwards.
+- **`phone.spec.ts`** (mobile project, plus one desktop check):
+  - the landing title on two lines inside the screen, and the intro opening at its title;
+  - on every demo: the canvas running 100 px or more below the stage, the page exactly as wide as the screen, the
+    page background set to the scene's `--edge-top`, and Play folding the panel and moving focus to its toggle;
+  - with reduced motion, Nip It in the Bud's two labels over their own cottages;
+  - on desktop, Play leaving the panel open and the canvas exactly the stage's height.
+- **On a phone, Play folds the panel away.** A test that reaches a panel control after pressing Play calls
+  `reopenPanel(page)` (helpers.ts) first, as a visitor would. Don't add it where a test checks timing right after Play:
+  opening the panel waits for its slide.
+
+### On a real phone
+
+An emulator has none of Safari's toolbars or the status-bar strip, so check the owner's iPhone when that matters:
+
+1. Start a second dev server that answers on the network: `npx vite --host 0.0.0.0 --port 5181`. Windows may ask
+   whether Node.js may use the network: the owner allows it for private networks only.
+2. Find the PC's Wi-Fi address (PowerShell: `Get-NetIPAddress -AddressFamily IPv4`). It changes when the laptop
+   reconnects on a large network, so look again if the phone stops loading.
+3. He opens `http://<address>:5181/` in Safari on the same Wi-Fi.
+4. To learn how Safari lays a page out, give him a probe page: the page background in a loud colour (magenta), bands
+   at `100svh`, `100dvh` and `100lvh`, and the measured values printed. One screenshot answers what the emulator
+   can't. The two probes used on Dec 1 measured the bleed under the toolbar and showed whether Safari draws
+   scrolled-out content under the clock. They live outside the repo; write a new one for a new question.
+5. Stop the server when he's done: it serves the development site to anyone on that network.
+
+### Frame rate on the owner's GPU
+
+His Chrome runs on the laptop's integrated Intel Iris Xe; headless Chromium takes the NVIDIA. Launch with
+`--use-angle=d3d11 --enable-gpu --ignore-gpu-blocklist --force_low_power_gpu` to measure on the Intel. Measure while
+playing, with the camera moving, at 1× and 5×, at 2× device scale (his screen), and report frames per second, the
+loop's work per frame and the worst gap between frames over a few seconds, median of three runs.
+
+### Load time
+
+- Time from the landing page, as a visitor arrives (click the entry, wait for `body[data-ready]`). Weather the Storm
+  logs its build's laps to the console in development (`storm build …`, `storm fleet …`, `storm coast …`).
+- Compare changes by the CPU profile's busy time before ready (CDP `Profiler`), not a single wall-clock run: on this
+  laptop the same build's ready time swung by a factor of two between runs.
+- **Return visits:** in development the cache is off unless `localStorage['storm-art-cache'] = '1'`. Test with a
+  persistent browser profile and two visits. Wait until the first visit has written every copy, about 40 s, then hold
+  the second visit for exactly as long, so the two frames share the same history. Check that every restored canvas is
+  byte-identical to a fresh paint (`getImageData`), then compare settled frames. `localStorage['storm-art-cache-skip']`
+  (a pattern) skips restoring matching copies, to find which one differs.
+- A frame comparison under reduced motion can differ for reasons other than the change: a scene that rebuilds after
+  the page settles (fixed with `onRebuilt`), or load timing. When two frames differ, find which copy or which timing
+  makes the difference before blaming the art.
+
 ## How to run
 
 ```bash

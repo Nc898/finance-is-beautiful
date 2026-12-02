@@ -221,3 +221,34 @@ and recovery, scrubbing) before the owner sees it.
 - **The coast** is a lot of new painting, about four screens long. It needs variety to avoid the cloned look.
 - **Performance:** up to 98 boats and 40 ghosts. The market's convoy may need caching as one painted group while it
   holds formation.
+
+## How the risks turned out (2026-12-02)
+- **Home port turned round:** done; the town keeps its approved painting, seen from the sea, with its quay repainted
+  for that view ("home's quay deck is the approved top-down painting, which reads oddly from the sea").
+- **The coast:** painted in tiles along the whole course, with folded ranges, farms, cliffs and two destination
+  harbors; the owner asked twice for more detail in the background land.
+- **Performance:** the market became one ship (fewer boats to draw), the ghost sails were removed, and the finished
+  paintings are drawn from GPU copies. On the owner's integrated GPU (Intel Iris Xe) at 2x it holds about 21 to 27
+  fps with about 970 draws a frame; adaptive detail for integrated GPUs is the next step, deferred by the owner ("a
+  little later").
+
+## Loading and return visits (2026-12-01)
+- The owner asked for a faster load from the landing page. A first visit builds the whole scene behind the loading
+  screen (about 8 to 12 s on this laptop): the sea, home port, the coast, the sky, the ship, the boats and their
+  turning views, the fishermen. The build's laps are logged in development.
+- **Return visits** (the owner's choice, "Cache for return visits", then "Yes, extend it"): every painting above is
+  kept in the visitor's own browser, exact pixels, and restored next time (`src/storm/scene/artCache.ts`; NOTES.md has
+  how and why). A return visit is ready in about 2.2 s at 2x. Only the waves are painted each visit. The copies come
+  back byte-identical, and the settled frames match a fresh paint.
+
+## On a phone (2026-12-01, all demos)
+- The canvas runs 120 px or more below the stage, under Safari's floating toolbar; the framing doesn't change.
+- The strip under the iPhone's clock takes this scene's top edge (`--edge-top: #dadfdd`, the June 1969 sky). It stays
+  pale when the sky darkens in a storm; the owner accepted a flat colour there.
+- Play folds the panel away. Known: at 390 px some boat names in the first months run into each other.
+
+## The landing entry (2026-12-02, the owner's choice from four moments)
+- The still is the 1974 storm: the market's ship leading twenty boats out of the home port, rain over the harbor, the
+  town's windows and the lighthouse lit (`scripts/bake-storm-preview.mjs`, from the real scene).
+- The summary: "Owning many industries narrows the range of outcomes, and most single industries end up behind the
+  market."
