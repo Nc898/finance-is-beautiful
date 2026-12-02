@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { frames } from './helpers';
+import { reopenPanel, frames } from './helpers';
 import { DATA_MONTHS, INDUSTRIES, convoy, courseD, fleet, monthIndex, monthRow, voyageEvents } from '../../src/storm/engine';
 import { formatCurrency } from '../../src/storm/engine/format';
 import { courseLine } from '../../src/storm/app/text';
@@ -251,8 +251,10 @@ test.describe('Weather the Storm', () => {
     expect((await state(page)).month).toBe(S);
     await scrub(page, LAST);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeLessThan(S + 12);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     // and back to 1969 gives the original figures
     await page.getByLabel('Start year').selectOption('1969');
     await scrub(page, LAST);
@@ -502,6 +504,7 @@ test.describe('Weather the Storm', () => {
   test('play, pause and speed work; Play at the end starts again from June 1969', async ({ page }) => {
     const errors = await gotoStorm(page);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     // (pressing Play at the very start once threw on every frame for half a second, so no boat was drawn: the market
     // ship's wave was seeded from month -1)
     await frames(page, 20);
@@ -510,6 +513,7 @@ test.describe('Weather the Storm', () => {
     // (from -1, the moment the money goes to sea: five months played)
     await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeGreaterThan(4);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     const m = (await state(page)).month;
     await page.waitForTimeout(300);
     expect((await state(page)).month).toBe(m);
@@ -518,6 +522,7 @@ test.describe('Weather the Storm', () => {
     await page.evaluate(() => window.__storm.actions.setSpeed(1));
     await scrub(page, LAST);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await frames(page, 2);
     expect((await state(page)).month).toBeLessThan(20);
     expect(errors).toEqual([]);

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { frames } from './helpers';
+import { reopenPanel, frames } from './helpers';
 
 /** Shape of `window.__brick.getState()` (see src/brick/main.ts). */
 interface BrickState {
@@ -179,13 +179,16 @@ test.describe('Brick by Brick', () => {
   test('play, pause and speed work; Play at the end starts again from month 0', async ({ page }) => {
     await gotoBrick(page);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect.poll(async () => (await state(page)).months, { timeout: 5000 }).toBeGreaterThan(5);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     const m = (await state(page)).months;
     await page.waitForTimeout(300);
     expect((await state(page)).months).toBe(m);
     await scrub(page, 360);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await frames(page, 2);
     expect((await state(page)).months).toBeLessThan(20);
   });

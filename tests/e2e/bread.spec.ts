@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { frames } from './helpers';
+import { reopenPanel, frames } from './helpers';
 
 /** Shape of `window.__bread.getState()` (see src/bread/main.ts). */
 interface BreadState {
@@ -229,8 +229,10 @@ test.describe('Bread and Butter', () => {
   test('play, pause and speed work; Play at the end starts again from January 1980', async ({ page }) => {
     await gotoBread(page);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect.poll(async () => (await state(page)).month, { timeout: 5000 }).toBeGreaterThan(5);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     const m = (await state(page)).month;
     await page.waitForTimeout(300);
     expect((await state(page)).month).toBe(m);
@@ -239,6 +241,7 @@ test.describe('Bread and Butter', () => {
     await page.evaluate(() => window.__bread.actions.setSpeed(1));
     await scrub(page, 560);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await frames(page, 2);
     expect((await state(page)).month).toBeLessThan(20);
   });

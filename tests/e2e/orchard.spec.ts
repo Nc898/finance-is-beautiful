@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { frames } from './helpers';
+import { reopenPanel, frames } from './helpers';
 
 /** Shape of `window.__orchard.getState()` (see src/orchard/main.ts). */
 interface OrchardState {
@@ -201,8 +201,10 @@ test.describe('Low-Hanging Fruit', () => {
   test('play, pause and speed work; Play at the end starts again from month 0', async ({ page }) => {
     await gotoOrchard(page);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect.poll(async () => (await state(page)).months, { timeout: 5000 }).toBeGreaterThan(5);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     const m = (await state(page)).months;
     await page.waitForTimeout(300);
     expect((await state(page)).months).toBe(m);
@@ -211,6 +213,7 @@ test.describe('Low-Hanging Fruit', () => {
     await page.evaluate(() => window.__orchard.actions.setSpeed(1));
     await scrub(page, 360);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await frames(page, 2);
     expect((await state(page)).months).toBeLessThan(20);
   });

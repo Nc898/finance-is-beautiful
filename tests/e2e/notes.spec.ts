@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { caption, diffText, frames, gotoReady, plate, atMoment, scrub, skipToExplore, state } from './helpers';
+import { reopenPanel, caption, diffText, frames, gotoReady, plate, atMoment, scrub, skipToExplore, state } from './helpers';
 
 test.describe('introduction', () => {
   test('opens over the scene the first time; it closes to the first planting, paused, and stays closed', async ({ page }) => {
@@ -43,6 +43,7 @@ test.describe('notes and playback', () => {
     expect(s.playing).toBe(false);
     expect(s.ageMonths).toBe(300);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect(page.locator('#play-label')).toHaveText('Pause');
     await expect.poll(async () => (await state(page)).ageMonths, { timeout: 5000 }).toBeGreaterThan(306);
   });
@@ -72,13 +73,16 @@ test.describe('notes and playback', () => {
     await gotoReady(page);
     const play = page.locator('#btn-play');
     await play.click();
+    await reopenPanel(page);
     await expect(play).toContainText('Pause');
     await play.click();
+    await reopenPanel(page);
     await expect(play).toContainText('Play');
     const a0 = (await state(page)).ageMonths;
     await page.waitForTimeout(500);
     expect((await state(page)).ageMonths).toBe(a0);
     await play.click();
+    await reopenPanel(page);
     await expect.poll(async () => (await state(page)).ageMonths, { timeout: 5000 }).toBeGreaterThan(a0 + 3);
   });
 

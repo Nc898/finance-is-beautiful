@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { frames, usd } from './helpers';
+import { reopenPanel, frames, usd } from './helpers';
 
 /** Shape of `window.__vine.getState()` (see src/vine/main.ts). */
 interface VineState {
@@ -393,6 +393,7 @@ test.describe('Nip It in the Bud', () => {
     await gotoVine(page);
     await scrub(page, 0);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect(page.locator('#btn-play')).toContainText('Pause');
     // the speed slider runs on a log scale from 0.1x (0) to 5x (1000) in steps of 10: 4x is at about 1000 * ln(40) / ln(50)
     await page.locator('#speed').fill(String(Math.round((100 * Math.log(40)) / Math.log(50)) * 10));
@@ -400,6 +401,7 @@ test.describe('Nip It in the Bud', () => {
     await expect.poll(async () => (await state(page)).months, { timeout: 8000 }).toBeGreaterThan(30);
     expect((await state(page)).monthsPerSecond).toBeGreaterThan(20);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     const m = (await state(page)).months;
     await page.waitForTimeout(300);
     expect((await state(page)).months).toBe(m);

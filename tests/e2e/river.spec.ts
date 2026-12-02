@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { frames, usd } from './helpers';
+import { reopenPanel, frames, usd } from './helpers';
 
 /** Shape of `window.__river.getState()` (see src/river/main.ts). */
 interface RiverState {
@@ -317,10 +317,12 @@ test.describe('Against the Current', () => {
     await gotoRiver(page);
     await scrub(page, 0);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect(page.locator('#btn-play')).toContainText('Pause');
     await page.locator('.speed:has-text("4×")').click();
     await expect.poll(async () => (await state(page)).years, { timeout: 8000 }).toBeGreaterThan(2);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     const y = (await state(page)).years;
     await page.waitForTimeout(300);
     expect((await state(page)).years).toBe(y);

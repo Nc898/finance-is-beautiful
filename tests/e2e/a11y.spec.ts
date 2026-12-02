@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { atMoment, frames, gotoReady, openDetails, scrub, skipToExplore, state } from './helpers';
+import { reopenPanel, atMoment, frames, gotoReady, openDetails, scrub, skipToExplore, state } from './helpers';
 
 const TAGS = ['wcag2a', 'wcag2aa'];
 
@@ -219,6 +219,9 @@ test.describe('accessibility', () => {
     await page.keyboard.press('Space');
     await frames(page, 3);
     expect((await state(page)).playing).toBe(true);
+    // (on a phone Play folds the panel and hands the focus to its toggle: open it and come back to the button)
+    await reopenPanel(page);
+    await page.locator('#btn-play').focus();
     await page.keyboard.press('Space');
     await frames(page, 3);
     expect((await state(page)).playing).toBe(false);
@@ -264,8 +267,10 @@ test.describe('accessibility', () => {
     await expect(live).toHaveAttribute('role', 'status');
     await expect(live).toHaveAttribute('aria-live', 'polite');
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect(live).toHaveText(/^Playing\./);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await expect(live).toHaveText(/^Paused\. Age \d+ years?/);
   });
 
@@ -275,9 +280,11 @@ test.describe('accessibility', () => {
     await scrub(page, 25 * 12);
     await observeMutations(page);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     await page.waitForTimeout(3000);
     const m = await mutations(page);
     await page.locator('#btn-play').click();
+    await reopenPanel(page);
     expect((await state(page)).playing).toBe(false);
     expect(m.announcer, `announcer texts during playback: ${JSON.stringify(m.texts)}`).toBeLessThanOrEqual(3);
     expect(m.announcer).toBeGreaterThanOrEqual(1);

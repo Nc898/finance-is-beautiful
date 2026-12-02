@@ -644,7 +644,15 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     }
   });
 
-  playBtn.addEventListener('click', () => actions.togglePlay());
+  playBtn.addEventListener('click', () => {
+    actions.togglePlay();
+    // on a phone the panel lies over the scene: once it plays, the panel steps aside so the scene can be watched
+    if (state.playing && !wide.matches) {
+      setPanel(false);
+      // (the panel goes inert: the focus moves to its toggle, as Escape does)
+      panelToggle.focus({ preventScroll: true });
+    }
+  });
   for (const r of speedInputs) {
     r.addEventListener('change', () => {
       if (r.checked) actions.setSpeed(Number(r.value) as Speed);

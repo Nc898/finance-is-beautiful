@@ -55,6 +55,15 @@ export async function setPanel(page: Page, open: boolean): Promise<void> {
   await frames(page, 2);
 }
 
+/**
+ * On a phone, pressing Play folds the panel away so the scene can be watched (2026-12-01, the owner: "once the user
+ * presses play on a demo, the sidebar should automatically close"): open it again, as a visitor would, to reach its
+ * controls. Nothing on a wide screen, where it stays open beside the scene.
+ */
+export async function reopenPanel(page: Page): Promise<void> {
+  await setPanel(page, true);
+}
+
 /** Resolve after n animation frames (the app updates its DOM inside rAF). */
 export async function frames(page: Page, n = 3): Promise<void> {
   await page.evaluate(
