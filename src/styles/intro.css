@@ -21,6 +21,8 @@ dialog.intro::backdrop {
 
 .intro-card {
   max-height: calc(100vh - 40px);
+  /* (the visible height: on a phone 100vh reaches under the browser's bars) */
+  max-height: calc(100dvh - 40px);
   overflow: auto;
   padding: 34px 40px 30px;
   border-radius: 14px;

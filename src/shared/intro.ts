@@ -48,8 +48,11 @@ export function setupIntro(o: IntroOptions): Intro {
     if (d.open) return;
     document.documentElement.classList.add('intro-open');
     d.showModal();
-    // the button to proceed has the focus, so Enter starts exploring
-    d.querySelector<HTMLElement>('[data-intro-close]')?.focus();
+    // the button to proceed has the focus, so Enter starts exploring; the card stays at its top (on a phone the card
+    // scrolls, and focusing the button at its foot scrolled the title and the question out of sight)
+    d.querySelector<HTMLElement>('[data-intro-close]')?.focus({ preventScroll: true });
+    const card = d.querySelector<HTMLElement>('.intro-card');
+    if (card) card.scrollTop = 0;
   };
   d.addEventListener('close', () => {
     document.documentElement.classList.remove('intro-open');
