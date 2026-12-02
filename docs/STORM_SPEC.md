@@ -154,9 +154,10 @@ calculated" (the formulas, the data sources and dates, the CPI month filled, the
 - Engine and app: src/storm/engine/*, src/storm/app/*, src/storm/main.ts, weather-the-storm.html, src/styles/storm.css;
   tests/storm/*, tests/e2e/storm.spec.ts.
 - Scene: src/storm/scene/* (geom.ts, index.ts, the harbor, the sea and sky, the boats, the figures).
-- Landing: topic "investing", concept "Diversification", summary "Spreading money across many holdings narrows the
-  range of outcomes, and most single holdings end behind the whole.", search words diversification, risk, spreading
-  risk, portfolio, index funds, stocks, industries, sectors; its own theme; a preview baked from the real scene.
+- Landing: topic "investing", concept "Diversification", summary "Owning many industries narrows the range of outcomes,
+  and most single industries end up behind the market." (shortened 2026-12-01, the owner's choice), search words
+  diversification, risk, spreading risk, portfolio, index funds, stocks, industries, sectors; its own theme; a preview
+  baked from the real scene (the 1974 storm: the ship leading the fleet out of the home port, chosen 2026-12-01).
 
 ## Build (the recipe, QUALITY_BAR.md section 3)
 Builders two at a time, each with the brief template, the quality bar copied in, and a harness and frame captures:

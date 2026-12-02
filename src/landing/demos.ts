@@ -132,7 +132,7 @@ async function paintBreadAndButter(canvas: HTMLCanvasElement): Promise<void> {
   }
 }
 
-/** Weather the Storm in a storm: the fleet out past the lighthouse. Baked from the real scene (scripts/bake-storm-preview.mjs). */
+/** Weather the Storm in the 1974 storm: the market's ship leading the fleet out of the home port. Baked from the real scene (scripts/bake-storm-preview.mjs). */
 async function paintWeatherTheStorm(canvas: HTMLCanvasElement): Promise<void> {
   const img = new Image();
   img.src = '/assets/preview-storm.webp';

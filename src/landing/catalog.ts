@@ -69,7 +69,7 @@ export const CATALOG: CatalogEntry[] = [
     href: './weather-the-storm.html',
     topic: 'investing',
     concept: 'Diversification',
-    summary: 'Spreading money across many holdings narrows the range of outcomes, and most single holdings end behind the whole.',
+    summary: 'Owning many industries narrows the range of outcomes, and most single industries end up behind the market.',
     tags: ['diversification', 'risk', 'spreading risk', 'portfolio', 'index funds', 'stocks', 'industries', 'sectors', 'history'],
     theme: 'harbor',
   },
