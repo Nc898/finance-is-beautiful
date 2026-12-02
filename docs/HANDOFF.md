@@ -106,7 +106,8 @@ Then, on the owner's requests:
 
 Bread and Butter: produce aisles beside the counter, the month on the flip board. Time to Grow: a detailed meadow
 ground (grass clumps, flowers, soil strata, stones, a hedge, a weathered fence, painterly blades). All demos: faster
-scene builds (`23337de`).
+scene builds (`23337de`: `yieldTask` instead of clamped zero timeouts; Bread and Butter builds once, after
+`settledLayout`; see NOTES.md, "Scene builds").
 
 ## Open items, in priority order
 

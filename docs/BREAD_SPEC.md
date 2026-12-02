@@ -100,6 +100,9 @@ stands in the shop facing the counter; it never zooms.
 - **The shelves** (SHELVES, back wall): wooden shelves of tins, jars, packets, sacks and bottles, painted with care
   but kept a value or two quieter than the counter so the eye goes to the basket and the board. Nothing cloned: vary
   every tin, label and gap.
+- **The produce stands** (PRODUCE_STANDS, 2026-11-13, the owner: "there's too much empty space on the floor of the
+  store to the sides of the counter"): stepped wooden stands heaped with produce on the floor either side of the
+  counter, about chest high on the grocer, clear of the window's glass and under the board.
 - **The price board** (BOARD, back wall right; the Board contract in partsApi.ts): a split-flap board in a wooden
   frame, headed "This week's basket" on the top rail; the month in three letter cells ("JAN") beside the year in four flap cells; six rows, each the item's name on
   a painted enamel strip and its price in flap cells; a painted rule and the total. It shows the same month as the

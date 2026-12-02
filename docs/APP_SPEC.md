@@ -70,7 +70,10 @@ small at top-left (display face). The note sits at the top left, under the title
 (italic serif letter + label + balance). Difference label centered between trees once both are planted.
 Dock below: transport row (About, Play, speed) + scale-bar timeline (age ticks every 5 years, markers for
 A and B starts); inputs row; assumptions note + "How this is calculated" disclosure.
-Mobile (< 700 px): scene ≈ 58 svh; dock below in 2-column grid; 44 px minimum touch targets.
+**Now** (the collection's shared frame since October, and the phone pass of 2026-12-01): the controls are in the
+collapsible right-hand panel, open beside the scene on screens 900 px and wider. On a phone the scene fills the whole
+screen and runs on under the browser's toolbar (`src/styles/phone.css`); the panel starts closed, opens over the scene
+from its toggle and folds away when Play is pressed; touch targets are 44 px or more.
 
 ## Copy (short, hopeful, never shaming)
 - Labels: "Tree A · started at 25", "Tree B · starts at 35" (before planting) / "started at 35".

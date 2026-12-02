@@ -66,6 +66,13 @@ Rules that follow from this:
   ideas offered on November 2, and he did not choose either. A candidate on a list is not a go-ahead.
 - **Ask before downloading** anything (mocap clips, assets): give the name, the source and the size.
 - **Push only when he asks.** Never delete branches you didn't create.
+- **A large rework goes on its own branch, even when he asked for it:** "start this on another code branch" (the
+  landing by topic), "new branch" (Bread's split-flap board). It is merged and released when he says "Merge and push
+  live".
+- **Mind his usage limit.** Builders are Sonnet ("have the builders be sonnet"). Long Opus work spends his plan fast:
+  "just started and the limit is 40% reached?", and he switched the session to Sonnet. Don't spawn agents for what
+  you can do yourself, don't rerun the two-hour suite when a few specs cover the change, and keep long measurements in
+  the background.
 - **"Restart localhost" / "give localhost"** means: start the dev server (`.claude/launch.json` in the session folder,
   port 5180, or `npx vite --port 5180`), wait until it answers, and open the page being worked on.
 
@@ -117,7 +124,11 @@ saw them. Build every new demo this way.
    Low-Hanging Fruit's list included banded clouds, hard edges round the mown plots, a stray dashed line, blocky
    shade in the tree and too much sky on phones. He saw none of them.
 7. **Finish:** add the landing entry with its own theme and a preview baked from the real scene, update the
-   spec, commit, and report honestly, including the flaws still known.
+   spec, commit, and report honestly, including the flaws still known. The entry goes under its topic, named by the
+   personal finance concept it teaches, with a one-sentence summary of that concept and search words
+   (`src/landing/catalog.ts`). He asked for this on November 11: "demos are classified under their general concept
+   ... they should explain which personal finance concept applied to the demo... the ability to search for a demo
+   based on topic".
 
 ### Brief template
 
@@ -243,6 +254,10 @@ a season and setting not in this table.
 | The grocer re-chalking the board (Bread) | "the grocers and chalkboard need to be worked on to make sense with the year and number shown on the bottom of the demo. these don't update togethor at 1x speed, leaving the viewer confused. he also blocks the board while erasing and writing." | A split-flap price board that shows the labels' month at every moment, and a new job for the grocer away from it (weighing and ringing up the basket). The owner chose this from three options; he had said the grocer "can have a different role" |
 | A split-flap board rolling through digits (Bread) | (caught in review before the owner saw it: a glance read "$6.75" while the receipt said $8.95) | Each changed cell flaps once, straight from the old figure to the new; at any moment it reads the old figure, the new one or a clean half-flap |
 | Labels overlapping at a narrower width (Bread) | "this is off." (a screenshot of the receipt, headline and envelope running into each other) | The labels are pushed apart in a row, with the headline under the others where three won't fit. Checked from 390 to 1920 px, panel open and closed |
+| An empty shop floor (Bread) | "add some produce aisles to the scene, there's too much empty space on the floor of the store to the sides of the counter" | Produce stands either side of the counter. "The frame is full" holds indoors too |
+| A board with only the year (Bread) | "Add the month next to the year on the flip board. abbreviation is fine" | Three-letter month flaps beside the year: the board names the same month as the labels |
+| Time to Grow's plain ground, next to newer demos (Nov 13) | "touch up time to grow and add more detail in the watercolor (ground, grass,...)" | A detailed meadow: grass clumps and flowers, soil strata and stones, a far meadow and hedge, a weathered fence, painterly blades, a broken turf edge with clods and rootlets. As the collection's finish rises, the older demos are brought up to it |
+| The About page (Nov 10 and 11) | "about text isn't centered on the page and looks off"; then, of a painted strip under the text, "revert the decorations. i mean some simple decor on the sides of the text, not underneath" | One centred reading column, a hand-drawn back arrow, simple watercolor washes in the side margins only |
 | The harbor town's plan (Storm) | "some trees are seen ontop of houses. the pathgoes through houses as well. redisgn it into an actual road. take a full look at the town and its structure. make sure it all makes sense"; then "the town can't all be houses. maybe some businesses, church, etc" | The town re-planned around a real street in strict depth order, then remade from aerial photos of real harbor villages (Mousehole, Staithes); shops with fascias, a harbour office, a fish market, a church, a lifeboat station, a school |
 | A street that reads as a wall (Storm) | "the street looks like a wall i cant tell what is going on becuase there is no depth" | Painted as ground: setts and earth, kerbs, shading that recedes, houses fronting it |
 | Boats only ever seen broadside (Storm) | "when turning you never actually see the side of the boats so it looks fake" (the same failure the figures once had) | Each boat painted at twelve angles (turning views), so a boat that comes about shows its bow and stern |
@@ -437,6 +452,18 @@ testing that needs to be done before I post out the link"):
   pageload process still isnt smooth."
 - Paint expensive art once, into cached canvases or sprites; per frame, only what moves. Profile before you claim it
   is smooth.
+- **A first visit never pays for decoration.** "honestly no need to make the landing page laggy for first time viewer
+  lets just scrap the growing animation and have the trees be grown upon loading the site". The landing's grove is
+  painted grown behind the loading screen and only sways.
+- **A scene is built once, at its final size.** A build started before the web fonts arrived was thrown away when the
+  labels grew a few pixels (1.5 s of wasted painting in Bread and Butter). Bread and Butter and Weather the Storm wait
+  for `settledLayout()` (`src/shared`) before they build; a new demo should too.
+- **Yield without waiting.** A build yields to the browser hundreds of times. `setTimeout(r, 0)` is clamped to 4 ms
+  when nested, which alone left 0.6 to 0.75 s idle in the slower builds: use `yieldTask()` (`src/shared`).
+- **Paint after the page shows what the first frame doesn't need**: the grocer's extra head views, the fishermen's
+  in-between views and hoods, the coast's far tiles.
+- **Assets:** lossless WebP for the baked atlases and paper (pixel-identical, 400 KB less); Vite's hashed files cached
+  for a year (`vercel.json`).
 - **Time the load from the landing page**, as a visitor arrives: "let's work to improve the loading time for this demo
   from the landing page". Weather the Storm took 8 to 12 s on a first visit.
 - **A return visit restores instead of painting** ("Cache for return visits"). Weather the Storm keeps its paintings in
@@ -652,6 +679,15 @@ shows. If the lesson needs explaining, fix the concept before the painting.
   - "movement (walking motion/hip drop) feels a little unnatural... reference the CMU motion capture work"
 - **Nov 9:** "the cloud session did not have a full picture of my quality expectations... the new demo is a rehashed
   and worse quality time to grow."
+- **Nov 9 to 11 · the site:**
+  - "I don't need the demos to have people, only if/when it makes sense for the specific demo"
+  - "I want to make this site live now for anyone to access"
+  - the landing's grow-in dropped: "no need to make the landing page laggy for first time viewer"
+  - an Instagram placeholder beside LinkedIn; the About page centred, with a back arrow and "some simple decor on the
+    sides of the text, not underneath"
+  - "I noticed it took very few user corrections to build low hanging fruit... What changed/what was learned/what was
+    kept to memory?", then "Add the recipe"
+  - demos grouped by the personal finance concept they teach, with search to come; built "on another code branch"
 - **Nov 11 · Bread and Butter:**
   - asked for a price and inflation demo that would "feel very grounded and real"
   - chose the weekly shop, price vs pay, a corner grocery and the grocer, from a brainstorm

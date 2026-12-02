@@ -99,3 +99,18 @@ Synthesis: ink-drawn skeleton (outline + brown wash + highlight + hatching) unde
 - `heroGeometry(w, h, dpr, clear)`: the grove's crowns sit at 37% of the hero, or below the subtitle when the text
   reaches lower (phones). The hero lays out again once the web fonts are in.
 - The intro focuses its button without scrolling, and the card starts at its top; its height follows `100dvh`.
+
+## Scene builds (`src/shared/yieldTask.ts`, `src/shared/settledLayout.ts`, 2026-11-13)
+- Every demo's build yields with `yieldTask()` (`scheduler.yield()`, or a MessageChannel task), never
+  `setTimeout(r, 0)`: nested zero timeouts are clamped to 4 ms, which left 0.6 to 0.75 s of idle time in each of the
+  slower builds.
+- Bread and Butter and Weather the Storm start their build after `settledLayout()` (the web fonts in, then a frame), so
+  the insets the labels set are final and the scene is painted once. A build started earlier was thrown away when the
+  labels grew a few pixels (1.5 s in Bread and Butter). The other demos don't wait yet.
+- What the first frame doesn't need is painted after the page shows (the grocer's extra head views, the fishermen's
+  in-between views and hoods, the coast's far tiles in idle time).
+
+## Time to Grow's ground (2026-11-13, the owner: "add more detail in the watercolor (ground, grass,...)")
+- The meadow was brought up to the newer demos' finish: grass clumps and flowers, soil strata and stones in the
+  cut-away, a far meadow and hedge, a weathered fence, painterly grass blades, and a broken turf edge with clods and
+  rootlets (`4de1f97`, `3a3704c`).
