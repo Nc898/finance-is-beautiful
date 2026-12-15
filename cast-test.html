@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The cast, every head from every side (development only)</title>
+<style>body{margin:0;background:#FBF6EA;font:italic 15px Georgia,serif;color:#2F2A22}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { CAST } from '/src/shared/cast/people.ts';
+import { HEAD_BOX, paintCastHead } from '/src/shared/cast/head.ts';
+import { Rand } from '/src/scene/prng.ts';
+import { makeCanvas } from '/src/scene/watercolor.ts';
+import { granulate } from '/src/river/scene/boatInk.ts';
+const q = +(new URLSearchParams(location.search).get('q') ?? 5);
+const who = new URLSearchParams(location.search).get('who')?.split(',');
+const hat = new URLSearchParams(location.search).has('hat');
+const CLOTH = { leila: { base: '#4E8A86', light: '#A6D2C8', shade: '#1F4446' }, harjit: { base: '#C46A3A', light: '#F0AC7C', shade: '#642C14' } };
+const VIEWS = [0.5, 0.3, 0.12, 0, 1.75, 1.5, 1.25, 1, 0.75];
+const people = who ? CAST.filter((p) => who.includes(p.id)) : CAST;
+const cw = 34 * q, ch = 44 * q;
+const cv = document.getElementById('cv'); cv.width = 70 + cw * VIEWS.length; cv.height = ch * people.length;
+const ctx = cv.getContext('2d'); ctx.fillStyle = '#FBF6EA'; ctx.fillRect(0, 0, cv.width, cv.height);
+people.forEach((p, i) => {
+  ctx.fillStyle = '#2F2A22'; ctx.font = 'italic 16px Georgia'; ctx.fillText(p.id, 8, ch * i + ch / 2);
+  VIEWS.forEach((v, k) => {
+    const c = makeCanvas(HEAD_BOX.w * q, HEAD_BOX.h * q); const g = c.getContext('2d', { willReadFrequently: true });
+    g.setTransform(q, 0, 0, q, HEAD_BOX.px * q, HEAD_BOX.py * q); g.lineJoin = g.lineCap = 'round';
+    paintCastHead(g, p, v * Math.PI, new Rand(900 + i * 31 + k), { hat, cloth: CLOTH[p.id] ?? CLOTH.leila });
+    granulate(c, 7 + k, q, 0.4);
+    ctx.drawImage(c, 70 + cw * (k + 0.5) - HEAD_BOX.px * q, ch * i + 29 * q - HEAD_BOX.py * q);
+  });
+});
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

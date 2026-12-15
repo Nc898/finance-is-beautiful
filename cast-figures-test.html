@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The cast in working clothes (development only)</title>
+<style>body{margin:0;background:#FBF6EA}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+import { CAST } from '/src/shared/cast/people.ts';
+import { buildPickerSet } from '/src/orchard/scene/pickerArt.ts';
+import { HEAD_BOX, paintCastHead } from '/src/shared/cast/head.ts';
+import { Rand } from '/src/scene/prng.ts';
+import { makeCanvas } from '/src/scene/watercolor.ts';
+import { granulate } from '/src/river/scene/boatInk.ts';
+import { Figure } from '/src/orchard/scene/pickerFigure.ts';
+const P = new URLSearchParams(location.search);
+const z = +(P.get('z') ?? 5);
+const yaws = (P.get('yaw') ?? '0.3').split(',').map(Number);
+const who = P.get('who')?.split(',');
+const people = who ? CAST.filter((p) => who.includes(p.id)) : CAST;
+const walk = +(P.get('walk') ?? 0);
+const cols = +(P.get('cols') ?? 6);
+// `sheet`: each person's bare head over them in working clothes, with their name
+const sheet = P.has('sheet');
+const TOP = sheet ? 48 : 0;
+const CW = sheet ? 54 : 46, CH = 100 + TOP;
+const cells = people.flatMap((p) => yaws.map((y) => [p, y]));
+const cv = document.getElementById('cv'); cv.width = CW * z * cols; cv.height = CH * z * Math.ceil(cells.length / cols);
+const ctx = cv.getContext('2d'); ctx.fillStyle = '#FBF6EA'; ctx.fillRect(0, 0, cv.width, cv.height);
+for (const [i, [p, y]] of cells.entries()) {
+  const id = CAST.indexOf(p) % 2 ? 'b' : 'a';
+  const f = new Figure(id, 400, 700, y * Math.PI, 3 + i);
+  f.sprites(await buildPickerSet(id, 1.1 * z, async () => {}, () => true, p));
+  if (walk) for (let k = 0; k < walk; k++) { f.begin(); f.goTo({ x: 400 + 900 * Math.cos(y * Math.PI), y: 700 }, null); f.step(1 / 60); }
+  else for (let k = 0; k < 30; k++) { f.begin(); f.step(1 / 60); }
+  const at = f.frame();
+  ctx.setTransform(z, 0, 0, z, ((i % cols) + 0.5) * CW * z - at.x * z, (Math.floor(i / cols) * CH + 88 + TOP) * z - at.y * z);
+  f.drawShadow(ctx); f.draw(ctx);
+  if (sheet) {
+    const q = z * 1.15;
+    const c = makeCanvas(HEAD_BOX.w * q, HEAD_BOX.h * q);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.setTransform(q, 0, 0, q, HEAD_BOX.px * q, HEAD_BOX.py * q);
+    g.lineJoin = g.lineCap = 'round';
+    paintCastHead(g, p, 0.36 * Math.PI, new Rand(900 + i), { hat: false, cloth: id === 'a' ? { base: '#3E6A9A', light: '#9EC0E0', shade: '#1C3452' } : { base: '#4E8A4A', light: '#A8D09C', shade: '#22441F' } });
+    granulate(c, 7, q, 0.4);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const cx = ((i % cols) + 0.5) * CW * z;
+    const y0 = Math.floor(i / cols) * CH * z;
+    ctx.drawImage(c, cx - HEAD_BOX.px * q, y0 + 34 * z - HEAD_BOX.py * q);
+    ctx.fillStyle = '#2F2A22'; ctx.font = `italic ${4.4 * z}px Georgia`; ctx.textAlign = 'center';
+    ctx.fillText(p.id[0].toUpperCase() + p.id.slice(1), cx, y0 + CH * z - 4 * z);
+  }
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

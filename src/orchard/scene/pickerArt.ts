@@ -19,6 +19,8 @@ import { Rand } from '../../scene/prng';
 import { deform, makeCanvas, tracePoly } from '../../scene/watercolor';
 import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
 import { VIEWS } from '../../vine/scene/gardenerDims';
+import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
+import type { Person } from '../../shared/cast/people';
 import { ACCENT, APPLE } from './geom';
 import type { PickerId } from '../types';
 
@@ -66,6 +68,9 @@ interface Look {
   hatCol: Pig;
   band: string;
   neck: { hull: string; light: string; dark: string };
+  skin: Pig;
+  /** one of the collection's shared cast in this picker's clothes (null: the picker's own face) */
+  who: Person | null;
 }
 
 const SKIN: Record<PickerId, Pig> = {
@@ -73,7 +78,8 @@ const SKIN: Record<PickerId, Pig> = {
   b: { base: '#D9A27A', light: '#F8D8B8', shade: '#844A30' },
 };
 
-function lookFor(id: PickerId): Look {
+function lookFor(id: PickerId, who: Person | null): Look {
+  const skin = who ? who.skin : SKIN[id];
   const c = ACCENT[id];
   const neck = { hull: c, light: mix(c, '#FFFFFF', 0.4), dark: mix(c, '#101018', 0.5) };
   if (id === 'a') {
@@ -88,6 +94,8 @@ function lookFor(id: PickerId): Look {
       hatCol: { base: '#D8B66C', light: '#F8E6AE', shade: '#86642C' },
       band: '#4A3424',
       neck,
+      skin,
+      who,
     };
   }
   return {
@@ -101,6 +109,8 @@ function lookFor(id: PickerId): Look {
     hatCol: { base: '#DCD2B4', light: '#FBF6E4', shade: '#867A5A' },
     band: '#8E8466',
     neck,
+    skin,
+    who,
   };
 }
 
@@ -300,7 +310,7 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     const vHs: number[] = [];
     for (let h = 42.6; h >= vBot; h -= 1.2) vHs.push(h);
     const skinV = torsoBand(psi, vHs, (h) => -vHalf(h), (h) => vHalf(h), 0.35);
-    const S = SKIN[L.id];
+    const S = L.skin;
     if (skinV) pf(skinV, S.base, { light: S.light, shade: S.shade, alpha: 0.97, layers: 3, inkW: 0.3, speck: 10 });
     ctx.save();
     tracePoly(ctx, body);
@@ -420,7 +430,17 @@ function visWindow(psi: number, half: number): [number, number] | null {
 function paintHeadView(L: Look, psi: number, q: number, k: number): Part {
   const cp = Math.cos(psi);
   const sp = Math.sin(psi);
-  const SK = SKIN[L.id];
+  const SK = L.skin;
+  const who = L.who;
+  if (who) {
+    return part(HEAD_BOX.w, HEAD_BOX.h, HEAD_BOX.px, HEAD_BOX.py, q, (ctx) => {
+      const rnd = new Rand(4810 + (L.id === 'a' ? 0 : 31) + k);
+      // (a turban is worn instead of the hat)
+      const hat = who.style !== 'turban';
+      paintCastHead(ctx, who, psi, rnd, { hat, cloth: { base: L.neck.hull, light: L.neck.light, shade: L.neck.dark } });
+      if (hat) paintHat(ctx, L, psi, rnd);
+    }, 0.4, 151 + (L.id === 'a' ? 0 : 9) + k);
+  }
   return part(50, 48, 25, 35, q, (ctx) => {
     const rnd = new Rand(4810 + (L.id === 'a' ? 0 : 31) + k);
     const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
@@ -738,7 +758,7 @@ function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, S: Pig)
 function paintArm(L: Look, q: number): { upper: Part; fore: Part; elbow: Part } {
   const rnd = new Rand(4840 + (L.id === 'a' ? 0 : 7));
   const sleeve = L.shirt;
-  const SK = SKIN[L.id];
+  const SK = L.skin;
   const so: FormOpts = { flip: false, light: sleeve.light, shade: sleeve.shade, alpha: 0.97, layers: 4, lightA: 0.3, shadeA: 0.28, inkW: 0.5, speck: 50 };
   const upper = part(36, 16, 6, 8, q, (ctx) => {
     const p = limbPoly(25, 9.2, 8.6, 0.2);
@@ -818,14 +838,14 @@ const pending = new Map<string, Promise<Sprites | null>>();
  * The painted parts for one picker at one quality (px per rig unit), built once and shared. Painted between frames,
  * a view at a time (`tick` yields to the browser, `check` false abandons stale work).
  */
-export function buildPickerSet(id: PickerId, q: number, tick: () => Promise<void>, check: () => boolean): Promise<Sprites | null> {
-  const key = `${id}@${q.toFixed(3)}`;
+export function buildPickerSet(id: PickerId, q: number, tick: () => Promise<void>, check: () => boolean, who: Person | null = null): Promise<Sprites | null> {
+  const key = `${id}@${q.toFixed(3)}${who ? `:${who.id}` : ''}`;
   const done = sets.get(key);
   if (done) return Promise.resolve(done);
   const p = pending.get(key);
   if (p) return p;
   const run = (async (): Promise<Sprites | null> => {
-    const L = lookFor(id);
+    const L = lookFor(id, who);
     const views = async (f: (psi: number, k: number) => Part): Promise<Part[] | null> => {
       const out: Part[] = [];
       for (let k = 0; k < VIEWS; k++) {
