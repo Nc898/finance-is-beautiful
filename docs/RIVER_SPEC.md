@@ -56,6 +56,17 @@ per frame only water motion layer (cheap strokes from a cached sprite pool), boa
 reflections. Target ≤ 6 ms/frame at 1440×900 DPR 1. Determinism: same frame inputs ⇒ same boat poses
 (water texture may move with time).
 
+## Labels
+- On a wide screen each boat's label (name, amount, "buys what $X buys today") stands beside it.
+- Where a label has no room beside a boat in mid-river, or the lanes are closer than a label is tall (phones, held
+  either way; `needsList` in `src/river/app/ui.ts`), the amounts are a list in the sky, one row per lane in the lanes'
+  order, and each boat carries only its name. Upright the list is between the note and the hills, and on a short phone
+  the river moves down into the meadow to make room. Held sideways it is beside the note.
+- A boat's name stands on the side the boat is leaving, where there is always room: downstream of a boat that beats
+  the current, upstream of one that loses to it. It never changes sides while the timeline plays.
+- `tests/e2e/phone.spec.ts` checks that no label lies on a boat, the note or another label at five phone sizes, in
+  English and Spanish, and that the mileposts are lettered inside their boards.
+
 ## Introduction and notes (no scripted story)
 The demonstration opens with the shared introduction (src/shared/intro.ts; content in against-the-current.html): what
 it shows, how to read the picture (the current is inflation, each boat the same money rowing at its rate, distance

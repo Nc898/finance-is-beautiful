@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import {
   BOATS,
   BOAT_NAMES,
+  allBoats,
   boatLabel,
   buyingPowerChange,
   buysToday,
@@ -24,6 +25,7 @@ import type { Reason, Speed, Store } from './store';
 import { NOTE_KINDS, noteFor, noteKindAt } from './notes';
 import type { Note, NoteKind } from './notes';
 import { resultsSentence, sceneSummary } from './text';
+import { LANE_Y, PLAQUE, POST_H, WORLD, fitCamera, postFootY } from '../scene/geom';
 
 const COMMIT_DEBOUNCE_MS = 250;
 const SCRUB_ANNOUNCE_MS = 600;
@@ -36,6 +38,23 @@ const POST_EDGE_MARGIN = 0.1;
 /** How far below a post's top its label hangs, in lane spacings (post height 50 / lane spacing 70, plus air). */
 /** Lane spacing (CSS px) below which the boat labels use their two-line form (the three-line form is about 62px tall). */
 const COMPACT_BELOW_LANE = 68;
+/**
+ * Where a label cannot stand beside its boat (a boat in mid-river with less room than this at either side, or lanes
+ * closer together than a label is tall: phones, held either way), the amounts go in a list in the sky, in the order of
+ * the lanes, and each boat carries only its name. CSS px.
+ */
+const LIST_BELOW_ROOM = 215;
+const LIST_BELOW_LANE = 42;
+/** The list: its usual width, and the least and most from one row to the next, CSS px. */
+const LIST_W = 296;
+const LIST_PITCH = { min: 37, max: 46 } as const;
+/** The note's width beside the list while the panel is open on a phone held sideways (.listed in river.css), CSS px. */
+const NOTE_W_BESIDE = 240;
+/** The boats from the far lane to the near one. */
+const LANES: readonly BoatId[] = ['invest', 'savings', 'cash'];
+/** In world units: a hull with its oars at their widest, and the far hills' tops above a milepost's plaque. */
+const BOAT_LENGTH = 196;
+const HILLS_ABOVE_PLAQUE = 372;
 /** Minimum screen gap between two milepost labels, CSS px. */
 const POST_MIN_GAP = 96;
 
@@ -147,10 +166,20 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     side: 'left' | 'right';
     /** Preferred side with hysteresis (before the room check). */
     pref: 'left' | 'right';
+    /** The boat's name alone, beside the boat while the amounts are in the list. */
+    tag: HTMLElement;
+    tagW: number;
+    tagH: number;
   }
   const labels = {} as Record<BoatId, BoatLabelEls>;
   for (const id of BOATS) {
     const root = $(`lab-${id}`);
+    const tag = document.createElement('span');
+    tag.className = 'boat-name';
+    tag.dataset.boat = id;
+    tag.setAttribute('aria-hidden', 'true');
+    tag.textContent = BOAT_NAMES[id];
+    root.after(tag);
     labels[id] = {
       root,
       name: root.querySelector<HTMLElement>('.bl-name')!,
@@ -160,6 +189,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       h: 0,
       side: 'left',
       pref: 'left',
+      tag,
+      tagW: 0,
+      tagH: 0,
     };
   }
 
@@ -239,6 +271,11 @@ export function createUI(store: Store, hooks: UIHooks): UI {
 
   const ghostCap = $('cap-ghost');
   let lastInsets = { top: -1, bottom: -1, side: -1 };
+  /** The foot of the tallest note, CSS px. */
+  let noteFoot = 0;
+  /** Is there too little room for a label beside a boat in mid-river? (`s`: CSS px per world unit) */
+  const needsList = (width: number, s: number, lane: number): boolean =>
+    lane < LIST_BELOW_LANE || (width - BOAT_LENGTH * s) / 2 - SIDE_GAP < LIST_BELOW_ROOM;
 
   /** Wide screens reserve the side panel's width whether it is open or not, so toggling it only slides the scene. */
   function sideReserve(): number {
@@ -262,9 +299,20 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     if (!stageW) return;
     const capTop = parseFloat(getComputedStyle($('caption')).getPropertyValue('--cap-top-closed')) || $('caption').offsetTop;
     const masthead = (document.querySelector('.masthead') as HTMLElement).offsetHeight;
-    const top = Math.ceil(Math.max(masthead + 4, capTop + tallestCaption() + 4));
+    let top = Math.ceil(Math.max(masthead + 4, capTop + tallestCaption() + 4));
     const bottom = BOTTOM_BAND;
     const side = sideReserve();
+    noteFoot = top;
+    if (stageH >= stageW) {
+      // An upright phone's list needs its sky between the note and the hills: where that is short, the river moves
+      // down into the spare meadow. (The scene is centred in its room, so it moves by half of what is added here.)
+      const c = fitCamera(stageW, stageH, 1, { top, bottom, side });
+      const lane = (LANE_Y.savings - LANE_Y.invest) * c.s;
+      const sky = c.oy + (postFootY(WORLD.dockX) - POST_H - HILLS_ABOVE_PLAQUE) * c.s - top;
+      // (and no further than where the camera would step back and draw the boats more than a tenth smaller)
+      const spare = Math.min(stageH - top - bottom - WORLD.height * c.s, stageH - top - bottom - stageW / 0.8);
+      if (needsList(stageW - 16, c.s, lane)) top += Math.ceil(Math.max(0, Math.min(spare, 2 * (120 - sky))));
+    }
     if (top !== lastInsets.top || bottom !== lastInsets.bottom || side !== lastInsets.side) {
       lastInsets = { top, bottom, side };
       hooks.setInsets({ top, bottom, side });
@@ -300,8 +348,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const L = labels[id];
     L.w = L.root.offsetWidth;
     L.h = L.root.offsetHeight;
+    L.tagW = L.tag.offsetWidth;
+    L.tagH = L.tag.offsetHeight;
   }
-
 
   /* ---------------- milepost labels ---------------- */
 
@@ -325,11 +374,15 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const range = labelRange();
     // The value is lettered inside each post's plaque.
     const plaque = hooks.postPlaque?.() ?? { w: 90, h: 34 };
-    const pw = plaque.w * fit;
-    const ph = plaque.h * fit;
+    // (the boards are painted at the camera's scale; the fit only draws the posts closer together)
+    const pw = plaque.w;
+    const ph = plaque.h;
     // which posts carry a value is decided on the unzoomed view; their lettering then rides the camera move
     const Z = hooks.cameraTransform?.() ?? { a: 1, bx: 0, by: 0 };
-    const key = `${Z.a.toFixed(4)}|${Z.bx.toFixed(1)}|${Z.by.toFixed(1)}|${fit.toFixed(3)}|${Math.round(pw)}|${range.lo}|${state.displayScale.toFixed(5)}|${state.inputs.start}|${vis.min.toFixed(3)}|${vis.max.toFixed(3)}|${stageW}x${stageH}|${lastInsets.top}|${lastInsets.bottom}`;
+    // (the scene is rebuilt a moment after its size or insets change, and moves its posts: where the dock's stands is
+    // part of the key, or the lettering stays where the boards were)
+    const dock = hooks.postAnchor(0);
+    const key = `${dock.x.toFixed(1)}|${dock.y.toFixed(1)}|${Z.a.toFixed(4)}|${Z.bx.toFixed(1)}|${Z.by.toFixed(1)}|${fit.toFixed(3)}|${Math.round(pw)}|${range.lo}|${state.displayScale.toFixed(5)}|${state.inputs.start}|${vis.min.toFixed(3)}|${vis.max.toFixed(3)}|${stageW}x${stageH}|${lastInsets.top}|${lastInsets.bottom}`;
     if (key === postKey) return;
     postKey = key;
     const candidates = mileposts(state.inputs.start, state.displayScale / fit, vis, POST_EDGE_MARGIN * (vis.max - vis.min) / 2);
@@ -338,7 +391,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const accepted: Array<{ key: string; u: number; x: number; y: number; value: number; dock: boolean }> = [];
     for (const p of ranked) {
       const a = hooks.postAnchor(p.u);
-      if (a.x < range.lo + 16 || a.x > range.hi - 16) continue;
+      // (a board stands whole on the screen, or not at all)
+      const edge = Math.max(16, pw / 2 - 8);
+      if (a.x < range.lo + edge || a.x > range.hi - edge) continue;
       if (accepted.some((o) => Math.abs(o.x - a.x) < Math.max(POST_MIN_GAP, pw + 14))) continue;
       accepted.push({ key: p.key, u: p.u, x: a.x, y: a.y, value: p.value, dock: p.u === 0 });
     }
@@ -360,10 +415,11 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         el.append(amt, sub);
       }
       el.classList.toggle('dock-post', p.dock);
+      el.classList.toggle('low', ph < 17); // a board too low for two lines carries the amount alone
       // sized to the plaque: the amount shrinks if a long number would overflow the board
       el.style.width = `${Math.round(pw)}px`;
       el.style.height = `${Math.round(ph)}px`;
-      const fs = Math.max(8, Math.min(13, ph * 0.42, (pw * 0.86) / Math.max(4, formatCurrency(p.value).length * 0.6)));
+      const fs = Math.max(ph < 17 ? 7 : 8, Math.min(13, ph * 0.42, (pw * 0.86) / Math.max(4, formatCurrency(p.value).length * 0.6)));
       el.style.setProperty('--post-fs', `${fs.toFixed(1)}px`);
       // centred on the plaque, which hangs from the post anchor; scaled with the opening zoom
       const zx = Z.a * (p.x - pw / 2) + Z.bx;
@@ -378,6 +434,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /* ---------------- overlay layout (per frame, from the scene's anchors) ---------------- */
 
   let labelsCompact = false;
+  let listed = false;
   const snapOf = (id: BoatId): BoatSnapshot | undefined => lastSnaps.find((s) => s.id === id);
   /** Gap between a boat and its label, CSS px. */
   const SIDE_GAP = 10;
@@ -390,16 +447,110 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const Y_SMOOTH = 0.12;
   const ySmooth: Partial<Record<BoatId, number>> = {};
   let laneSmooth = 0;
+  let sceneAt: Point = { x: NaN, y: NaN };
   const lastTransform: Record<BoatId, string> = { cash: '', savings: '', invest: '' };
+
+  /** Switch between labels beside the boats and the list in the sky. */
+  function setListed(on: boolean): void {
+    if (on === listed) return;
+    listed = on;
+    $('overlay').classList.toggle('listed', on);
+    for (const id of BOATS) {
+      lastTransform[id] = '';
+      delete ySmooth[id];
+      labels[id].root.style.width = '';
+      labels[id].amount.style.fontSize = '';
+      measureLabel(id);
+    }
+  }
+
+  /** The most characters an amount, and a line under a name, reach on this timeline. */
+  const longest: { inputs: RiverInputs | null; amount: number; buys: number } = { inputs: null, amount: 0, buys: 0 };
+
+  let tagRoom = -1;
+  /** Letter the boats' names smaller where the longest would not fit beside a boat in mid-river. */
+  function fitTags(room: number): void {
+    if (Math.abs(room - tagRoom) < 0.5) return;
+    tagRoom = room;
+    for (const id of BOATS) labels[id].tag.style.fontSize = '';
+    const widest = Math.max(...BOATS.map((id) => labels[id].tag.offsetWidth));
+    const size = parseFloat(getComputedStyle(labels.cash.tag).fontSize);
+    if (widest > room) for (const id of BOATS) labels[id].tag.style.fontSize = `${Math.max(10.5, (size * room) / widest).toFixed(1)}px`;
+    for (const id of BOATS) measureLabel(id);
+  }
+
+  /** The amounts in the sky, one row per lane, and each boat's name beside it. */
+  function placeList(range: { lo: number; hi: number }, s: number, anchors: Record<BoatId, Point>, lane: number): void {
+    const cap = $('caption');
+    // clear of the tallest note: under it on an upright phone, beside it on one held sideways
+    const beside = stageW > stageH;
+    const slid = range.lo - 8; // (the open panel slides the overlay, not the note)
+    const lo = beside ? slid + cap.offsetLeft + (slid ? NOTE_W_BESIDE : cap.offsetWidth) + 16 : range.lo + 8;
+    const top = beside ? 52 : noteFoot + 2;
+    const foot = hooks.postAnchor(0).y - HILLS_ABOVE_PLAQUE * s;
+    const room = range.hi - 8 - lo;
+    // wide enough for the longest amounts this timeline reaches, so it keeps its place while they grow; on a narrow
+    // phone very long amounts are lettered smaller instead
+    if (longest.inputs !== state.inputs) {
+      const end = allBoats(state.inputs, state.inputs.years);
+      longest.inputs = state.inputs;
+      longest.amount = Math.max(...end.map((b) => formatCurrency(b.nominal).length));
+      longest.buys = Math.max(...end.map((b) => buysToday(b.real).length));
+    }
+    const amountChars = longest.amount;
+    const left = 40 + 6.2 * longest.buys;
+    const w = Math.min(Math.max(LIST_W, left + 11.4 * amountChars), room);
+    const amountFs = Math.max(13, Math.min(19, (w - left) / (0.6 * amountChars)));
+    fitTags((range.hi - range.lo) / 2 - (BOAT_LENGTH / 2) * s - 4);
+    const pitch = Math.max(LIST_PITCH.min, Math.min(LIST_PITCH.max, (foot - top) / 3));
+    const x = lo + (range.hi - 8 - lo - w) / 2;
+    const y0 = Math.max(top, top + (foot - top - pitch * 3) * 0.85);
+    LANES.forEach((id, i) => {
+      const L = labels[id];
+      const tf = `translate(${Math.round(x)}px, ${Math.round(y0 + pitch * i)}px)`;
+      const key = `${tf}|${Math.round(w)}|${amountFs.toFixed(1)}`;
+      if (key !== lastTransform[id]) {
+        L.amount.style.fontSize = `${amountFs.toFixed(1)}px`;
+        lastTransform[id] = key;
+        L.root.style.transform = tf;
+        L.root.style.width = `${Math.round(w)}px`;
+      }
+      // The name stands on the side its boat is leaving, where there is always room: upstream of a boat that loses to
+      // the current, downstream of one that beats it. That holds for the whole timeline, so it never changes sides.
+      const snap = snapOf(id);
+      const ahead = (snap?.rate ?? 0) > state.inputs.inflation;
+      const bx = hooks.postAnchor(((snap?.logReal ?? 0) / state.displayScale) * fit).x;
+      const off = (BOAT_LENGTH / 2) * s + 6;
+      // (level with the hull, above the hat of the rower in the next lane)
+      const yRaw = anchors[id].y + Math.min(lane * BOAT_CENTER_BELOW_ANCHOR - L.tagH / 2, lane - L.tagH - 3);
+      const prev = ySmooth[id];
+      const y = prev === undefined || state.reducedMotion || Math.abs(yRaw - prev) > 24 ? yRaw : prev + (yRaw - prev) * Y_SMOOTH;
+      ySmooth[id] = y;
+      L.tag.style.transform = `translate(${Math.round(ahead ? bx + off : bx - off - L.tagW)}px, ${Math.round(y)}px)`;
+    });
+  }
 
   function placeBoatLabels(): void {
     const anchors = {} as Record<BoatId, Point>;
     for (const id of BOATS) anchors[id] = hooks.boatAnchor(id);
+    // (the easing below is for a boat's bob: when the scene itself has moved, after a resize, go straight there)
+    const dock = hooks.postAnchor(0);
+    if (dock.x !== sceneAt.x || dock.y !== sceneAt.y) {
+      sceneAt = dock;
+      laneSmooth = 0;
+      for (const id of BOATS) delete ySmooth[id];
+    }
     // Lane spacing on screen sets the scale of everything here (lanes are evenly spaced in the scene).
     const laneRaw = Math.max(40, anchors.savings.y - anchors.invest.y);
     laneSmooth = laneSmooth === 0 || state.reducedMotion || Math.abs(laneRaw - laneSmooth) > 8 ? laneRaw : laneSmooth + (laneRaw - laneSmooth) * Y_SMOOTH;
     const lane = laneSmooth;
     const range = labelRange();
+    const s = (hooks.postPlaque?.().w ?? 90) / PLAQUE.w; // CSS px per world unit
+    setListed(needsList(range.hi - range.lo, s, (LANE_Y.savings - LANE_Y.invest) * s));
+    if (listed) {
+      placeList(range, s, anchors, (LANE_Y.savings - LANE_Y.invest) * s);
+      return;
+    }
     // Short or narrow screens bring the lanes close together: switch to the two-line label before they would touch.
     const compact = lane < COMPACT_BELOW_LANE;
     if (compact !== labelsCompact) {
@@ -788,6 +939,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   // Text metrics change once the web fonts arrive, so measure the reserved bands and labels again (once, not per frame).
   void document.fonts?.ready.then(() => {
     applyInsets();
+    tagRoom = -1;
     for (const id of BOATS) measureLabel(id);
     invalidate();
   });

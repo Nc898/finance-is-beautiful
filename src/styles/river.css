@@ -327,6 +327,69 @@ input {
   font-size: 11px;
 }
 
+/* Where a label cannot stand beside its boat (phones, held either way; app/ui.ts decides): the amounts are a list in
+   the sky, one row per lane in the lanes' order, and each boat carries only its name. */
+.listed .boat-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  max-width: none;
+  text-align: start;
+}
+
+.listed .boat-label .bl-id {
+  justify-content: flex-start;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.listed .boat-label .bl-amount {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  font-size: 19px;
+}
+
+/* (under the name, past the emblem) */
+.listed .boat-label .bl-buys {
+  grid-column: 1;
+  padding-inline-start: 28px;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.boat-name {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  font: italic 400 13px/1.25 var(--serif);
+  color: var(--ink);
+  white-space: nowrap;
+  text-shadow: 0 0 8px var(--paper), 0 0 4px var(--paper), 0 0 2px var(--paper), 0 0 2px var(--paper);
+  will-change: transform;
+}
+
+.listed .boat-name {
+  display: block;
+}
+
+/* (a phone held sideways brings the lanes within 30px of each other) */
+@media (max-height: 499px) {
+  .boat-name {
+    font-size: 11.5px;
+    line-height: 1.15;
+  }
+
+  /* (with the panel open the note wraps sooner, and the list stands beside it; the hidden twin that measures the note's
+     room keeps its width, so opening the panel does not move the scene) */
+  .app.panel-open .listed ~ .caption .cap:not(.cap-ghost) {
+    max-width: 240px;
+  }
+}
+
 /* ---------- Mileposts and the year ---------- */
 
 .posts {
@@ -362,6 +425,10 @@ input {
 .post-label .post-today {
   font: italic 400 0.78em/1.1 var(--serif);
   color: #5a4a36;
+}
+
+.post-label.low .post-today {
+  display: none;
 }
 
 .post-label.on {
