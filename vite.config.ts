@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
+import { basename } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { LOADER_HTML } from './src/shared/loaderHtml';
+import { loaderHtml } from './src/shared/loaderHtml';
 import { sourceHash } from './tools/sourceHash.mjs';
 import { i18n } from './tools/i18nPlugin';
 
@@ -9,13 +10,10 @@ import { i18n } from './tools/i18nPlugin';
  * markup and styles of src/shared/loaderHtml.ts are inlined there, so it shows before any script or font loads.
  */
 function loaderScreen(): Plugin {
-  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return {
     name: 'loader-screen',
-    transformIndexHtml(html) {
-      return html.replace(/<!--\s*loader:\s*(.*?)\s*-->/, (_m, title: string) =>
-        LOADER_HTML.replace('%LOADER_TITLE%', esc(title)),
-      );
+    transformIndexHtml(html, ctx) {
+      return html.replace(/<!--\s*loader:\s*(.*?)\s*-->/, (_m, title: string) => loaderHtml(title, basename(ctx.filename, '.html')));
     },
   };
 }

@@ -145,5 +145,12 @@
  "latest published, before tax": "última cifra publicada, bruta",
  " (estimated, with the latest published pay)": " (estimado, con el último salario publicado)",
  "A week's pay for {0} is not out yet. The last published figure stands in until it is.": "El salario semanal de {0} aún no se publica. Mientras tanto se usa la última cifra publicada.",
- "latest published": "última publicada"
+ "latest published": "última publicada",
+ "Turning on the lamps": "Encendiendo las lámparas",
+ "Stocking the shelves": "Surtiendo los estantes",
+ "Looking up prices since 1980": "Buscando los precios desde 1980",
+ "Filling the pay envelope": "Llenando el sobre del salario",
+ "Opening the shop": "Abriendo la tienda",
+ "Chalking them on the board": "Anotándolos en el tablero",
+ "Packing the basket": "Preparando la canasta"
 }

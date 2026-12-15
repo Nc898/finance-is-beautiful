@@ -122,6 +122,13 @@ scene builds (`23337de`: `yieldTask` instead of clamped zero timeouts; Bread and
   `node scripts/fetch-bread-data.mjs` and `node scripts/fetch-storm-data.mjs`, then update the figures the tests and
   specs pin. The storm's library rewrites its past with every release (STORM_SPEC.md), so its old totals move too.
 
+### The loading screen (Dec 15, branch `loading-messages`)
+
+The owner asked for changing, page-specific messages that make the wait feel shorter, like status updates; they need not
+match what is being done. `LOADER_LINES` in `src/shared/loaderHtml.ts` holds each page's lines (5 to 7, just under a second
+each, the last one stays), with their Spanish in the page's phrase list. It is CSS alone, so the lines keep their pace
+while the page is busy painting. A new page needs its own entry there (`tests/i18n` and `languages.spec.ts` check it).
+
 ## Open items, in priority order
 
 1. **Adaptive detail for integrated GPUs** (the owner: "lets do the adaptive detail work a little later"). Weather the
@@ -159,8 +166,10 @@ scene builds (`23337de`: `yieldTask` instead of clamped zero timeouts; Bread and
 - **Commit subjects:** `Demo Name: what changed, in plain words` ("All demos: …", "Landing: …" for shared work).
 - **Git author:** `Nick <nlevichilds@gmail.com>`. End commit messages with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- **Pushing:** only when the owner asks ("merge and push live"). A push to `master` is a release. Run `npx vite build`
-  first and check its exit status directly; Vercel keeps serving the last good build if one fails.
+- **Pushing:** only when the owner asks ("merge and push live"). A push to `master` is a release. First clone the
+  commit into a scratch folder and run `npm ci` and `npm run build` there, as Vercel does, and check the exit status
+  directly (2026-12-15: `npx vite build` passed and the release failed, because only `npm run build` checks types).
+  Then check that the live site changed: Vercel keeps serving the last good build if one fails.
 - **The browser suite rewrites `docs/screens/e2e/*.png`.** Restore them (`git checkout -- docs/screens`) unless the
   change is meant to update them.
 - **Shared code touches every demo:** `src/shared/*` (intro, bleed, loader), `src/styles/phone.css`, `intro.css`, and

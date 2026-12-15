@@ -115,7 +115,7 @@ export const CARD_HTML = `<style>${CARD_CSS}</style>
 
 /** Puts the loading screen's words into the page's language as soon as they are parsed. */
 export const LOADER_SCRIPT = `<script>(function (D) {
-  document.querySelectorAll('.loader-title, .loader-note').forEach(function (p) {
+  document.querySelectorAll('.loader-title, .loader-sr, .loader-note').forEach(function (p) {
     var n = p.firstChild, v = n && D[n.nodeValue.trim()];
     if (typeof v === 'string') n.nodeValue = v;
   });

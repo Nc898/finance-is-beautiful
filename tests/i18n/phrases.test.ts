@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ITEMS } from '../../src/bread/types';
 import { LANGUAGES } from '../../src/i18n/languages';
+import { LOADER_LINES } from '../../src/shared/loaderHtml';
 import { INDUSTRIES } from '../../src/storm/engine/data';
 import { shortName } from '../../src/storm/scene/boatArt';
 import { pageKeys } from '../../tools/i18nKeys';
@@ -40,13 +41,23 @@ it('finds the pages and their phrases', () => {
   expect(pageKeys('brick-by-brick')).toContain('year|years');
 });
 
+it('every page with a loading screen has its own lines, short enough for a phone', () => {
+  const pages = PAGES.filter((p) => readFileSync(`${p}.html`, 'utf8').includes('<!-- loader:'));
+  expect(Object.keys(LOADER_LINES).sort()).toEqual([...pages].sort());
+  for (const p of pages) {
+    expect(LOADER_LINES[p]!.length).toBeGreaterThanOrEqual(4);
+    const said = [...LOADER_LINES[p]!, ...LANGUAGES.filter((l) => l.code !== 'en').flatMap((l) => LOADER_LINES[p]!.map((k) => String(list(l.code, p)[k])))];
+    for (const s of said) expect(s.length, s).toBeLessThanOrEqual(38);
+  }
+});
+
 for (const { code, name } of LANGUAGES.filter((l) => l.code !== 'en')) {
   describe(name, () => {
     const common = list(code, 'common');
     for (const page of PAGES) {
       it(`${page}: has every phrase the code says`, () => {
         const own = { ...common, ...list(code, page) };
-        const missing = [...pageKeys(page), ...(FROM_DATA[page] ?? [])].filter((k) => !(k in own));
+        const missing = [...pageKeys(page), ...(FROM_DATA[page] ?? []), ...(LOADER_LINES[page] ?? [])].filter((k) => !(k in own));
         expect(missing).toEqual([]);
       });
     }

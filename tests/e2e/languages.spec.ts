@@ -120,6 +120,38 @@ for (const lang of OTHERS) {
   }
 }
 
+test('the loading screen says one thing after another, each on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  // (the pages' own code is held back, so they stay on the loading screen)
+  await page.route(/\/src\/(?!i18n|shared).*main\.ts|\/src\/landing.*\.ts/, (r) => r.abort());
+  for (const lang of ['en', ...OTHERS]) {
+    for (const name of ['index', ...DEMOS]) {
+      await page.goto(`/${name}.html?lang=${lang}`, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => document.fonts.ready);
+      const r = await page.evaluate(() => {
+        const says = document.querySelector('.loader-says')!;
+        const lines = [...says.querySelectorAll<HTMLElement>('.loader-note')];
+        const each = parseFloat(getComputedStyle(says).getPropertyValue('--say')) * 1000;
+        const moves = lines.flatMap((l) => l.getAnimations());
+        moves.forEach((a) => a.pause());
+        const shown = (ms: number) => {
+          moves.forEach((a) => (a.currentTime = ms));
+          return lines.flatMap((l, i) => (+getComputedStyle(l).opacity > 0.02 ? [i] : []));
+        };
+        const turns = lines.map((_, i) => shown((i + 0.5) * each));
+        const crossing = lines.some((_, i) => [-40, -10, 10, 40].some((d) => shown(i * each + d).length > 1));
+        return { n: lines.length, turns, after: shown(60_000), crossing, tall: says.getBoundingClientRect().height, wide: document.documentElement.scrollWidth - innerWidth };
+      });
+      expect(r.n, name).toBeGreaterThanOrEqual(5);
+      expect(r.turns, name).toEqual(Array.from({ length: r.n }, (_, i) => [i]));
+      expect(r.after, name).toEqual([r.n - 1]);
+      expect(r.crossing, name).toBe(false);
+      expect(r.tall, `${name} in ${lang}`).toBeLessThan(30);
+      expect(r.wide, name).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 // every word on a page goes through the phrase lists: the pseudo-language puts each phrase in ⟦ ⟧
 for (const demo of DEMOS) {
   test(`${demo} has no words outside the phrase lists`, async ({ page }) => {

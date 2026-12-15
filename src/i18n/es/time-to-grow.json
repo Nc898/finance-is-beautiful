@@ -124,5 +124,12 @@
  "{0} is extra contributions. With a negative return, the earlier start adds {1} of modeled growth.": "{0} son aportes adicionales. Con un rendimiento negativo, empezar antes suma {1} de crecimiento simulado.",
  "Tree A · started at 25 · Year 40": "Árbol A · empezó a los 25 · Año 40",
  "$381,536 contributed": "$381,536 aportados",
- "$285,536 modeled growth": "$285,536 de crecimiento simulado"
+ "$285,536 modeled growth": "$285,536 de crecimiento simulado",
+ "Turning the soil": "Removiendo la tierra",
+ "Planting two young trees": "Plantando dos árboles jóvenes",
+ "Watering the roots": "Regando las raíces",
+ "Opening the first leaves": "Abriendo las primeras hojas",
+ "Letting the sun in": "Dejando entrar el sol",
+ "Setting two starting ages": "Eligiendo dos edades para empezar",
+ "Painting the bark": "Pintando la corteza"
 }
