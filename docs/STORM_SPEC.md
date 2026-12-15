@@ -63,21 +63,26 @@ boat here (and can sink outright, which no industry did). The figures are real h
   hold, today's dollars): October 1987 -25.3% (squall 1), October 2008 -17.0%, August 1998 -15.3%, March 2020 -13.0%. Each boat's own condition: its drawdown from its own peak
   (how battered it looks) and its value against the stake (how laden it rides).
 
-**Verified figures** for $10,000 in today's money put to sea in June 1969, counted in September 2026 (the engine's
+**Verified figures** for $10,000 in today's money put to sea in June 1969, counted in October 2026 (the engine's
 tests check these to the dollar for the exact rows and within 2% for the sampled ones; updated when the data is
 re-fetched):
 
 | | Worst | Typical (median) | Best | Behind the whole fleet |
 |---|---|---|---|---|
-| One boat (all 49, exact) | $10,545 (Everything else) | $260,303 | $4,778,869 (Tobacco) | 36 of 49 |
-| Ten boats (sampled) | about $93,000 | about $348,000 | about $1,056,000 | about 69% |
-| The whole fleet (49, exact) | $417,119 | $417,119 | $417,119 | |
+| One boat (all 49, exact) | $12,617 (Real estate) | $270,042 | $5,347,409 (Tobacco) | 35 of 49 |
+| Ten boats (sampled) | about $96,000 | about $349,000 | about $1,122,000 | about 69% |
+| The whole fleet (49, exact) | $434,351 | $434,351 | $434,351 | |
 
-Worst industries: Everything else, Real estate, Personal services, Toys and recreation, Gold and silver. Best: Tobacco,
-Defense, Chips and electronics, Medicines, Aircraft.
+Worst industries: Real estate, Everything else, Gold and silver, Personal services, Toys and recreation. Best: Tobacco,
+Defense, Chips and electronics, Medicines, Shops.
+
+**The library rewrites its past.** It rebuilds every month of its history with each release. Between the September and
+October 2026 files 8,651 of the 33,663 returns changed, mostly small industries in 1973 to 1991, so always take the whole
+file and never append a month. The largest change is real: SpaceX went public in June 2026, the October file counts it
+in Telecom, and Telecom's July went from +3.2% to -19.2% (checked against the stock's own prices).
 
 The storms (the whole fleet's real falls of more than 20%, peak to low): Oct 1969 to Jun 1970 (-36%); May 1972 to
-Sep 1974 (-55%); Nov 1980 to Jul 1982 (-28%); Aug to Nov 1987 (-31%); Mar 2002 to Mar 2003 (-26%); Oct 2007 to Feb
+Sep 1974 (-55.5%); Nov 1980 to Jul 1982 (-28%); Aug to Nov 1987 (-31%); Mar 2002 to Mar 2003 (-26%); Oct 2007 to Feb
 2009 (-49%); Dec 2019 to Mar 2020 (-21%); Dec 2021 to Sep 2022 (-23%).
 
 ## Scene (src/storm/scene, Canvas 2D; contract StormSceneAPI in types.ts, geometry in scene/geom.ts)

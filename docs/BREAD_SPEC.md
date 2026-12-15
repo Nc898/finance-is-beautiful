@@ -52,11 +52,15 @@ the file. Re-run it to bring the demo up to date.
   little beyond), a few single months, and October 2025 (the government shutdown: also the pay survey's 2025 Q4 and
   all three indexes). The engine fills each gap by a straight line between the nearest published months, flags the filled
   values, and "How this is calculated" lists them. Never present a filled value as published.
+- **Pay that is not out yet** (2026-12-15, the owner: "lets add data from october and novemeber 2026 if possible"): prices
+  come out every month and pay a quarter at a time, so the data may run up to one quarter past the last published pay.
+  Those months hold the last published figure, marked "latest published" and "(estimated)". Run the script again once
+  the quarter is out (the fourth quarter of 2026: January 2027).
 - BLS notes that average prices measure the price level in a month, not the precise rate of change; the inflation
   rate in the notes comes from the CPI, not from the basket.
 
 ## Math (src/bread/engine, pure, tested; contract in src/bread/types.ts)
-- Months m = 0 (January 1980) … DATA_MONTHS − 1 (September 2026 at the first fetch).
+- Months m = 0 (January 1980) … DATA_MONTHS − 1 (November 2026 at the latest fetch, 2026-12-15).
 - Price of item i at month m: published, or interpolated (flagged). Basket(m) = Σ quantity_i × price_i(m).
 - Weekly pay(m) = the pay of quarter ⌊m / 3⌋ (interpolated across a missing quarter). Hourly pay = weekly / 40.
 - **Minutes of work(m) = basket(m) ÷ (weekly pay(m) ÷ 40) × 60.** The headline number.
@@ -77,14 +81,15 @@ the file. Re-run it to bring the demo up to date.
   | 2021-01 | $17.96 | $984 | 43.8 | 1.4% | 3.7% | 1.4% |
   | 2025-01 | $26.67 | $1,192 | 53.7 | 3.0% | 1.9% | 3.3% |
   | 2026-09 | $26.15 | $1,239 | 50.7 | 3.7% | 1.8% | 2.6% |
+  | 2026-11 | $25.98 | $1,239 (last published) | 50.3 | 3.7% | 3.1% | 2.9% |
 
   - Most minutes: January 1980, 86.5. Fewest: July 2021, 41.0.
   - Prices overall peaked at 14.8% a year (March 1980); since 2010 at 9.1% (June 2022).
   - **Groceries peaked in 2022, not 1980**: 13.5% in the year to August 2022, faster than at any point since 1980
     (in January 1980 they were rising 7.8%). The two eras differ: 1980 was prices overall, 2022 was food.
-  - Since January 1980: this basket ×2.86, all groceries ×3.81, prices overall ×4.33, core ×4.43, pay ×4.88. Pay
+  - Since January 1980: this basket ×2.84, all groceries ×3.83, prices overall ×4.32, core ×4.44, pay ×4.88. Pay
     outran every measure, and this basket of staples rose less than groceries overall; the page says both.
-  - Eggs: $1.47 a dozen in January 2021, a record $6.23 in March 2025, $2.27 in September 2026.
+  - Eggs: $1.47 a dozen in January 2021, a record $6.23 in March 2025, $2.30 in November 2026.
   - Yearly average minutes: 1980 84, 1981 75, 1985 62, 1990 62, 2000 52, 2008 54, 2010 52, 2019 43, 2021 43, 2022 50,
     2025 54, 2026 51.
 - Validation like the other demos (finite numbers, whole quantities within limits). A basket of nothing is valid:

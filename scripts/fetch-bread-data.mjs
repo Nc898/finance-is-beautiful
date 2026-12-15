@@ -56,8 +56,10 @@ for (const item of ITEMS) {
 }
 const payAll = (await fredCsv(PAY.series)).filter((r) => r.month >= START);
 const payRows = payAll.filter((r) => r.value !== null);
-// a quarter's pay covers its three months: the data runs to the end of the last published quarter
-const payEnd = monthIndex(payRows[payRows.length - 1].month) + 2;
+// a quarter's pay covers its three months. Prices come out every month and pay only after its quarter ends, so the data
+// may run one quarter past the last published pay: that quarter is null, and the engine holds the last figure, marked
+// estimated (the owner, 2026-12-15: "lets add data from october and novemeber 2026 if possible")
+const payEnd = monthIndex(payRows[payRows.length - 1].month) + 2 + 3;
 lastMonth = Math.min(lastMonth, payEnd);
 const months = lastMonth + 1;
 
@@ -91,7 +93,7 @@ for (const r of payRows) {
   const q = Math.floor(monthIndex(r.month) / 3);
   if (q >= 0 && q < pay.length) pay[q] = r.value;
 }
-if (pay[0] === null || pay[pay.length - 1] === null) throw new Error('pay: no figure for the first or last quarter');
+if (pay[0] === null) throw new Error('pay: no figure for the first quarter');
 const payGaps = pay.flatMap((v, q) => (v === null ? [q] : []));
 
 const ym = (i) => `${1980 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
@@ -106,7 +108,8 @@ ${ITEMS.map((i) => ` *   ${i.key}: ${i.series}, ${i.name}`).join('\n')}
 ${INDEXES.map((i) => ` *   ${i.key}: ${i.series}, ${i.name}`).join('\n')}
  *
  * Months run from ${START} (index 0) to ${ym(months - 1)} (index ${months - 1}). null = no published price that month
- * (filled by interpolation in the engine). Pay is per quarter (index q covers months 3q to 3q + 2).
+ * (filled by interpolation in the engine). Pay is per quarter (index q covers months 3q to 3q + 2); a null last quarter
+ * is not out yet, and the engine holds the quarter before it.
  */
 
 export const DATA_START = '${START}';

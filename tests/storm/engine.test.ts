@@ -7,10 +7,10 @@ const within = (actual: number, expected: number, tol: number) => expect(Math.ab
 const name = (i: number) => INDUSTRIES[i].name;
 
 describe('the data and the formula', () => {
-  it('runs July 1969 to September 2026, 687 months, with the CPI one month longer', () => {
-    expect(DATA_MONTHS).toBe(687);
+  it('runs July 1969 to October 2026, 688 months, with the CPI one month longer', () => {
+    expect(DATA_MONTHS).toBe(688);
     expect(monthLabel(0)).toBe('July 1969');
-    expect(monthLabel(LAST)).toBe('September 2026');
+    expect(monthLabel(LAST)).toBe('October 2026');
     expect(CPI).toHaveLength(DATA_MONTHS + 1);
     expect(RETURNS_BP).toHaveLength(49);
     expect(INDUSTRIES).toHaveLength(49);
@@ -34,37 +34,39 @@ describe('the data and the formula', () => {
   });
 });
 
-describe('the verified figures (STORM_SPEC), September 2026', () => {
+describe('the verified figures (STORM_SPEC), October 2026', () => {
   it('one boat, all 49 counted: worst, median, best, to the dollar', () => {
     const s = spread(1, LAST);
     expect(s.exact).toBe(true);
-    expect(Math.round(s.worst)).toBe(10_545);
-    expect(Math.round(s.median)).toBe(260_303);
-    expect(Math.round(s.best)).toBe(4_778_869);
-    expect(boatsBehindWhole(LAST)).toBe(36);
-    expect(s.behindWhole).toBeCloseTo(36 / 49, 12);
+    expect(Math.round(s.worst)).toBe(12_617);
+    expect(Math.round(s.median)).toBe(270_042);
+    expect(Math.round(s.best)).toBe(5_347_409);
+    expect(boatsBehindWhole(LAST)).toBe(35);
+    expect(s.behindWhole).toBeCloseTo(35 / 49, 12);
     const order = ranking(LAST);
     expect(order.slice(-5).map(name).sort()).toEqual(['Everything else', 'Gold and silver', 'Personal services', 'Real estate', 'Toys and recreation']);
-    expect(name(order[order.length - 1])).toBe('Everything else');
-    expect(order.slice(0, 5).map(name)).toEqual(['Tobacco', 'Defense', 'Chips and electronics', 'Medicines', 'Aircraft']);
+    expect(name(order[order.length - 1])).toBe('Real estate');
+    expect(order.slice(0, 5).map(name)).toEqual(['Tobacco', 'Defense', 'Chips and electronics', 'Medicines', 'Shops']);
   });
 
-  it('the whole fleet, all 49: $417,119 whichever way it is counted', () => {
-    expect(Math.round(wholeValue(LAST))).toBe(417_119);
+  it('the whole fleet, all 49: $434,351 whichever way it is counted', () => {
+    expect(Math.round(wholeValue(LAST))).toBe(434_351);
     const s = spread(FLEET_MAX, LAST);
     expect(s.exact).toBe(true);
-    for (const v of [s.worst, s.p10, s.median, s.p90, s.best]) expect(Math.round(v)).toBe(417_119);
+    for (const v of [s.worst, s.p10, s.median, s.p90, s.best]) expect(Math.round(v)).toBe(434_351);
     expect(s.behindWhole).toBe(0);
-    expect(Math.round(fleetValue(Array.from({ length: 49 }, (_, i) => i), LAST))).toBe(417_119);
+    expect(Math.round(fleetValue(Array.from({ length: 49 }, (_, i) => i), LAST))).toBe(434_351);
   });
 
   it('ten boats (sampled): the middle within 2%, the ends and the share within the sampling', () => {
     const s = spread(10, LAST);
     expect(s.exact).toBe(false);
-    within(s.median, 348_000, 0.02);
-    // the ends of 2,000 draws move with the draws (the spec's figures were one sample): within 5%
-    within(s.worst, 93_000, 0.05);
-    within(s.best, 1_056_000, 0.05);
+    within(s.median, 354_000, 0.02);
+    // the ends of 2,000 draws move with the draws: inside what 60 other sets of 2,000 gave (counted apart from the engine)
+    expect(s.worst).toBeGreaterThan(79_000);
+    expect(s.worst).toBeLessThan(143_000);
+    expect(s.best).toBeGreaterThan(1_040_000);
+    expect(s.best).toBeLessThan(1_160_000);
     expect(Math.abs(s.behindWhole - 0.69)).toBeLessThan(0.02);
   });
 
@@ -87,7 +89,7 @@ describe('the weather', () => {
   it('is calm at the start and roughest in 1974 (about −55%)', () => {
     expect(weather(0).drawdown).toBe(0);
     const low = monthIndex(1974, 8);
-    expect(weather(low).drawdown).toBeCloseTo(0.553, 3);
+    expect(weather(low).drawdown).toBeCloseTo(0.555, 3);
     let max = 0;
     for (let m = 0; m < DATA_MONTHS; m++) max = Math.max(max, weather(m).drawdown);
     expect(max).toBeCloseTo(weather(low).drawdown, 12);
@@ -251,7 +253,7 @@ describe('lightning: an industry that lost 20% or more in a month', () => {
   };
   it('counts the real strikes, bunched in the crashes', () => {
     expect(STRIKE_FALL).toBe(0.2);
-    expect(total()).toBe(224);
+    expect(total()).toBe(226);
     expect(strikeCount(monthIndex(1987, 9))).toBe(40);
     expect(strikeCount(monthIndex(2008, 9))).toBe(25);
     expect(strikeCount(monthIndex(2020, 2))).toBe(16);

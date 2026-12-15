@@ -42,7 +42,7 @@ export function bestAndWorst(boats: readonly BoatState[]): { best: BoatState; wo
   return { best, worst };
 }
 
-/** "from $10,545 to $4,778,869, median $260,303" (or, when every portfolio ends in the same place, that place) */
+/** "from $12,617 to $5,347,409, median $270,042" (or, when every portfolio ends in the same place, that place) */
 export function rangeSentence(sp: Spread): string {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
@@ -50,7 +50,7 @@ export function rangeSentence(sp: Spread): string {
   return t`from ${lo} to ${hi}, median ${formatCurrency(sp.median)}`;
 }
 
-/** The range in two lines for the label: "from $10,545 to $4,778,869," and "median $260,303" (read together, the sentence above). */
+/** The range in two lines for the label: "from $12,617 to $5,347,409," and "median $270,042" (read together, the sentence above). */
 export function rangeParts(sp: Spread): [string, string] {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);

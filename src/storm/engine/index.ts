@@ -162,7 +162,7 @@ export function weather(m: number): Weather {
 /* ---------------------------------------------------------------- lightning */
 
 /** A boat is struck by lightning in a month its industry lost this much or more (0.2 = 20%, in that month's own
- *  return, as the data library publishes it). Since July 1969 that happened 224 times across the 49 industries,
+ *  return, as the data library publishes it). Since July 1969 that happened 226 times across the 49 industries,
  *  bunched in the real crashes: 40 industries in October 1987, 25 in October 2008, 16 in March 2020. */
 export const STRIKE_FALL = 0.2;
 const STRIKE_BP = -STRIKE_FALL * 10_000;

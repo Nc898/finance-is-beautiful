@@ -23,8 +23,8 @@ describe('the clock', () => {
   });
 
   it('plays a year in six seconds at 1x, times speed; stops at the end and restarts from 0', () => {
-    expect(LAST_MONTH).toBe(560);
-    expect(PLAY_SECONDS).toBeCloseTo((560 / 12) * 6, 9);
+    expect(LAST_MONTH).toBe(562);
+    expect(PLAY_SECONDS).toBeCloseTo((562 / 12) * 6, 9);
     expect(12 / PLAY_RATE).toBeCloseTo(6, 9);
     const s = createStore();
     s.actions.play();
@@ -47,7 +47,7 @@ describe('the clock', () => {
     expect(s.state.jumps).toBe(jumps + 1);
   });
 
-  it('the whole timeline takes 280 s at 1x', () => {
+  it('the whole timeline takes 281 s at 1x', () => {
     const s = createStore();
     s.actions.play();
     let t = 0;
@@ -55,8 +55,8 @@ describe('the clock', () => {
       s.tick(0.05);
       t += 0.05;
     }
-    expect(t).toBeGreaterThan(279);
-    expect(t).toBeLessThan(281);
+    expect(t).toBeGreaterThan(280);
+    expect(t).toBeLessThan(282);
   });
 
   it('speed stays within 0.1x and 5x, in tenths', () => {

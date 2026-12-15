@@ -149,17 +149,17 @@ test.describe('Weather the Storm', () => {
     const l = await labels(page);
     expect(l.count).toBe('(1 industry)');
     expect(l.head).toBe('Single industries');
-    expect(l.range).toBe('from $10,545 to $4,778,869, median $260,303');
-    expect(l.behind).toBe('36 of 49 industries are below the market');
-    expect(l.whole).toBe('$417,119');
+    expect(l.range).toBe('from $12,617 to $5,347,409, median $270,042');
+    expect(l.behind).toBe('35 of 49 industries are below the market');
+    expect(l.whole).toBe('$434,351');
     // a single industry names itself under where it is on the course; the market is past the $320,000 buoy
     expect(l.note).toBe(INDUSTRIES[monthRow(1, 0, LAST).boats[0].industry].name);
     expect(l.course).toBe(courseLine(courseD(monthRow(1, 0, LAST).fleetValue)));
     expect(l.wholeCourse).toBe('Past the $320,000 buoy');
-    await expect(page.locator('#age-readout')).toHaveText('Sep 2026');
+    await expect(page.locator('#age-readout')).toHaveText('Oct 2026');
     await setBoats(page, 49);
     const w = await labels(page);
-    expect(w.fleet).toBe('$417,119');
+    expect(w.fleet).toBe('$434,351');
     expect(w.course).toBe(w.wholeCourse);
     expect(w.note).toMatch(/^Best industry: \S/);
     expect(w.range).toBe('Only one: all 49 industries.');
@@ -460,8 +460,8 @@ test.describe('Weather the Storm', () => {
     await expect(cap(page).locator('.cap-1')).toHaveText('March 2020: the pandemic crash.');
     await setBoats(page, 1);
     await scrub(page, LAST);
-    await expect(cap(page).locator('.cap-1')).toHaveText('One industry: from $10,545 to $4,778,869, median $260,303.');
-    await expect(cap(page).locator('.cap-2')).toHaveText('36 of 49 industries are below the market.');
+    await expect(cap(page).locator('.cap-1')).toHaveText('One industry: from $12,617 to $5,347,409, median $270,042.');
+    await expect(cap(page).locator('.cap-2')).toHaveText('35 of 49 industries are below the market.');
   });
 
   test('the voyage\'s notes: reaching a harbor and being driven behind home show for twelve months, then the era resumes', async ({ page }) => {
@@ -539,7 +539,7 @@ test.describe('Weather the Storm', () => {
     await page.keyboard.press('End');
     await frames(page, 2);
     expect((await state(page)).month).toBe(LAST);
-    await expect(tl).toHaveAttribute('aria-valuetext', 'September 2026');
+    await expect(tl).toHaveAttribute('aria-valuetext', 'October 2026');
   });
 
   test('"How this is calculated" shows the formula with this month\'s numbers, the boats, the storms and the sources', async ({ page }) => {
@@ -547,12 +547,12 @@ test.describe('Weather the Storm', () => {
     await scrub(page, LAST);
     await page.locator('#how summary').click();
     const row = monthRow(10, 0, LAST);
-    await expect(page.locator('#how-month')).toHaveText('Sep 2026');
+    await expect(page.locator('#how-month')).toHaveText('Oct 2026');
     await expect(page.locator('[data-cell="fleetFormula"]')).toContainText(`= ${formatCurrency(row.fleetValue)}`);
     await expect(page.locator('[data-cell="fleetFormula"]')).toContainText('7 more');
     await expect(page.locator('[data-cell="pricesLine"]')).toContainText('in June 1969 buys what $');
     await expect(page.locator('[data-cell="courseYours"]')).toHaveText(`log2(${formatCurrency(row.fleetValue)} ÷ $10,000) = ${courseD(row.fleetValue).toFixed(2)}`);
-    await expect(page.locator('[data-cell="courseMarket"]')).toHaveText(`log2($417,119 ÷ $10,000) = 5.38`);
+    await expect(page.locator('[data-cell="courseMarket"]')).toHaveText(`log2($434,351 ÷ $10,000) = 5.44`);
     await expect(page.locator('.how-body')).toContainText('each buoy is one doubling');
     await expect(page.locator('.how-body')).toContainText('2,000 drawn at random');
     await expect(page.locator('#boats-table tbody tr')).toHaveCount(10);
@@ -561,7 +561,7 @@ test.describe('Weather the Storm', () => {
     await expect(page.locator('#storms-table')).toContainText('−55%');
     await expect(page.locator('#sources')).toContainText('Kenneth R. French Data Library');
     await expect(page.locator('#sources')).toContainText('CPIAUCNS');
-    await expect(page.locator('#sources')).toContainText('November 13, 2026');
+    await expect(page.locator('#sources')).toContainText('December 15, 2026');
     await expect(page.locator('#filled-note')).toContainText('October 2025');
     await expect(page.locator('.how-body')).toContainText('can sink outright');
     await setBoats(page, 3);
@@ -578,7 +578,7 @@ test.describe('Weather the Storm', () => {
     expect(s.playing).toBe(false);
     await scrub(page, LAST);
     await setBoats(page, 1);
-    expect((await labels(page)).range).toBe('from $10,545 to $4,778,869, median $260,303');
+    expect((await labels(page)).range).toBe('from $12,617 to $5,347,409, median $270,042');
   });
 });
 

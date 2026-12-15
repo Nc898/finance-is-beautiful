@@ -22,12 +22,12 @@ finish behind it.
 
 ## What the picture must make obvious (from the data, $10,000 put to sea in June 1969, today's dollars)
 - **Every** industry, and the market itself, was driven back behind home port at some point (1974, after inflation).
-  The market's worst: $4,730, one doubling behind home. Software's worst: $132, more than six doublings behind.
-- 27 of the 49 industries lost more than 70% from their best at some point; Coal and Software lost 99%.
-- At the end, a single industry can be anywhere from just past home ($10,545) to past the $1 million harbor
-  ($4,778,869), and 36 of the 49 finish behind the market ($417,119).
+  The market's worst: $4,725, one doubling behind home. Software's worst: $152, more than six doublings behind.
+- 24 of the 49 industries lost more than 70% from their best at some point; Coal and Software lost 99%.
+- At the end, a single industry can be anywhere from just past home ($12,617) to past the $1 million harbor
+  ($5,347,409), and 35 of the 49 finish behind the market ($434,351).
 - Ten industries: the worst portfolio still finishes past the $80,000 buoy, and the range narrows around the
-  market. Twenty: the worst finishes past the $160,000 buoy, and 56% finish behind the market.
+  market. Twenty: the worst finishes past the $160,000 buoy, and 57% finish behind the market.
 
 ## The course (the picture is the math)
 - **Position:** a boat's distance along the course is `d = log2(value / $10,000)` doublings from home port. World x =
@@ -172,7 +172,7 @@ every time, so scrubbing rebuilds it exactly:
 - The storms by name, as now.
 - When your portfolio first passes a harbor: "Your portfolio reaches the $100,000 harbor." (the month it does).
 - When it is driven behind home: "Driven back behind home: worth $X." Calm and plain, never shaming.
-- At the end, by size: "One industry: from $10,545 to $4,778,869. Most finish behind the market."
+- At the end, by size: "One industry: from $12,617 to $5,347,409. Most finish behind the market."
 
 ## Intro and "How this is calculated"
 - Intro, how to read it: "How far a boat sails is what it is worth. Each buoy is a doubling. A fall of half is one

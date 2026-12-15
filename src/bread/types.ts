@@ -54,7 +54,8 @@ export const WORK_HOURS = 40;
 /** A price, pay or index figure, and whether the BLS published it or the engine filled it by interpolation. */
 export interface Figure {
   value: number;
-  /** true = not published that month; a straight line between the nearest published months ("estimated" on screen) */
+  /** true = not published that month: a straight line between the nearest published months, or the last published figure
+   *  when the next is not out yet ("estimated" on screen) */
   estimated: boolean;
 }
 

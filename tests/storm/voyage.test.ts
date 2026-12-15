@@ -44,7 +44,7 @@ describe('a convoy is a portfolio sailing as one', () => {
     const c = marketConvoy(LAST);
     expect(c.boats.map((b) => b.industry)).toEqual([...MARKET_INDUSTRIES]);
     expect(c.value).toBeCloseTo(wholeValue(LAST), 6);
-    expect(Math.round(c.value)).toBe(417_119);
+    expect(Math.round(c.value)).toBe(434_351);
     expect(c.boats).toHaveLength(49);
   });
 
@@ -206,7 +206,7 @@ describe('where on the course, in words', () => {
     expect(courseLine(-0.99)).toBe('Just behind home');
     expect(courseLine(1)).toBe('Past the $20,000 buoy');
     expect(courseLine(2.5)).toBe('Past the $40,000 buoy');
-    expect(courseLine(courseD(417_119))).toBe('Past the $320,000 buoy');
+    expect(courseLine(courseD(434_351))).toBe('Past the $320,000 buoy');
     expect(courseLine(7.4)).toBe('Past the $1.28 million buoy');
     expect(courseLine(8.9)).toBe('Past the $2.56 million buoy');
     expect(courseLine(9.4)).toBe('Past the $5.12 million buoy');

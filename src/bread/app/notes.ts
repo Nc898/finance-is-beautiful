@@ -9,7 +9,7 @@
  *   2007 to 2009            spike     the 2008 food spike
  *   2010 to 2020            steady    groceries steady, pay rising (minutes, live)
  *   2021                    cheapest  the basket at its cheapest
- *   2022 to Sep 2025        surge     the 2022 grocery surge (from 2023 the price of eggs, live)
+ *   2022 to a year ago      surge     the 2022 grocery surge (from 2023 the price of eggs, live)
  *   the last twelve months  latest    this month's basket and minutes, and the growth since 1980
  *   the last month          end       since 1980: the basket, groceries and pay
  * A note whose claim no longer fits the reader's basket (eggs taken out, say) falls back to the minutes of work.

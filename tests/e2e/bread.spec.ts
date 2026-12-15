@@ -156,7 +156,10 @@ test.describe('Bread and Butter', () => {
     // the board shows the same month as the labels: the label's total is the board's total
     expect((await labels(page)).total).toBe(f!.board.total);
     await scrub(page, at(2026, 9));
-    expect(await labels(page)).toMatchObject({ total: '$26.15', pay: '$1,239', minutes: '51', date: 'Sep 2026' });
+    expect(await labels(page)).toMatchObject({ total: '$26.15', pay: '$1,239', minutes: '51', date: 'Sep 2026', paySub: 'median, full time, before tax' });
+    // the last months: real prices, and the last published pay until theirs is out
+    await scrub(page, at(2026, 11));
+    expect(await labels(page)).toMatchObject({ total: '$25.98', pay: '$1,239', minutes: '50', date: 'Nov 2026', paySub: 'latest published, before tax', sub: 'to buy the basket (estimated)' });
     await scrub(page, at(2021, 7));
     expect((await labels(page)).minutes).toBe('41');
   });
@@ -170,6 +173,7 @@ test.describe('Bread and Butter', () => {
     await expect(page.locator('#prices-table .est')).toHaveCount(7);
     await expect(page.locator('#gaps')).toContainText('Oct 2025');
     await expect(page.locator('#gaps')).toContainText('Sep 2007');
+    await expect(page.locator('#gaps')).toContainText("A week's pay for Oct 2026 to Nov 2026 is not out yet.");
     await scrub(page, at(2025, 9));
     await expect(page.locator('#prices-table .est')).toHaveCount(0);
   });
@@ -189,9 +193,9 @@ test.describe('Bread and Butter', () => {
     await expect(cap(page).locator('.cap-1')).toHaveText('2022: grocery prices up 13.5% in a year.');
     await scrub(page, at(2025, 3));
     await expect(cap(page).locator('.cap-2')).toHaveText('Eggs: $6.23 a dozen.');
-    await scrub(page, at(2026, 9));
-    await expect(cap(page).locator('.cap-1')).toHaveText('Since 1980: this basket ×2.9, all groceries ×3.8, pay ×4.9.');
-    await expect(cap(page).locator('.cap-2')).toHaveText('Today: $26.15 for the basket, 51 minutes of work.');
+    await scrub(page, at(2026, 11));
+    await expect(cap(page).locator('.cap-1')).toHaveText('Since 1980: this basket ×2.8, all groceries ×3.8, pay ×4.9.');
+    await expect(cap(page).locator('.cap-2')).toHaveText('Today: $25.98 for the basket, 50 minutes of work.');
   });
 
   test('changing the basket re-renders the numbers; a bad value shows an error and keeps the last good one', async ({ page }) => {
@@ -239,7 +243,7 @@ test.describe('Bread and Butter', () => {
     await page.evaluate(() => window.__bread.actions.setSpeed(5));
     await expect(page.locator('#speed-readout')).toHaveText('5×');
     await page.evaluate(() => window.__bread.actions.setSpeed(1));
-    await scrub(page, 560);
+    await scrub(page, 562);
     await page.locator('#btn-play').click();
     await reopenPanel(page);
     await frames(page, 2);
@@ -256,8 +260,8 @@ test.describe('Bread and Butter', () => {
     await expect(page.locator('#age-readout')).toHaveText('Jan 1981');
     await page.keyboard.press('End');
     await frames(page, 2);
-    expect((await state(page)).month).toBe(560);
-    await expect(tl).toHaveAttribute('aria-valuetext', 'September 2026');
+    expect((await state(page)).month).toBe(562);
+    await expect(tl).toHaveAttribute('aria-valuetext', 'November 2026');
   });
 
   test('the labels sit inside the stage and do not overlap', async ({ page }) => {
@@ -285,13 +289,13 @@ test.describe('Bread and Butter', () => {
     await expect(page.locator('[data-cell="basketFormula"]')).toContainText('= $9.16');
     await expect(page.locator('#yearly tbody tr')).toHaveCount(47);
     await expect(page.locator('#yearly tbody tr.now')).toHaveAttribute('data-year', '1980');
-    await expect(page.locator('#yearly tbody tr[data-year="2026"]')).toContainText('Jan to Sep');
+    await expect(page.locator('#yearly tbody tr[data-year="2026"]')).toContainText('Jan to Nov');
     await expect(page.locator('[data-cell="since.pay"]')).toHaveText('×4.9');
     await expect(page.locator('[data-cell="coreNote"]')).toContainText('This month it was 12.0%.');
     await expect(page.locator('#sources')).toContainText('APU0000702111');
     await expect(page.locator('#sources')).toContainText('LES1252881500Q');
     await expect(page.locator('#sources')).toContainText('CPILFENS');
-    await expect(page.locator('#sources')).toContainText('November 11, 2026');
+    await expect(page.locator('#sources')).toContainText('December 15, 2026');
     await scrub(page, at(2008, 6));
     await expect(page.locator('#how-month')).toHaveText('Jun 2008');
     await expect(page.locator('#yearly tbody tr.now')).toHaveAttribute('data-year', '2008');
@@ -303,8 +307,8 @@ test.describe('Bread and Butter', () => {
     const s = await state(page);
     expect(s.reducedMotion).toBe(true);
     expect(s.playing).toBe(false);
-    await scrub(page, 560);
-    expect(await labels(page)).toMatchObject({ total: '$26.15', minutes: '51' });
+    await scrub(page, 562);
+    expect(await labels(page)).toMatchObject({ total: '$25.98', minutes: '50' });
   });
 });
 
@@ -325,7 +329,7 @@ test.describe('Bread and Butter: accessibility', () => {
     await page.locator('#how summary').click();
     await scrub(page, at(2025, 10));
     await run('estimated month, panel explained');
-    await scrub(page, 560);
+    await scrub(page, 562);
     await run('end');
   });
 

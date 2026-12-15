@@ -42,9 +42,9 @@ describe('the notes follow the month', () => {
   it('the start and the end say the stake and the spread by fleet size', () => {
     expect(noteAt(-1, 10, 0).primary).toBe('June 1969: $10,000 goes to sea.');
     const one = noteAt(LAST, 1, 0);
-    expect(one.primary).toBe('One industry: from $10,545 to $4,778,869, median $260,303.');
-    expect(one.secondary).toBe('36 of 49 industries are below the market.');
-    expect(noteAt(LAST, 49, 0).primary).toBe('All 49 industries: $417,119.');
+    expect(one.primary).toBe('One industry: from $12,617 to $5,347,409, median $270,042.');
+    expect(one.secondary).toBe('35 of 49 industries are below the market.');
+    expect(noteAt(LAST, 49, 0).primary).toBe('All 49 industries: $434,351.');
     expect(noteAt(LAST, 10, 0).secondary).toMatch(/^\d+% of these portfolios are below the market\.$/);
   });
 
@@ -73,9 +73,9 @@ describe('the labels\' words', () => {
     expect(t.fleetCourse).toMatch(/^Past the \$[\d,.]+( million)? buoy$/);
     expect(t.wholeCourse).toBe('Past the $320,000 buoy');
     expect(t.spreadHead).toBe('Single industries');
-    expect(t.spreadRange.join('')).toBe('from $10,545 to $4,778,869, median $260,303');
-    expect(t.spreadBehind).toBe('36 of 49 industries are below the market');
-    expect(t.wholeValue).toBe('$417,119');
+    expect(t.spreadRange.join('')).toBe('from $12,617 to $5,347,409, median $270,042');
+    expect(t.spreadBehind).toBe('35 of 49 industries are below the market');
+    expect(t.wholeValue).toBe('$434,351');
     const t10 = labelText(10, monthRow(10, 0, LAST));
     expect(t10.spreadHead).toBe('Portfolios of 10 industries');
     expect(t10.fleetNote).toMatch(/^Best industry: \S/);
@@ -96,7 +96,7 @@ describe('the labels\' words', () => {
     }
     const sp = spread(49, LAST);
     expect(rangeParts(sp)).toEqual(['Only one: all 49 industries.', '']);
-    expect(rangeSentence(sp)).toBe('only one portfolio of 49, at $417,119');
+    expect(rangeSentence(sp)).toBe('only one portfolio of 49, at $434,351');
     expect(behindSentence(sp)).toBe('It is the whole market');
   });
 

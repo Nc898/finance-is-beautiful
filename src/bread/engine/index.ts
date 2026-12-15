@@ -3,7 +3,8 @@
  * formatting lives in ./format.ts). See docs/BREAD_SPEC.md and the contract in ../types.ts.
  *
  * Real prices and pay (./data.ts, generated). A month the BLS did not publish is filled by a straight line between
- * the nearest published months and flagged `estimated`. Per month m (0 = January 1980):
+ * the nearest published months and flagged `estimated`; pay that is not out yet (prices come out monthly, pay a quarter
+ * at a time) is held at the last published figure and flagged too (`payPending`). Per month m (0 = January 1980):
  *   basket(m)  = Σ quantity × price
  *   pay(m)     = the median weekly pay of the quarter ⌊m / 3⌋
  *   minutes(m) = basket ÷ (pay ÷ 40) × 60
@@ -147,6 +148,10 @@ export function priceOf(item: ItemKey, m: number): Figure {
 }
 export function payOf(m: number): Figure {
   return series().pay[Math.floor(statementMonth(m) / 3)];
+}
+/** Whether the pay of month m is not out yet: the last published quarter's stands in for it. */
+export function payPending(m: number): boolean {
+  return WEEKLY_PAY.slice(Math.floor(statementMonth(m) / 3)).every((v) => v === null);
 }
 export function rateOf(key: IndexKey, m: number): Figure {
   return rate(key, statementMonth(m));

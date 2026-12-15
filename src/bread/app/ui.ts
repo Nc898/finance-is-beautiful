@@ -5,6 +5,7 @@
 import { phrase, t } from '../../i18n';
 import {
   DATA_FETCHED,
+  payPending,
   INDEX_SERIES,
   ITEMS,
   ITEM_KEYS,
@@ -27,6 +28,7 @@ import type { Note, NoteKind } from './notes';
 import {
   basketFormula,
   estimatedLines,
+  pendingPayLine,
   fetchedText,
   labelText,
   minutesFormula,
@@ -98,10 +100,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
   return e;
 }
 
-/** "$3.05" with, when the BLS did not publish it, "estimated: not published" under it. */
-function figureCell(td: HTMLElement, text: string, estimated: boolean): void {
+/** "$3.05" with, when the BLS did not publish it, "estimated: not published" under it (or what stands in for it). */
+function figureCell(td: HTMLElement, text: string, estimated: boolean, why = t`estimated: not published`): void {
   td.textContent = text;
-  if (estimated) td.appendChild(el('span', t`estimated: not published`, 'est'));
+  if (estimated) td.appendChild(el('span', why, 'est'));
 }
 
 export function createUI(store: Store, hooks: UIHooks): UI {
@@ -482,6 +484,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       li.appendChild(document.createTextNode(line.months));
       gaps.appendChild(li);
     }
+    const pending = pendingPayLine();
+    if (pending) gaps.appendChild(el('li', pending));
     const src = $('sources');
     src.textContent = '';
     const intro = el('li', t`U.S. Bureau of Labor Statistics, through FRED (Federal Reserve Bank of St. Louis). Prices are U.S. city averages, not seasonally adjusted.`);
@@ -546,7 +550,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     pth.appendChild(el('span', t`the quarter’s median`, 'part'));
     pay.appendChild(pth);
     const payCell = el('td');
-    figureCell(payCell, formatPay(row.weeklyPay.value), row.weeklyPay.estimated);
+    figureCell(payCell, formatPay(row.weeklyPay.value), row.weeklyPay.estimated, payPending(row.month) ? t`latest published` : undefined);
     pay.appendChild(payCell);
     pay.appendChild(el('td', ''));
     frag.appendChild(pay);

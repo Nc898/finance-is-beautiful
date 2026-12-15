@@ -115,6 +115,13 @@ scene builds (`23337de`: `yieldTask` instead of clamped zero timeouts; Bread and
   phrase lists, and `tests/i18n` fails when a list lacks one.
 - The Spanish needs a fluent reader.
 
+### Data to late 2026 (Dec 15)
+- Bread and Butter runs to November 2026 and Weather the Storm to October 2026, the latest each source had.
+- **Due in January 2027:** pay for the last quarter of 2026 (Bread and Butter holds the third quarter's figure until
+  then, and says so on the page), December's prices, and the storm's November returns. Run
+  `node scripts/fetch-bread-data.mjs` and `node scripts/fetch-storm-data.mjs`, then update the figures the tests and
+  specs pin. The storm's library rewrites its past with every release (STORM_SPEC.md), so its old totals move too.
+
 ## Open items, in priority order
 
 1. **Adaptive detail for integrated GPUs** (the owner: "lets do the adaptive detail work a little later"). Weather the

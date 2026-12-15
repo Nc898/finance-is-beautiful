@@ -13,9 +13,9 @@ describe('the clock', () => {
   });
 
   it('plays a year in six seconds at 1x, times speed; stops at the end and restarts from the start', () => {
-    expect(LAST_MONTH).toBe(686);
+    expect(LAST_MONTH).toBe(687);
     expect(12 / PLAY_RATE).toBeCloseTo(6, 9);
-    expect(PLAY_SECONDS).toBeCloseTo((686 / 12) * 6, 9);
+    expect(PLAY_SECONDS).toBeCloseTo((687 / 12) * 6, 9);
     const s = createStore();
     s.actions.play();
     s.tick(0.1);

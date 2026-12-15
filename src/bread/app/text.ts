@@ -8,6 +8,7 @@ import {
   BOARD_MONTHS,
   basketIsEmpty,
   estimatedMonths,
+  payPending,
   formatCents,
   formatMinutes,
   formatMinutesTenth,
@@ -71,11 +72,11 @@ export function labelText(basket: BasketInputs, row: MonthRow): LabelText {
     receiptTotal: formatCents(row.basket),
     receiptDate: est.basket ? t`${row.shortLabel}, estimated` : row.shortLabel,
     payAmount: formatPay(row.weeklyPay.value),
-    paySub: est.pay ? t`estimated: not published` : t`median, full time, before tax`,
+    paySub: payPending(row.month) ? t`latest published, before tax` : est.pay ? t`estimated: not published` : t`median, full time, before tax`,
     minutes,
     minutesUnit,
     minutesSub: estimated ? t`to buy the basket (estimated)` : t`to buy the basket`,
-    sentence: t`${row.label}: the basket costs ${formatCents(row.basket)}, a week's pay is ${formatPay(row.weeklyPay.value)}, so the basket takes ${minutes} ${minutesUnit}${estimated ? t` (estimated, not all prices were published)` : ''}.`,
+    sentence: t`${row.label}: the basket costs ${formatCents(row.basket)}, a week's pay is ${formatPay(row.weeklyPay.value)}, so the basket takes ${minutes} ${minutesUnit}${!estimated ? '' : est.basket || !payPending(row.month) ? t` (estimated, not all prices were published)` : t` (estimated, with the latest published pay)`}.`,
   };
 }
 
@@ -132,9 +133,18 @@ export function runsText(months: readonly number[]): string {
     .join(', ');
 }
 
-/** The filled-in months for the panel: one line per series. */
+/** The filled-in months for the panel: one line per series (pay that is not out yet has its own line, below). */
 export function estimatedLines(): { name: string; months: string }[] {
-  return estimatedMonths().map((e) => ({ name: SERIES_NAMES[e.series], months: runsText(e.months) }));
+  return estimatedMonths()
+    .map((e) => ({ series: e.series, months: e.series === 'pay' ? e.months.filter((m) => !payPending(m)) : e.months }))
+    .filter((e) => e.months.length > 0)
+    .map((e) => ({ name: SERIES_NAMES[e.series], months: runsText(e.months) }));
+}
+
+/** "A week's pay for Oct 2026 to Nov 2026 is not out yet. ..." (null once it is) */
+export function pendingPayLine(): string | null {
+  const months = (estimatedMonths().find((e) => e.series === 'pay')?.months ?? []).filter(payPending);
+  return months.length ? t`A week's pay for ${runsText(months)} is not out yet. The last published figure stands in until it is.` : null;
 }
 
 /** "November 11, 2026" from the data's fetch date ("2026-11-11") */

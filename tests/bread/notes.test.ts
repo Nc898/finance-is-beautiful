@@ -40,17 +40,17 @@ describe('the notes, by era, as the spec has them (default basket)', () => {
   it('2022 to 2025: eggs from 2023', () => {
     expect(lines(m(2022, 6))).toEqual(['2022: grocery prices up 13.5% in a year.', 'Faster than at any point since 1980.']);
     expect(lines(m(2025, 3))).toEqual(['2022: grocery prices up 13.5% in a year.', 'Eggs: $6.23 a dozen.']);
-    expect(noteKindAt(m(2025, 9))).toBe('surge');
+    expect(noteKindAt(m(2025, 11))).toBe('surge');
   });
   it('the latest months, and the end', () => {
-    expect(noteKindAt(m(2025, 10))).toBe('latest');
+    expect(noteKindAt(m(2025, 12))).toBe('latest');
     const latest = noteAt(m(2026, 5), B);
     expect(latest.primary).toMatch(/^May 2026: \$\d+\.\d\d for the basket, \d+ minutes of work\.$/);
-    expect(latest.secondary).toBe('Since 1980, the basket ×2.9, pay ×4.9.');
-    expect(lines(DATA_MONTHS - 1)).toEqual(['Since 1980: this basket ×2.9, all groceries ×3.8, pay ×4.9.', 'Today: $26.15 for the basket, 51 minutes of work.']);
+    expect(latest.secondary).toBe('Since 1980, the basket ×2.8, pay ×4.9.');
+    expect(lines(DATA_MONTHS - 1)).toEqual(['Since 1980: this basket ×2.8, all groceries ×3.8, pay ×4.9.', 'Today: $25.98 for the basket, 50 minutes of work.']);
   });
   it('an estimated month says so', () => {
-    expect(noteAt(m(2025, 10), B).primary).toMatch(/\(estimated\)\.?$/);
+    expect(noteAt(m(2025, 10), B).secondary).toMatch(/^Eggs: \$\d\.\d\d a dozen \(estimated\)\.$/);
   });
 });
 

@@ -24,6 +24,7 @@ import {
   statementMonth,
   validateBasket,
   yearTable,
+  payPending,
 } from '../../src/bread/engine';
 import type { BasketInputs } from '../../src/bread/engine';
 import { PRICES, WEEKLY_PAY } from '../../src/bread/engine/data';
@@ -41,6 +42,7 @@ describe('the spec table (default basket)', () => {
     [2021, 1, 17.96, 984, 43.8, 1.4, 3.7, 1.4],
     [2025, 1, 26.67, 1192, 53.7, 3.0, 1.9, 3.3],
     [2026, 9, 26.15, 1239, 50.7, 3.7, 1.8, 2.6],
+    [2026, 11, 25.98, 1239, 50.3, 3.7, 3.1, 2.9],
   ];
   for (const [y, mo, basket, pay, minutes, overall, groceries, core] of rows) {
     it(`${y}-${String(mo).padStart(2, '0')}`, () => {
@@ -51,12 +53,14 @@ describe('the spec table (default basket)', () => {
       expect(Math.round(r.inflation.overall.value * 1000) / 10).toBe(overall);
       expect(Math.round(r.inflation.groceries.value * 1000) / 10).toBe(groceries);
       expect(Math.round(r.inflation.core.value * 1000) / 10).toBe(core);
-      expect([r.prices, r.weeklyPay].flatMap((x) => (x === r.prices ? Object.values(r.prices) : [r.weeklyPay])).every((f) => !f.estimated)).toBe(true);
+      expect(Object.values(r.prices).every((f) => !f.estimated)).toBe(true);
+      // (the pay of the last months is the last published quarter's, until theirs is out)
+      expect(r.weeklyPay.estimated).toBe(payPending(at(y, mo)));
     });
   }
 
   it('minutes = basket ÷ (weekly pay ÷ 40) × 60, exactly', () => {
-    for (const m of [0, 100, 300, 500, 560]) {
+    for (const m of [0, 100, 300, 500, 562]) {
       const r = monthRow(B, m);
       expect(r.minutes).toBeCloseTo((r.basket / (r.weeklyPay.value / 40)) * 60, 10);
     }
@@ -92,20 +96,20 @@ describe('landmarks (default basket)', () => {
   });
   it('growth since January 1980', () => {
     const g = L.growth;
-    expect(g.basket).toBeCloseTo(2.86, 2);
-    expect(g.groceries).toBeCloseTo(3.81, 2);
-    expect(g.overall).toBeCloseTo(4.33, 2);
-    expect(g.core).toBeCloseTo(4.43, 2);
+    expect(g.basket).toBeCloseTo(2.84, 2);
+    expect(g.groceries).toBeCloseTo(3.83, 2);
+    expect(g.overall).toBeCloseTo(4.32, 2);
+    expect(g.core).toBeCloseTo(4.44, 2);
     expect(g.pay).toBeCloseTo(4.88, 2);
-    expect(formatMultiple(g.basket)).toBe('×2.9');
+    expect(formatMultiple(g.basket)).toBe('×2.8');
   });
   it('groceries peaked in 2022, faster than in 1980', () => {
     expect(L.groceriesPeak.rate).toBeGreaterThan(monthRow(B, 0).inflation.groceries.value);
   });
-  it('eggs: $1.47 in January 2021, a record $6.23 in March 2025, $2.27 in September 2026', () => {
+  it('eggs: $1.47 in January 2021, a record $6.23 in March 2025, $2.30 in November 2026', () => {
     expect(formatCents(priceOf('eggs', at(2021, 1)).value)).toBe('$1.47');
     expect(formatCents(priceOf('eggs', at(2025, 3)).value)).toBe('$6.23');
-    expect(formatCents(priceOf('eggs', at(2026, 9)).value)).toBe('$2.27');
+    expect(formatCents(priceOf('eggs', at(2026, 11)).value)).toBe('$2.30');
     const max = Math.max(...PRICES.eggs.filter((v): v is number => v !== null));
     expect(formatCents(max)).toBe('$6.23');
     expect(PRICES.eggs.indexOf(max)).toBe(at(2025, 3));
@@ -124,7 +128,7 @@ describe('yearly averages', () => {
     expect(years[0].label).toBe('1980');
     expect(years[0].shortLabel).toBe('1980');
     expect(years[46].label).toBe('2026');
-    expect(years[46].shortLabel).toBe('Jan to Sep');
+    expect(years[46].shortLabel).toBe('Jan to Nov');
   });
   it('a year with a filled-in month is flagged', () => {
     expect(years.find((r) => r.year === 2025)!.prices.eggs.estimated).toBe(true);
@@ -160,7 +164,7 @@ describe('gaps are filled by a straight line and flagged', () => {
     expect(r.inflation.core.estimated).toBe(true);
     const est = estimatedMonths();
     const pay = est.find((e) => e.series === 'pay')!;
-    expect(pay.months).toEqual([at(2025, 10), at(2025, 11), at(2025, 12)]);
+    expect(pay.months).toEqual([at(2025, 10), at(2025, 11), at(2025, 12), at(2026, 10), at(2026, 11)]);
     // the pay is a line between the neighbouring quarters
     const a = WEEKLY_PAY[182]!;
     const b = WEEKLY_PAY[184]!;
@@ -168,6 +172,18 @@ describe('gaps are filled by a straight line and flagged', () => {
     // the rate that month and a year on lean on the filled index: flagged; the months between are not
     expect(monthRow(B, at(2025, 9)).inflation.overall.estimated).toBe(false);
     expect(monthRow(B, at(2025, 11)).inflation.overall.estimated).toBe(false);
+  });
+
+  it('pay that is not out yet is the last published quarter\'s, flagged', () => {
+    expect(WEEKLY_PAY[187]).toBeNull();
+    for (const mo of [10, 11]) {
+      const r = monthRow(B, at(2026, mo));
+      expect(payPending(at(2026, mo))).toBe(true);
+      expect(r.weeklyPay).toEqual({ value: WEEKLY_PAY[186], estimated: true });
+    }
+    // a quarter the BLS skipped is a gap, not a wait
+    expect(payPending(at(2025, 10))).toBe(false);
+    expect(payPending(at(2026, 9))).toBe(false);
   });
 
   it('a filled value is never reported as published, and published ones never as estimated', () => {
@@ -207,7 +223,7 @@ describe('gaps are filled by a straight line and flagged', () => {
 describe('an empty basket', () => {
   it('costs nothing and takes no minutes', () => {
     expect(basketIsEmpty(EMPTY)).toBe(true);
-    for (const m of [0, 250, 560]) {
+    for (const m of [0, 250, 562]) {
       const r = monthRow(EMPTY, m);
       expect(r.basket).toBe(0);
       expect(r.minutes).toBe(0);
@@ -248,7 +264,7 @@ describe('the clock', () => {
   it('labels', () => {
     expect(monthLabel(0)).toBe('January 1980');
     expect(monthShortLabel(0)).toBe('Jan 1980');
-    expect(monthShortLabel(DATA_MONTHS - 1)).toBe('Sep 2026');
+    expect(monthShortLabel(DATA_MONTHS - 1)).toBe('Nov 2026');
     expect(monthRow(B, 13).year).toBe(1981);
   });
   it('is deterministic and memoised', () => {

@@ -223,7 +223,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   const stacked = (): boolean => {
     if (narrow()) return true;
     const room = stageW - 16 - sideReserve();
-    // (a little slack for the figures that grow: "$4,778,869")
+    // (a little slack for the figures that grow: "$5,347,409")
     return labels.fleet.w + labels.spread.w + 24 + labels.whole.w + 2 * LABEL_GAP > room;
   };
 
