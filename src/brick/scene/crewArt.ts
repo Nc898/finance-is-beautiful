@@ -12,8 +12,10 @@
  * Everything is lit from the upper left of the screen.
  */
 import { Rand } from '../../scene/prng';
-import { deform, makeCanvas, tracePoly } from '../../scene/watercolor';
+import { makeCanvas, tracePoly } from '../../scene/watercolor';
 import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
+import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
+import type { Person } from '../../shared/cast/people';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 import { ACCENT } from './geom';
 import type { LoanId } from '../types';
@@ -61,7 +63,6 @@ interface Look {
   shirt: Pig;
   trouser: Pig;
   boot: Pig;
-  hair: Pig;
   hat: 'cap' | 'beanie' | 'bowler';
   hatCol: Pig;
   /** the neckerchief's colour, or null for the carter's collar and tie */
@@ -71,8 +72,6 @@ interface Look {
   /** a stripe in the trousers (the carter's) */
   stripe: boolean;
 }
-
-const SKIN = { base: '#E8B892', light: '#FFE4C8', shade: '#965A3C' };
 
 function neckFor(id: LoanId): { hull: string; light: string; dark: string } {
   const c = ACCENT[id];
@@ -88,7 +87,6 @@ function lookFor(role: Role, id: LoanId): Look {
         shirt: { base: '#D6DCE0', light: '#FFFFFF', shade: '#7E8890' },
         trouser: { base: '#A89470', light: '#E2D2AE', shade: '#4E4230' },
         boot: { base: '#6A4630', light: '#B88E66', shade: '#28180E' },
-        hair: { base: '#8A6A4C', light: '#C8A47C', shade: '#3A2818' },
         hat: 'cap',
         hatCol: { base: '#8A7A64', light: '#CDBB98', shade: '#3A3024' },
         neck: neckFor(id),
@@ -102,7 +100,6 @@ function lookFor(role: Role, id: LoanId): Look {
         shirt: { base: '#E6E0D2', light: '#FFFFFF', shade: '#8E8676' },
         trouser: { base: '#5C5A58', light: '#9C9A96', shade: '#24221E' },
         boot: { base: '#5A3E2C', light: '#A8805E', shade: '#22160E' },
-        hair: { base: '#4E3A2C', light: '#8E7058', shade: '#1E140C' },
         hat: 'beanie',
         hatCol: { base: '#B4553A', light: '#E8987A', shade: '#521E14' },
         neck: neckFor(id),
@@ -116,7 +113,6 @@ function lookFor(role: Role, id: LoanId): Look {
         shirt: { base: '#F2EEE4', light: '#FFFFFF', shade: '#9A9488' },
         trouser: { base: '#6A6870', light: '#A8A6B2', shade: '#26242C' },
         boot: { base: '#2E2A2C', light: '#7A7276', shade: '#0E0C0E' },
-        hair: { base: '#9A9286', light: '#D2CCC0', shade: '#4A443C' },
         hat: 'bowler',
         hatCol: { base: '#2C2A30', light: '#76728A', shade: '#0A080C' },
         neck: null,
@@ -182,10 +178,6 @@ const lin = (xs: number[], ys: number[], v: number): number => {
     }
   }
   return ys[ys.length - 1]!;
-};
-const ss = (t: number): number => {
-  const x = t < 0 ? 0 : t > 1 ? 1 : t;
-  return x * x * (3 - 2 * x);
 };
 
 interface SP {
@@ -398,134 +390,18 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
 const HC = 12.6;
 const HR = 8.5;
 const HV = 9.3;
-const headRho = (h: number): number => {
-  const t = (h - HC) / HV;
-  const jaw = h < 8.6 ? 0.66 + 0.34 * ss((h - 3.2) / 5.4) : 1;
-  return HR * Math.sqrt(Math.max(0.0004, 1 - t * t)) * jaw;
-};
-function visWindow(psi: number, half: number): [number, number] | null {
-  const p = ((psi % TAU) + TAU) % TAU;
-  const lo = Math.max(0, p - half);
-  const hi = Math.min(Math.PI, p + half);
-  if (hi > lo) return [lo, hi];
-  const w = p + half - TAU;
-  if (w > 0) return [0, Math.min(Math.PI, w)];
-  return null;
-}
 
-function paintHeadView(L: Look, psi: number, q: number, k: number): Part {
-  const cp = Math.cos(psi);
-  const sp = Math.sin(psi);
-  return part(46, 46, 23, 34, q, (ctx) => {
+/** the headscarf or turban of the lender's carter, who wears no house's colour: the cloth of the tie */
+const TIE: Pig = { base: '#5A2A30', light: '#A8606A', shade: '#200A10' };
+
+/** one of the cast, in this one's working hat (a turban is worn instead of it) */
+function paintHeadView(L: Look, who: Person, psi: number, q: number, k: number): Part {
+  return part(HEAD_BOX.w, HEAD_BOX.h, HEAD_BOX.px, HEAD_BOX.py, q, (ctx) => {
     const rnd = new Rand(3810 + L.role.length * 7 + k);
-    const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
-    const hp = (a: number, h: number, r = headRho(h)): SP => ({ x: r * Math.cos(psi + a), y: -h + KA * r * Math.sin(psi + a), vis: Math.sin(psi + a) });
-    // the neck
-    pf(flat([[-2.7, 2], [2.9, 2], [2.7, -5.4], [-2.5, -5.2]]), SKIN.base, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 2, inkW: 0.32, speck: 10 });
-    const noseBase: Array<[number, number, number]> = [[HR - 0.7, 0, 11], [HR + 2.6, 0, 8.4], [HR - 0.3, -1.4, 7.5], [HR - 0.3, 1.4, 7.5]];
-    const noseHull = hull(noseBase.map(([a, b, h]) => [a * cp - b * sp, -h + KA * (a * sp + b * cp)] as Pt));
-    const paintNose = (): void => {
-      if (noseHull.length < 3) return;
-      pf(smoothPoly(noseHull, 3, true), mix(SKIN.base, '#D9886C', 0.25), { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 3, inkW: 0.34, speck: 6 });
-      const tip: Pt = [(HR + 2.6) * cp, -8.4 + KA * (HR + 2.6) * sp];
-      const bs: Pt = [(HR - 0.3) * cp + 1.4 * sp, -7.5 - KA * 1.4 * cp + KA * (HR - 0.3) * sp];
-      brush(ctx, [bs, tip], 0.42, '#9A5C3E', 0.5, 0.9);
-    };
-    if (sp < 0 && sp > -0.62) paintNose();
-    // the head itself, hair all over
-    const hsH = [3.3, 3.9, 5, 6.5, 8.5, 10.5, 12.6, 14.6, 16.6, 18.4, 19.9, 21, 21.7, 21.95];
-    const Lh: Pt[] = hsH.map((h) => [-headRho(h), -h]);
-    const Rh: Pt[] = hsH.map((h) => [headRho(h), -h]);
-    pf(smoothPoly([...Lh, ...Rh.reverse()], 3, true), L.hair.base, { light: L.hair.light, shade: L.hair.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.42, speck: 50 });
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI + (i - 3) * 0.3;
-      const pts: SP[] = [hp(a, 11.4), hp(a, 8.4), hp(a, 5.8)];
-      for (const run of visRuns(pts, 0.1)) brush(ctx, run, 0.3, L.hair.shade, 0.35, 0.9);
-    }
-    // the ears
-    for (const s of [-1, 1]) {
-      const b = psi + s * 1.57;
-      const vis = Math.sin(b);
-      if (vis > -0.2) {
-        const r = HR + 0.9;
-        ctx.fillStyle = 'rgba(214,150,120,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(r * Math.cos(b), -HC + 0.6 + KA * r * vis, 0.55 + 1.15 * Math.max(0, vis), 2.3, 0, 0, TAU);
-        ctx.fill();
-      }
-    }
-    // the face
-    const half = (h: number): number => 0.68 + 0.84 * ss((h - 3.6) / 6.4);
-    const rowsL: Pt[] = [];
-    const rowsR: Pt[] = [];
-    for (const h of [3.4, 4, 5, 6.2, 7.6, 9.2, 10.8, 12.4, 14, 15.6, 17.2]) {
-      const w = visWindow(psi, half(h));
-      if (!w) continue;
-      const r = headRho(h);
-      rowsL.push([r * Math.cos(w[1]), -h]);
-      rowsR.push([r * Math.cos(w[0]), -h]);
-    }
-    if (rowsL.length >= 3 && Math.max(...rowsR.map((p, i) => p[0] - rowsL[i]![0])) > 1.2) {
-      const skin = smoothPoly([...rowsL, ...rowsR.slice().reverse()], 3, true);
-      pf(skin, SKIN.base, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.46, speck: 50 });
-      ctx.save();
-      tracePoly(ctx, skin);
-      ctx.clip();
-      // the hat's shade across the brow, warm cheeks
-      ctx.fillStyle = 'rgba(122,66,44,0.24)';
-      const brow: Pt[] = [];
-      for (const h of [15.8, 14.6, 13.4]) {
-        const w = visWindow(psi, half(h));
-        if (w) brow.push([headRho(h) * Math.cos(w[1]) - 1, -h], [headRho(h) * Math.cos(w[0]) + 1, -h]);
-      }
-      if (brow.length >= 6) {
-        const top = brow.filter((_, i) => i % 2 === 0);
-        const bot = brow.filter((_, i) => i % 2 === 1);
-        for (let i = 0; i < 3; i++) {
-          tracePoly(ctx, deform(flat([...top, ...bot.reverse()]), rnd, 2, 0.05));
-          ctx.fill();
-        }
-      }
-      ctx.fillStyle = 'rgba(214,110,92,0.18)';
-      for (const s of [-1, 1]) {
-        const p = hp(s * 0.72, 7.8);
-        if (p.vis > 0.08) {
-          for (let i = 0; i < 3; i++) {
-            ctx.beginPath();
-            ctx.ellipse(p.x, p.y, 0.9 + 1.9 * p.vis, 1.6, 0, 0, TAU);
-            ctx.fill();
-          }
-        }
-      }
-      // the carter's grey whiskers
-      if (L.role === 'carter') {
-        for (const s of [-1, 1]) {
-          const pts: SP[] = [hp(s * 0.95, 11, HR * 1.0), hp(s * 0.9, 8, HR * 0.98), hp(s * 0.7, 6, HR * 0.95)];
-          for (const run of visRuns(pts, 0.08)) brush(ctx, run, 1.5, L.hair.base, 0.8, 0.6);
-        }
-      }
-      ctx.restore();
-    }
-    for (const s of [-1, 1]) {
-      const e = hp(s * 0.36, 11.6, HR * 0.99);
-      if (e.vis > 0.1) {
-        ctx.fillStyle = 'rgba(40,28,22,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(e.x, e.y, 0.2 + 0.4 * e.vis, 0.66, 0, 0, TAU);
-        ctx.fill();
-      }
-      const bp: SP[] = [hp(s * 0.14, 13.5, HR * 0.99), hp(s * 0.4, 13.9, HR * 0.99), hp(s * 0.66, 13.4, HR * 0.99)];
-      for (const run of visRuns(bp, 0.08)) brush(ctx, run, 0.4, L.role === 'carter' ? '#7A7468' : '#4A2E20', 0.7, 0.9);
-    }
-    if (sp >= 0) paintNose();
-    const mouth: SP[] = [hp(-0.3, 5.6, HR * 0.99), hp(0, 5.4, HR * 1.0), hp(0.3, 5.6, HR * 0.99)];
-    for (const run of visRuns(mouth, 0.06)) brush(ctx, run, 0.32, '#7A3A2C', 0.6, 0.9);
-    if (L.role === 'carter') {
-      // a grey moustache
-      const mo: SP[] = [hp(-0.42, 6.6, HR * 1.02), hp(0, 6.9, HR * 1.06), hp(0.42, 6.6, HR * 1.02)];
-      for (const run of visRuns(mo, 0.06)) brush(ctx, run, 1.1, L.hair.base, 0.85, 0.5);
-    }
-    paintHat(ctx, L, psi, rnd, k);
+    const hat = who.style !== 'turban';
+    const cloth = L.neck ? { base: L.neck.hull, light: L.neck.light, shade: L.neck.dark } : TIE;
+    paintCastHead(ctx, who, psi, rnd, { hat, cloth });
+    if (hat) paintHat(ctx, L, psi, rnd, k);
   }, 0.4, 51 + L.role.length + k);
 }
 
@@ -682,7 +558,7 @@ function paintNeckView(L: Look, psi: number, q: number, k: number): Part {
       if (sp > -0.25) {
         const c = front;
         const tie = smoothPoly([[c[0] - 1.1, c[1] - 1], [c[0] + 1.1, c[1] - 1], [c[0] + 1.6, c[1] + 6], [c[0], c[1] + 7.6], [c[0] - 1.6, c[1] + 6]], 3, true);
-        paintForm(ctx, tie, '#5A2A30', rnd, { flip: false, light: '#A8606A', shade: '#200A10', alpha: 0.98, layers: 3, inkW: 0.4, speck: 8 });
+        paintForm(ctx, tie, TIE.base, rnd, { flip: false, light: TIE.light, shade: TIE.shade, alpha: 0.98, layers: 3, inkW: 0.4, speck: 8 });
       }
     }
   }, 0.4, 71 + L.role.length + k);
@@ -745,34 +621,29 @@ function paintBootView(L: Look, psi: number, q: number, k: number): Part {
 
 /* ------------------------------------------------------------------ the limbs */
 
-function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number): void {
+function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, S: Pig): void {
   // a bare working hand: the back of it with the knuckles, the fingers curled, the thumb under
   const thumb = smoothPoly([[x0 + 2.2, -3.4], [x0 + 4, -6.4], [x0 + 7, -6.8], [x0 + 8.2, -5.2], [x0 + 7.2, -3]], 3, true);
-  paintForm(ctx, thumb, SKIN.base, rnd, { flip: false, light: SKIN.light, shade: SKIN.shade, alpha: 0.98, layers: 3, inkW: 0.4, speck: 10 });
+  paintForm(ctx, thumb, S.base, rnd, { flip: false, light: S.light, shade: S.shade, alpha: 0.98, layers: 3, inkW: 0.4, speck: 10 });
   const hand = smoothPoly([[x0, -3.6], [x0 + 4, -4.4], [x0 + 8.2, -4.4], [x0 + 11.2, -3], [x0 + 12.2, 0], [x0 + 11.2, 3], [x0 + 7.4, 4.4], [x0 + 3, 4.2], [x0, 3.6]], 3, true);
-  paintForm(ctx, hand, SKIN.base, rnd, { flip: false, light: SKIN.light, shade: SKIN.shade, alpha: 0.98, layers: 4, lightA: 0.3, shadeA: 0.3, inkW: 0.45, speck: 20 });
-  for (const y of [-2, 0, 2]) brush(ctx, [[x0 + 9, y - 0.4], [x0 + 11.4, y]], 0.3, SKIN.shade, 0.45, 0.9);
+  paintForm(ctx, hand, S.base, rnd, { flip: false, light: S.light, shade: S.shade, alpha: 0.98, layers: 4, lightA: 0.3, shadeA: 0.3, inkW: 0.45, speck: 20 });
+  for (const y of [-2, 0, 2]) brush(ctx, [[x0 + 9, y - 0.4], [x0 + 11.4, y]], 0.3, S.shade, 0.45, 0.9);
 }
 
-function paintArm(L: Look, q: number): { upper: Part; fore: Part; elbow: Part } {
-  const rnd = new Rand(3840 + L.role.length);
+const sleeveOf = (L: Look): { sleeve: Pig; so: FormOpts } => {
   const sleeve = L.rolled ? L.shirt : L.coat;
-  const so: FormOpts = { flip: false, light: sleeve.light, shade: sleeve.shade, alpha: 0.97, layers: 4, lightA: 0.3, shadeA: 0.28, inkW: 0.5, speck: 60 };
-  const upper = part(36, 16, 6, 8, q, (ctx) => {
-    const p = limbPoly(25, 9.2, 8.2, 0.2);
-    paintForm(ctx, p, sleeve.base, rnd, so);
-    ctx.save();
-    tracePoly(ctx, p);
-    ctx.clip();
-    brush(ctx, [[2, 3], [10, 3.3], [20, 2.8]], 1.3, sleeve.shade, 0.2, 0.9);
-    brush(ctx, [[3, -2.6], [12, -3], [21, -2.6]], 0.8, sleeve.light, 0.25, 0.9);
-    ctx.restore();
-  }, 0.5, 81);
-  const fore = part(42, 18, 6, 9, q, (ctx) => {
+  return { sleeve, so: { flip: false, light: sleeve.light, shade: sleeve.shade, alpha: 0.97, layers: 4, lightA: 0.3, shadeA: 0.28, inkW: 0.5, speck: 60 } };
+};
+
+/** the forearm and the bare hand */
+function paintFore(L: Look, S: Pig, q: number): Part {
+  const rnd = new Rand(3940 + L.role.length);
+  const { sleeve, so } = sleeveOf(L);
+  return part(42, 18, 6, 9, q, (ctx) => {
     if (L.rolled) {
       // the forearm bare from a rolled cuff at the elbow
       const arm = limbPoly(19, 7.4, 6, 0.1);
-      paintForm(ctx, arm, SKIN.base, rnd, { flip: false, light: SKIN.light, shade: SKIN.shade, alpha: 0.97, layers: 3, lightA: 0.3, shadeA: 0.26, inkW: 0.45, speck: 20 });
+      paintForm(ctx, arm, S.base, rnd, { flip: false, light: S.light, shade: S.shade, alpha: 0.97, layers: 3, lightA: 0.3, shadeA: 0.26, inkW: 0.45, speck: 20 });
       paintForm(ctx, flat([[-1.6, -5], [4.6, -5.2], [4.8, 5.2], [-1.4, 5.1]]), L.shirt.base, rnd, { flip: false, light: L.shirt.light, shade: L.shirt.shade, alpha: 0.97, layers: 3, inkW: 0.4, speck: 14 });
       brush(ctx, [[1.4, -4.8], [1.6, 0], [1.4, 4.8]], 0.5, L.shirt.shade, 0.5, 0.6);
     } else {
@@ -783,14 +654,29 @@ function paintArm(L: Look, q: number): { upper: Part; fore: Part; elbow: Part } 
       const cuff = L.role === 'carter' ? L.shirt : { base: mix(sleeve.base, sleeve.shade, 0.25), light: sleeve.light, shade: sleeve.shade };
       paintForm(ctx, flat([[16.4, -4], [19.6, -3.9], [19.8, 4], [16.6, 4.1]]), cuff.base, rnd, { flip: false, light: cuff.light, shade: cuff.shade, alpha: 0.97, layers: 3, inkW: 0.4, speck: 10 });
     }
-    paintHand(ctx, rnd, 19.2);
+    paintHand(ctx, rnd, 19.2, S);
   }, 0.5, 82);
+}
+
+function paintSleeve(L: Look, q: number): { upper: Part; elbow: Part } {
+  const rnd = new Rand(3840 + L.role.length);
+  const { sleeve, so } = sleeveOf(L);
+  const upper = part(36, 16, 6, 8, q, (ctx) => {
+    const p = limbPoly(25, 9.2, 8.2, 0.2);
+    paintForm(ctx, p, sleeve.base, rnd, so);
+    ctx.save();
+    tracePoly(ctx, p);
+    ctx.clip();
+    brush(ctx, [[2, 3], [10, 3.3], [20, 2.8]], 1.3, sleeve.shade, 0.2, 0.9);
+    brush(ctx, [[3, -2.6], [12, -3], [21, -2.6]], 0.8, sleeve.light, 0.25, 0.9);
+    ctx.restore();
+  }, 0.5, 81);
   const elbow = part(14, 14, 7, 7, q, (ctx) => {
     const c: Pt[] = [];
     for (let i = 0; i < 12; i++) c.push([4 * Math.cos((i / 12) * TAU), 4 * Math.sin((i / 12) * TAU)]);
     paintForm(ctx, smoothPoly(c, 2, true), sleeve.base, rnd, { flip: false, light: sleeve.light, shade: sleeve.shade, alpha: 0.97, layers: 3, inkW: 0.4, speck: 14 });
   }, 0.5, 83);
-  return { upper, fore, elbow };
+  return { upper, elbow };
 }
 
 function paintLeg(L: Look, q: number): { thigh: Part; shin: Part; knee: Part } {
@@ -834,35 +720,70 @@ function paintLeg(L: Look, q: number): { thigh: Part; shin: Part; knee: Part } {
 
 /* ------------------------------------------------------------------ the set */
 
+/** what does not change with who wears it, and what does */
+type Clothes = Omit<Sprites, 'head' | 'fore' | 'foreFar'>;
+const clothes = new Map<string, Clothes>();
 const cache = new Map<string, Sprites>();
+/** the head views not painted yet (stood in for by their neighbours), in the order to paint them */
+const unfinished = new Map<string, number[]>();
+const COOL = '40,34,70';
+const allViews = (f: (psi: number, k: number) => Part): Part[] => Array.from({ length: VIEWS }, (_, k) => f((k / VIEWS) * TAU, k));
 
-/** The painted parts for one crew member at one quality; built once and shared. */
-export function buildCrewSet(role: Role, id: LoanId, q: number): Sprites {
-  const key = `${role}|${role === 'carter' ? '' : id}@${q}`;
+const jobKey = (role: Role, id: LoanId, q: number): string => `${role}|${role === 'carter' ? '' : id}@${q}`;
+
+function paintClothes(L: Look, q: number): Clothes {
+  const arm = paintSleeve(L, q);
+  const leg = paintLeg(L, q);
+  return {
+    torso: allViews((psi, k) => paintTorsoView(L, psi, q, k)),
+    scarf: allViews((psi, k) => paintNeckView(L, psi, q, k)),
+    boot: allViews((psi, k) => paintBootView(L, psi, q, k)),
+    upper: arm.upper,
+    upperFar: tinted(arm.upper, COOL, 0.3),
+    thigh: leg.thigh,
+    shin: leg.shin,
+    thighFar: tinted(leg.thigh, COOL, 0.3),
+    shinFar: tinted(leg.shin, COOL, 0.3),
+    knee: leg.knee,
+    elbow: arm.elbow,
+  };
+}
+
+/**
+ * The painted parts for one crew member (who it is today, in the job's clothes) at one quality; built once and shared.
+ * The clothes are painted once for everyone in the same job, the head and the hand for each person. `first` (view
+ * numbers, in order of use) paints only those views of the head, each other one stood in for by the nearest of them until
+ * fillHead paints it after the page shows: there are twelve people here, and a phone takes a while over each.
+ */
+export function buildCrewSet(role: Role, id: LoanId, who: Person, q: number, first?: readonly number[]): Sprites {
+  const job = jobKey(role, id, q);
+  const key = `${job}:${who.id}`;
   let s = cache.get(key);
   if (!s) {
     const L = lookFor(role, id);
-    const views = (f: (psi: number, k: number) => Part): Part[] => Array.from({ length: VIEWS }, (_, k) => f((k / VIEWS) * TAU, k));
-    const arm = paintArm(L, q);
-    const leg = paintLeg(L, q);
-    const cool = '40,34,70';
-    s = {
-      torso: views((psi, k) => paintTorsoView(L, psi, q, k)),
-      head: views((psi, k) => paintHeadView(L, psi, q, k)),
-      scarf: views((psi, k) => paintNeckView(L, psi, q, k)),
-      boot: views((psi, k) => paintBootView(L, psi, q, k)),
-      upper: arm.upper,
-      fore: arm.fore,
-      upperFar: tinted(arm.upper, cool, 0.3),
-      foreFar: tinted(arm.fore, cool, 0.3),
-      thigh: leg.thigh,
-      shin: leg.shin,
-      thighFar: tinted(leg.thigh, cool, 0.3),
-      shinFar: tinted(leg.shin, cool, 0.3),
-      knee: leg.knee,
-      elbow: arm.elbow,
-    };
+    let c = clothes.get(job);
+    if (!c) clothes.set(job, (c = paintClothes(L, q)));
+    const fore = paintFore(L, who.skin, q);
+    const head: Part[] = [];
+    const painted = first ?? Array.from({ length: VIEWS }, (_, k) => k);
+    for (const k of painted) head[k] = paintHeadView(L, who, (k / VIEWS) * TAU, q, k);
+    const apart = (a: number, b: number): number => Math.min((a - b + VIEWS) % VIEWS, (b - a + VIEWS) % VIEWS);
+    const nearest = (k: number): number => painted.reduce((m, p) => (apart(p, k) < apart(m, k) ? p : m));
+    const missing = Array.from({ length: VIEWS }, (_, k) => k).filter((k) => !painted.includes(k));
+    for (const k of missing) head[k] = head[nearest(k)]!;
+    // (the ones closest to a painted view are turned to soonest)
+    if (missing.length) unfinished.set(key, missing.sort((a, b) => apart(a, nearest(a)) - apart(b, nearest(b))));
+    s = { ...c, head, fore, foreFar: tinted(fore, COOL, 0.3) };
     cache.set(key, s);
   }
   return s;
+}
+
+/** paint one more of the head views buildCrewSet left out; false when none is left */
+export function fillHead(role: Role, id: LoanId, who: Person, q: number): boolean {
+  const key = `${jobKey(role, id, q)}:${who.id}`;
+  const k = unfinished.get(key)?.shift();
+  if (k === undefined) return false;
+  cache.get(key)!.head[k] = paintHeadView(lookFor(role, id), who, (k / VIEWS) * TAU, q, k);
+  return true;
 }

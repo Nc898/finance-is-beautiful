@@ -13,8 +13,10 @@
  * is two paintings dissolving into each other. Everything is lit from the upper left of the screen.
  */
 import { Rand } from '../../scene/prng';
-import { deform, makeCanvas, tracePoly } from '../../scene/watercolor';
+import { makeCanvas, tracePoly } from '../../scene/watercolor';
 import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
+import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
+import type { Person } from '../../shared/cast/people';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 import type { StrategyId } from '../types';
 
@@ -100,13 +102,11 @@ function limbPoly(len: number, w0: number, w1: number, bow = 0): number[] {
 
 /* ------------------------------------------------------------------ pigments */
 
-const SKIN = { base: '#EBBA94', light: '#FFE6CB', shade: '#9A5C3E' };
 const COAT = { base: '#B98650', light: '#F0CE96', shade: '#5A3A1C' };
 const TROUSER = { base: '#4B5872', light: '#8E9DBA', shade: '#1C2434' };
 const WOOL = { base: '#EBDFC2', light: '#FFF9E8', shade: '#96845E' };
 const BOOT = { base: '#6E4A33', light: '#BA8F68', shade: '#2A1A10' };
 const FLEECE = { base: '#F4ECD8', light: '#FFFDF4', shade: '#A89C80' };
-const HAIR = { base: '#7A6048', light: '#C0A07A', shade: '#2E2016' };
 const CORD = '#4A3220';
 
 interface Knit {
@@ -129,10 +129,6 @@ const lin = (xs: number[], ys: number[], v: number): number => {
     }
   }
   return ys[ys.length - 1]!;
-};
-const ss = (t: number): number => {
-  const x = t < 0 ? 0 : t > 1 ? 1 : t;
-  return x * x * (3 - 2 * x);
 };
 
 interface SP {
@@ -349,21 +345,6 @@ function paintTorsoView(psi: number, q: number, k: number): Part {
 const HC = 12.6;
 const HR = 8.5;
 const HV = 9.3;
-const headRho = (h: number): number => {
-  const t = (h - HC) / HV;
-  const jaw = h < 8.6 ? 0.66 + 0.34 * ss((h - 3.2) / 5.4) : 1;
-  return HR * Math.sqrt(Math.max(0.0004, 1 - t * t)) * jaw;
-};
-/** the part of the surface between azimuths [lo, hi] (from the screen's right round through the viewer to its left) that we can see */
-function visWindow(psi: number, half: number): [number, number] | null {
-  const p = ((psi % TAU) + TAU) % TAU;
-  const lo = Math.max(0, p - half);
-  const hi = Math.min(Math.PI, p + half);
-  if (hi > lo) return [lo, hi];
-  const w = p + half - TAU;
-  if (w > 0) return [0, Math.min(Math.PI, w)];
-  return null;
-}
 
 /** the knitted hat: a dome a little larger than the head, its cuff lower at the back and over the ears than at the brow */
 const HAT_RX = HR + 2.0;
@@ -372,232 +353,130 @@ const hatR = (h: number): number => HAT_RX * Math.sqrt(Math.max(0, 1 - ((h - HC)
 const hatBase = (a: number): number => 12.9 + 2.1 * Math.cos(a);
 const POM_H = 24.6;
 
-function paintHeadView(id: StrategyId, psi: number, q: number, k: number): Part {
+/** one of the cast in the knitted hat, rosier in the cold (a turban is worn instead of the hat) */
+function paintHeadView(id: StrategyId, who: Person, psi: number, q: number, k: number): Part {
   const kn = knitCol(id);
-  const cp = Math.cos(psi);
-  const sp = Math.sin(psi);
-  return part(46, 46, 23, 34, q, (ctx) => {
+  return part(HEAD_BOX.w, HEAD_BOX.h, HEAD_BOX.px, HEAD_BOX.py, q, (ctx) => {
     const rnd = new Rand(2810 + id.length * 7 + k);
-    const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
-    /** a point on the head: azimuth a from the way it faces, height h; x, y and how squarely it faces the viewer */
-    const hp = (a: number, h: number, r = headRho(h)): SP => ({ x: r * Math.cos(psi + a), y: -h + KA * r * Math.sin(psi + a), vis: Math.sin(psi + a) });
-    // the neck
-    pf(flat([[-2.7, 2], [2.9, 2], [2.7, -5.4], [-2.5, -5.2]]), SKIN.base, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 2, inkW: 0.32, speck: 10 });
-    // the nose is behind the head when facing away, but peeks round the edge a little: first, then
-    const noseBase: Array<[number, number, number]> = [[HR - 0.7, 0, 11], [HR + 2.8, 0, 8.4], [HR - 0.3, -1.4, 7.5], [HR - 0.3, 1.4, 7.5]];
-    const noseHull = hull(noseBase.map(([a, b, h]) => [a * cp - b * sp, -h + KA * (a * sp + b * cp)] as Pt));
-    const paintNose = (): void => {
-      if (noseHull.length < 3) return;
-      pf(smoothPoly(noseHull, 3, true), mix(SKIN.base, '#E9806A', 0.35), { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 3, inkW: 0.34, speck: 6 });
-      const tip: Pt = [(HR + 2.8) * cp, -8.4 + KA * (HR + 2.8) * sp];
-      const bs: Pt = [(HR - 0.3) * cp + 1.4 * sp, -7.5 - KA * 1.4 * cp + KA * (HR - 0.3) * sp];
-      brush(ctx, [bs, tip], 0.42, '#9A5C3E', 0.5, 0.9);
-      ctx.fillStyle = 'rgba(204,70,58,0.5)';
-      ctx.beginPath();
-      ctx.ellipse(tip[0] - 0.4 * cp, tip[1] + 0.2, 0.8, 0.62, 0, 0, TAU);
-      ctx.fill();
-    };
-    if (sp < 0 && sp > -0.62) paintNose();
-    // the head itself, hair all over
-    const hsH = [3.3, 3.9, 5, 6.5, 8.5, 10.5, 12.6, 14.6, 16.6, 18.4, 19.9, 21, 21.7, 21.95];
-    const L: Pt[] = hsH.map((h) => [-headRho(h), -h]);
-    const R: Pt[] = hsH.map((h) => [headRho(h), -h]);
-    pf(smoothPoly([...L, ...R.reverse()], 3, true), HAIR.base, { light: HAIR.light, shade: HAIR.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.42, speck: 50 });
-    // hair strands at the back and the nape (a little shows under the hat)
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI + (i - 3) * 0.3;
-      const pts: SP[] = [hp(a, 11.4), hp(a, 8.4), hp(a, 5.8)];
-      for (const run of visRuns(pts, 0.1)) brush(ctx, run, 0.3, HAIR.shade, 0.35, 0.9);
-    }
-    // the ears, with the cold in them
-    for (const s of [-1, 1]) {
-      const b = psi + s * 1.57;
-      const vis = Math.sin(b);
-      if (vis > -0.2) {
-        const r = HR + 0.9;
-        ctx.fillStyle = 'rgba(224,132,110,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(r * Math.cos(b), -HC + 0.6 + KA * r * vis, 0.55 + 1.15 * Math.max(0, vis), 2.3, 0, 0, TAU);
-        ctx.fill();
-      }
-    }
-    // the face
-    const half = (h: number): number => 0.68 + 0.84 * ss((h - 3.6) / 6.4);
-    const rowsL: Pt[] = [];
-    const rowsR: Pt[] = [];
-    const hsF = [3.4, 4, 5, 6.2, 7.6, 9.2, 10.8, 12.4, 14, 15.6, 17.2];
-    for (const h of hsF) {
-      const w = visWindow(psi, half(h));
-      if (!w) continue;
-      const r = headRho(h);
-      rowsL.push([r * Math.cos(w[1]), -h]);
-      rowsR.push([r * Math.cos(w[0]), -h]);
-    }
-    if (rowsL.length >= 3 && Math.max(...rowsR.map((p, i) => p[0] - rowsL[i]![0])) > 1.2) {
-      const skin = smoothPoly([...rowsL, ...rowsR.slice().reverse()], 3, true);
-      pf(skin, SKIN.base, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.46, speck: 50 });
-      ctx.save();
-      tracePoly(ctx, skin);
-      ctx.clip();
-      // the shade the hat's cuff casts across the brow, and rosy cheeks, blushed wet-in-wet (rosier in the cold)
-      ctx.fillStyle = 'rgba(122,66,44,0.26)';
-      const brow: Pt[] = [];
-      for (const h of [15.8, 14.6, 13.4]) {
-        const w = visWindow(psi, half(h));
-        if (w) brow.push([headRho(h) * Math.cos(w[1]) - 1, -h], [headRho(h) * Math.cos(w[0]) + 1, -h]);
-      }
-      if (brow.length >= 6) {
-        const top = brow.filter((_, i) => i % 2 === 0);
-        const bot = brow.filter((_, i) => i % 2 === 1);
-        for (let i = 0; i < 3; i++) {
-          tracePoly(ctx, deform(flat([...top, ...bot.reverse()]), rnd, 2, 0.05));
-          ctx.fill();
-        }
-      }
-      ctx.fillStyle = 'rgba(224,92,82,0.3)';
-      for (const s of [-1, 1]) {
-        const p = hp(s * 0.72, 7.8);
-        if (p.vis > 0.08) {
-          for (let i = 0; i < 4; i++) {
-            ctx.beginPath();
-            ctx.ellipse(p.x, p.y, 0.9 + 1.9 * p.vis, 1.6, 0, 0, TAU);
-            ctx.fill();
-          }
-        }
-      }
-      ctx.restore();
-    }
-    // eyes and brows
-    for (const s of [-1, 1]) {
-      const e = hp(s * 0.36, 11.6, HR * 0.99);
-      if (e.vis > 0.1) {
-        ctx.fillStyle = 'rgba(40,28,22,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(e.x, e.y, 0.2 + 0.4 * e.vis, 0.66, 0, 0, TAU);
-        ctx.fill();
-      }
-      const bp: SP[] = [hp(s * 0.14, 13.5, HR * 0.99), hp(s * 0.4, 13.9, HR * 0.99), hp(s * 0.66, 13.4, HR * 0.99)];
-      for (const run of visRuns(bp, 0.08)) brush(ctx, run, 0.4, '#4A2E20', 0.7, 0.9);
-    }
-    // the nose (in front of the face), the mouth
-    if (sp >= 0) paintNose();
-    const mouth: SP[] = [hp(-0.3, 5.6, HR * 0.99), hp(0, 5.4, HR * 1.0), hp(0.3, 5.6, HR * 0.99)];
-    for (const run of visRuns(mouth, 0.06)) brush(ctx, run, 0.32, '#7A3A2C', 0.6, 0.9);
-    const chin: SP[] = [hp(-0.18, 4, HR * 0.8), hp(0.18, 4, HR * 0.8)];
-    for (const run of visRuns(chin, 0.1)) brush(ctx, run, 0.3, '#9A5C3E', 0.3, 0.9);
+    const hat = who.style !== 'turban';
+    paintCastHead(ctx, who, psi, rnd, { hat, cloth: { base: kn.hull, light: kn.light, shade: kn.dark } });
+    if (hat) paintHat(ctx, kn, psi, rnd, k);
+  }, 0.4, 51 + id.length + k);
+}
 
-    // ---- the knitted hat
-    // a point on the hat at azimuth a (from the way the head faces) and height h, `pad` outside the dome
-    const hatPt = (a: number, h: number, pad = 0): SP => {
-      const r = hatR(h) + pad;
-      return { x: r * Math.cos(psi + a), y: -h + KA * r * Math.sin(psi + a), vis: Math.sin(psi + a) };
-    };
-    // the silhouette: the hull of the dome and the cuff's outside
-    const cloud: Pt[] = [];
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * TAU;
-      const hb = hatBase(a) - 0.4;
-      for (const h of [hb, hb + 1.6, hb + 3.6, hb + 6, 18, 20, 22, 23.4, 24.3]) {
-        if (h < hb) continue;
-        const p = hatPt(a, h, h < hb + 4 ? 1.0 : 0.15);
-        cloud.push([p.x, p.y]);
-      }
+function paintHat(ctx: CanvasRenderingContext2D, kn: Knit, psi: number, rnd: Rand, k: number): void {
+  const cp = Math.cos(psi);
+  const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
+  // a point on the hat at azimuth a (from the way the head faces) and height h, `pad` outside the dome
+  const hatPt = (a: number, h: number, pad = 0): SP => {
+    const r = hatR(h) + pad;
+    return { x: r * Math.cos(psi + a), y: -h + KA * r * Math.sin(psi + a), vis: Math.sin(psi + a) };
+  };
+  // the silhouette: the hull of the dome and the cuff's outside
+  const cloud: Pt[] = [];
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * TAU;
+    const hb = hatBase(a) - 0.4;
+    for (const h of [hb, hb + 1.6, hb + 3.6, hb + 6, 18, 20, 22, 23.4, 24.3]) {
+      if (h < hb) continue;
+      const p = hatPt(a, h, h < hb + 4 ? 1.0 : 0.15);
+      cloud.push([p.x, p.y]);
     }
-    cloud.push([0.3 * cp * 0, -24.9]);
-    const dome = smoothPoly(hull(cloud), 2, true);
-    pf(dome, WOOL.base, { light: WOOL.light, shade: WOOL.shade, alpha: 0.98, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.3, inkW: 0.5, speck: 130 });
+  }
+  cloud.push([0.3 * cp * 0, -24.9]);
+  const dome = smoothPoly(hull(cloud), 2, true);
+  pf(dome, WOOL.base, { light: WOOL.light, shade: WOOL.shade, alpha: 0.98, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.3, inkW: 0.5, speck: 130 });
+  ctx.save();
+  tracePoly(ctx, dome);
+  ctx.clip();
+  // a ring band on the visible half of the hat between two height functions
+  const ringBand = (lo: (a: number) => number, hi: (a: number) => number, pad: number): number[] | null => {
+    const A: Pt[] = [];
+    const B: Pt[] = [];
+    const N = 30;
+    for (let i = 0; i <= N; i++) {
+      const b = -0.04 + ((Math.PI + 0.08) * i) / N;
+      const a = b - psi;
+      const pl = hatPt(a, lo(a), pad);
+      const ph = hatPt(a, hi(a), pad);
+      A.push([pl.x, pl.y]);
+      B.push([ph.x, ph.y]);
+    }
+    return smoothPoly([...A, ...B.reverse()], 2, true);
+  };
+  // the stripe in the hill's colour, a hand-span above the cuff
+  const stripe = ringBand((a) => hatBase(a) + 5.3, (a) => hatBase(a) + 8.0, 0.35);
+  if (stripe) pf(stripe, kn.hull, { light: kn.light, shade: kn.dark, alpha: 0.95, layers: 3, inkW: 0.3, speck: 20, ink: kn.dark });
+  // knit: little V stitches in rows on the dome above the stripe and between the stripe and the cuff
+  for (let h = 15.6; h < 24; h += 1.55) {
+    const hb = (a: number) => hatBase(a);
+    for (let b = 0.22; b < Math.PI - 0.2; b += 0.3) {
+      const a = b - psi;
+      const hh = h + 0.5 * Math.sin(b * 3 + h);
+      if (hh < hb(a) + 4.4 || (hh > hb(a) + 5.1 && hh < hb(a) + 8.4) || hh > 23.8) continue;
+      const p = hatPt(a, hh, 0.5);
+      const w = 0.5 * Math.sin(b);
+      brush(ctx, [[p.x - w - 0.2, p.y - 0.55], [p.x, p.y + 0.5], [p.x + w + 0.2, p.y - 0.55]], 0.26, WOOL.shade, 0.32, 0.9);
+    }
+  }
+  for (let h = 15.2; h < 24; h += 1.55) {
+    for (let b = 0.22; b < Math.PI - 0.2; b += 0.3) {
+      const a = b - psi;
+      const hh = h + 0.5 * Math.sin(b * 3 + h);
+      if (hh < hatBase(a) + 5.4 || hh > hatBase(a) + 7.9) continue;
+      const p = hatPt(a, hh, 0.5);
+      const w = 0.5 * Math.sin(b);
+      brush(ctx, [[p.x - w - 0.2, p.y - 0.55], [p.x, p.y + 0.5], [p.x + w + 0.2, p.y - 0.55]], 0.26, kn.dark, 0.4, 0.9);
+    }
+  }
+  ctx.restore();
+  // the cuff: a folded, ribbed band round the hat, lower at the back and over the ears
+  const cuff = ringBand((a) => hatBase(a) - 0.4, (a) => hatBase(a) + 3.9, 1.0);
+  if (cuff) {
+    pf(cuff, mix(WOOL.base, WOOL.shade, 0.12), { light: WOOL.light, shade: WOOL.shade, alpha: 0.98, layers: 3, lightA: 0.3, shadeA: 0.3, inkW: 0.46, speck: 50 });
+    // ribs: fine vertical lines across the band
+    for (let b = 0.1; b < Math.PI - 0.05; b += 0.17) {
+      const a = b - psi;
+      const p0 = hatPt(a, hatBase(a) - 0.2, 1.0);
+      const p1 = hatPt(a, hatBase(a) + 3.7, 1.0);
+      brush(ctx, [[p0.x, p0.y], [p1.x, p1.y]], 0.22, WOOL.shade, 0.34, 0.8);
+    }
+  }
+  // the bobble on the crown, a little behind it: a fuzzy ball of wool
+  {
+    const pa = hatPt(Math.PI, POM_H, 0);
+    const px = pa.x + 1.1 * Math.cos(psi + Math.PI) * 0;
+    const py = -POM_H - 1.1 + KA * 1.2 * Math.sin(psi + Math.PI);
+    const R0 = 3.9;
+    const circle: Pt[] = [];
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * TAU;
+      const rr = R0 * (1 + 0.07 * Math.sin(i * 2.3 + k));
+      circle.push([px + rr * Math.cos(a), py + rr * Math.sin(a)]);
+    }
+    const pom = smoothPoly(circle, 2, true);
+    pf(pom, FLEECE.base, { light: FLEECE.light, shade: FLEECE.shade, alpha: 0.98, layers: 4, amp: 0.05, lightA: 0.35, shadeA: 0.32, inkW: 0.3, speck: 60 });
     ctx.save();
-    tracePoly(ctx, dome);
+    tracePoly(ctx, pom);
     ctx.clip();
-    // a ring band on the visible half of the hat between two height functions
-    const ringBand = (lo: (a: number) => number, hi: (a: number) => number, pad: number): number[] | null => {
-      const A: Pt[] = [];
-      const B: Pt[] = [];
-      const N = 30;
-      for (let i = 0; i <= N; i++) {
-        const b = -0.04 + ((Math.PI + 0.08) * i) / N;
-        const a = b - psi;
-        const pl = hatPt(a, lo(a), pad);
-        const ph = hatPt(a, hi(a), pad);
-        A.push([pl.x, pl.y]);
-        B.push([ph.x, ph.y]);
-      }
-      return smoothPoly([...A, ...B.reverse()], 2, true);
-    };
-    // the stripe in the hill's colour, a hand-span above the cuff
-    const stripe = ringBand((a) => hatBase(a) + 5.3, (a) => hatBase(a) + 8.0, 0.35);
-    if (stripe) pf(stripe, kn.hull, { light: kn.light, shade: kn.dark, alpha: 0.95, layers: 3, inkW: 0.3, speck: 20, ink: kn.dark });
-    // knit: little V stitches in rows on the dome above the stripe and between the stripe and the cuff
-    for (let h = 15.6; h < 24; h += 1.55) {
-      const hb = (a: number) => hatBase(a);
-      for (let b = 0.22; b < Math.PI - 0.2; b += 0.3) {
-        const a = b - psi;
-        const hh = h + 0.5 * Math.sin(b * 3 + h);
-        if (hh < hb(a) + 4.4 || (hh > hb(a) + 5.1 && hh < hb(a) + 8.4) || hh > 23.8) continue;
-        const p = hatPt(a, hh, 0.5);
-        const w = 0.5 * Math.sin(b);
-        brush(ctx, [[p.x - w - 0.2, p.y - 0.55], [p.x, p.y + 0.5], [p.x + w + 0.2, p.y - 0.55]], 0.26, WOOL.shade, 0.32, 0.9);
-      }
-    }
-    for (let h = 15.2; h < 24; h += 1.55) {
-      for (let b = 0.22; b < Math.PI - 0.2; b += 0.3) {
-        const a = b - psi;
-        const hh = h + 0.5 * Math.sin(b * 3 + h);
-        if (hh < hatBase(a) + 5.4 || hh > hatBase(a) + 7.9) continue;
-        const p = hatPt(a, hh, 0.5);
-        const w = 0.5 * Math.sin(b);
-        brush(ctx, [[p.x - w - 0.2, p.y - 0.55], [p.x, p.y + 0.5], [p.x + w + 0.2, p.y - 0.55]], 0.26, kn.dark, 0.4, 0.9);
-      }
+    for (let i = 0; i < 44; i++) {
+      const a = rnd.range(0, TAU);
+      const d0 = rnd.range(0.2, 0.9) * R0;
+      const len = rnd.range(0.8, 1.7);
+      const x0 = px + Math.cos(a) * d0;
+      const y0 = py + Math.sin(a) * d0;
+      const lightSide = Math.cos(a) * -0.58 + Math.sin(a) * -0.81 > 0;
+      brush(ctx, [[x0, y0], [x0 + Math.cos(a + 0.5) * len, y0 + Math.sin(a + 0.5) * len]], 0.2, lightSide ? '#FFFFFF' : FLEECE.shade, lightSide ? 0.6 : 0.32, 0.9);
     }
     ctx.restore();
-    // the cuff: a folded, ribbed band round the hat, lower at the back and over the ears
-    const cuff = ringBand((a) => hatBase(a) - 0.4, (a) => hatBase(a) + 3.9, 1.0);
-    if (cuff) {
-      pf(cuff, mix(WOOL.base, WOOL.shade, 0.12), { light: WOOL.light, shade: WOOL.shade, alpha: 0.98, layers: 3, lightA: 0.3, shadeA: 0.3, inkW: 0.46, speck: 50 });
-      // ribs: fine vertical lines across the band
-      for (let b = 0.1; b < Math.PI - 0.05; b += 0.17) {
-        const a = b - psi;
-        const p0 = hatPt(a, hatBase(a) - 0.2, 1.0);
-        const p1 = hatPt(a, hatBase(a) + 3.7, 1.0);
-        brush(ctx, [[p0.x, p0.y], [p1.x, p1.y]], 0.22, WOOL.shade, 0.34, 0.8);
-      }
+    // wisps standing off the edge
+    for (let i = 0; i < 14; i++) {
+      const a = rnd.range(0, TAU);
+      const x0 = px + Math.cos(a) * R0 * 0.96;
+      const y0 = py + Math.sin(a) * R0 * 0.96;
+      brush(ctx, [[x0, y0], [x0 + Math.cos(a) * 1.1, y0 + Math.sin(a) * 1.1]], 0.2, FLEECE.shade, 0.45, 0.9);
     }
-    // the bobble on the crown, a little behind it: a fuzzy ball of wool
-    {
-      const pa = hatPt(Math.PI, POM_H, 0);
-      const px = pa.x + 1.1 * Math.cos(psi + Math.PI) * 0;
-      const py = -POM_H - 1.1 + KA * 1.2 * Math.sin(psi + Math.PI);
-      const R0 = 3.9;
-      const circle: Pt[] = [];
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * TAU;
-        const rr = R0 * (1 + 0.07 * Math.sin(i * 2.3 + k));
-        circle.push([px + rr * Math.cos(a), py + rr * Math.sin(a)]);
-      }
-      const pom = smoothPoly(circle, 2, true);
-      pf(pom, FLEECE.base, { light: FLEECE.light, shade: FLEECE.shade, alpha: 0.98, layers: 4, amp: 0.05, lightA: 0.35, shadeA: 0.32, inkW: 0.3, speck: 60 });
-      ctx.save();
-      tracePoly(ctx, pom);
-      ctx.clip();
-      for (let i = 0; i < 44; i++) {
-        const a = rnd.range(0, TAU);
-        const d0 = rnd.range(0.2, 0.9) * R0;
-        const len = rnd.range(0.8, 1.7);
-        const x0 = px + Math.cos(a) * d0;
-        const y0 = py + Math.sin(a) * d0;
-        const lightSide = Math.cos(a) * -0.58 + Math.sin(a) * -0.81 > 0;
-        brush(ctx, [[x0, y0], [x0 + Math.cos(a + 0.5) * len, y0 + Math.sin(a + 0.5) * len]], 0.2, lightSide ? '#FFFFFF' : FLEECE.shade, lightSide ? 0.6 : 0.32, 0.9);
-      }
-      ctx.restore();
-      // wisps standing off the edge
-      for (let i = 0; i < 14; i++) {
-        const a = rnd.range(0, TAU);
-        const x0 = px + Math.cos(a) * R0 * 0.96;
-        const y0 = py + Math.sin(a) * R0 * 0.96;
-        brush(ctx, [[x0, y0], [x0 + Math.cos(a) * 1.1, y0 + Math.sin(a) * 1.1]], 0.2, FLEECE.shade, 0.45, 0.9);
-      }
-    }
-  }, 0.4, 51 + id.length + k);
+  }
 }
 
 /* ------------------------------------------------------------------ the scarf */
@@ -839,7 +718,7 @@ function paintLeg(q: number): { thigh: Part; shin: Part; knee: Part } {
 
 /* ------------------------------------------------------------------ the set */
 
-function paintSet(id: StrategyId, q: number, shared: { torso: Part[]; boot: Part[] }): Sprites {
+function paintSet(id: StrategyId, who: Person, q: number, shared: { torso: Part[]; boot: Part[] }): Sprites {
   const arm = paintArm(id, q);
   const leg = paintLeg(q);
   const cool = '40,34,70';
@@ -847,7 +726,7 @@ function paintSet(id: StrategyId, q: number, shared: { torso: Part[]; boot: Part
   return {
     torso: shared.torso,
     boot: shared.boot,
-    head: views((psi, k) => paintHeadView(id, psi, q, k)),
+    head: views((psi, k) => paintHeadView(id, who, psi, q, k)),
     scarf: views((psi, k) => paintScarfView(id, psi, q, k)),
     tails: paintTails(id, q),
     upper: arm.upper,
@@ -866,9 +745,9 @@ function paintSet(id: StrategyId, q: number, shared: { torso: Part[]; boot: Part
 const cache = new Map<string, Sprites>();
 const sharedCache = new Map<number, { torso: Part[]; boot: Part[] }>();
 
-/** The painted parts for one hill's climber at one quality; built once and shared. */
-export function buildClimberSet(id: StrategyId, q: number): Sprites {
-  const key = `${id}@${q}`;
+/** The painted parts for one hill's climber (who it is today, in the hill's colour) at one quality; built once and shared. */
+export function buildClimberSet(id: StrategyId, who: Person, q: number): Sprites {
+  const key = `${id}:${who.id}@${q}`;
   let s = cache.get(key);
   if (!s) {
     let sh = sharedCache.get(q);
@@ -877,7 +756,7 @@ export function buildClimberSet(id: StrategyId, q: number): Sprites {
       sh = { torso: views((psi, k) => paintTorsoView(psi, q, k)), boot: views((psi, k) => paintBootView(psi, q, k)) };
       sharedCache.set(q, sh);
     }
-    s = paintSet(id, q, sh);
+    s = paintSet(id, who, q, sh);
     cache.set(key, s);
   }
   return s;

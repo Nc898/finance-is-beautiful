@@ -19,7 +19,7 @@ const page = await browser.newPage({ viewport: { width: 980, height: 700 }, devi
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 // past the introduction (it shows the first time per session)
 await page.addInitScript(() => sessionStorage.setItem('fib-intro-seen:on-a-roll', '1'));
-await page.goto(`http://localhost:${port}/on-a-roll.html?lang=en`);
+await page.goto(`http://localhost:${port}/on-a-roll.html?lang=en&cast=1`);
 await page.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 90000 });
 // the whole stage for the painting: the controls folded away, then the timeline set to the moment
 await page.locator('#panel-toggle').click();
@@ -33,11 +33,11 @@ const dataUrl = await page.evaluate(async (b64) => {
   const img = new Image();
   img.src = 'data:image/png;base64,' + b64;
   await img.decode();
-  // crop in on the two hills (the sky above is quiet): the middle 62%, at 7:5, down to the snowbank, so the crest,
+  // crop in on the two hills (the sky above is quiet): the middle 68%, at 7:5, down to the snowbank, so the crest,
   // the waiting balls and the climbers sit in the clear middle of the landing card's feathered frame
   const W = img.naturalWidth;
   const H = img.naturalHeight;
-  const cw = W * 0.62;
+  const cw = W * 0.68;
   const ch = (cw * 5) / 7;
   const cx = (W - cw) / 2;
   const cy = H * 0.985 - ch;

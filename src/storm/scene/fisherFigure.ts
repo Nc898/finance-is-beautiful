@@ -764,7 +764,7 @@ export class Figure {
         if (w > 0.001 && set.hood) view(set.hood, this.yawH, neckS[0], neckS[1], headRot, w);
       },
     });
-    items.push({ k: this.neck[1] + 8.2, f: () => nearest(set.collar, this.yawT, neckS[0], neckS[1], torsoRot) });
+    items.push({ k: this.neck[1] + (set.hangs && this.hood.v < 0.5 ? 7.8 : 8.2), f: () => nearest(set.collar, this.yawT, neckS[0], neckS[1], torsoRot) });
     for (let i = 0; i < 2; i++) {
       const hip = this.hips[i]!;
       const kn = this.knee[i]!;

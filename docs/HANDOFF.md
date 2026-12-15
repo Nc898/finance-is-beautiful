@@ -28,6 +28,9 @@ vanilla TypeScript, Vitest unit tests, Playwright browser tests. Demos (`src/lan
 The landing page groups them by topic ("Investing", "Loans and debt", "Prices and inflation"). There is also an
 About page (`about.html`, `src/about`).
 
+The figures in six of the demos are played by one shared cast of twelve, dealt at random on each visit
+(`src/shared/cast`, `docs/CAST_SPEC.md`). `?cast=<number>` in the address fixes who appears.
+
 **The site is live** at https://finance-is-beautiful.vercel.app. Vercel builds every push to `master` (and gives
 every other pushed branch a preview address); a push is live within about 30 s. Vite's hashed files go to
 `dist/bundle/`, cached for a year by `vercel.json`. The development harness pages are built only with
@@ -37,7 +40,7 @@ every other pushed branch a preview address); a push is live within about 30 s. 
 npm install
 npm run dev                 # Vite dev server (the owner's usual port: npx vite --port 5180)
 npm run typecheck
-npm test                    # Vitest (739 tests)
+npm test                    # Vitest (764 tests)
 npx playwright test         # browser tests: 870 in four projects; the config starts its own server on :5190
 ```
 

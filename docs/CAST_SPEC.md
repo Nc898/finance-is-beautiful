@@ -34,21 +34,33 @@ us; they are not shown on the site.
   differ by skin, hair, beard and small changes of nose and mouth. Nobody gets an exaggerated feature.
 - **Clothes come from the job, never from the background.** A picker is dressed as a picker. The only exceptions are the
   headscarf and the turban, which take their side's accent colour, so a side still reads by its colour.
-- **A turban is never under a hat.** It takes the place of the job's hat. Hats go over a headscarf.
+- **A turban is never under a hat.** It takes the place of the job's hat. Hats go over a headscarf. In Weather the Storm
+  the smock's hood goes up over either (cut fuller over a turban), with long hair tucked in.
 - **Each skin has its own light, shade, blush and lip colour.** The old heads had one skin's blush and shadow written
   into the painting, which turns grey or orange on another.
-- **Dealing:** everyone in a scene is someone different, and the two sides of a comparison are from different
-  backgrounds. The deal is fixed while the page is open, so scrubbing still rebuilds the same picture. `?cast=<number>`
-  fixes it for tests and the preview bakes.
+- **Dealing** (`src/shared/cast/deal.ts`): everyone in a scene is someone different, and the two sides of a comparison
+  are from different backgrounds. The deal is fixed while the page is open, so scrubbing still rebuilds the same picture.
+  `?cast=<number>` fixes it for tests and the preview bakes.
+- **Nobody is cloned.** Brick by Brick has eight of the lender's carters on the road at once, so it takes the whole cast:
+  two builders, two bricklayers, eight carters. A house's nth cart always has the same person at it.
+- **No names and no "he" or "she" in the demos' copy.** The person changes from visit to visit.
 
 ## How it fits the demos
 
 The walking figures (Nip It in the Bud, On a Roll, Brick by Brick, Low-Hanging Fruit, Weather the Storm) were copied from
 one another and share one head solid. `src/shared/cast/head.ts` paints any of the twelve on it, at any angle; each demo
-then paints its own hat on top and takes the hands' and arms' skin from the person. Against the Current's rowers have a
-head of their own, seen only from the side.
+then paints its own hat on top and takes the hands' and arms' skin from the person. Against the Current's rowers have the
+same head at their own size, seen from the side. The demos' own older heads are gone from the code.
 
-Status (2026-12-15): the twelve heads are painted and wait for the owner's approval. Only Low-Hanging Fruit's painter can
-dress them so far (`buildPickerSet`'s last argument), and the demo does not use it: its own pickers come out pixel for
-pixel as before. `cast-test.html` shows every head from every side, `cast-figures-test.html?sheet` everyone in working
-clothes (both development only).
+Loading: only the head and the bare skin depend on the person, so clothes are painted once for everyone in the same job.
+Brick by Brick paints some of each head's sixteen views before the page shows and the rest just after. Weather the Storm
+saves the clothes and the people apart, so a return visit with new people still finds the clothes.
+
+Development pages: `cast-test.html` (every head, every side), `cast-figures-test.html` (walking), `cast-outfits-test.html`
+(everyone in every job's hat).
+
+Status (2026-12-15): he approved the twelve ("Yes, use them"), and all six demos with figures use them, on the branch
+`cast`. He has not seen the demos with the cast in them yet, and it is not live.
+
+Known weak points: women and men share one body; Priya's plait shows a faint double near its tip at some angles when
+zoomed in.

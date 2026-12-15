@@ -21,7 +21,8 @@
  * ball's surface and the arms reach them by two-bone IK; the hips shift and the back leans a little to take up
  * whatever the steps leave over, so the mittens neither sink into the ball nor float off it.
  */
-import type { StrategyId } from '../types';
+import { castFor } from '../../shared/cast/deal';
+import { STRATEGIES, type StrategyId } from '../types';
 import type { Climber, ClimberIntent, CreateClimber } from './climberApi';
 import { PATH_Y, REST, depthScale } from './geom';
 import { DIM, FOREARM, KAPPA, VIEWS } from '../../vine/scene/gardenerDims';
@@ -168,7 +169,7 @@ class ClimberImpl implements Climber {
 
   constructor(id: StrategyId, q: number) {
     this.id = id;
-    this.set = buildClimberSet(id, q);
+    this.set = buildClimberSet(id, castFor(STRATEGIES)[id], q);
     this.seed = id === 'snowball' ? 11 : 23;
     const sp = IDLE_SPOT[id];
     const yaw = id === 'snowball' ? 1.15 : PI - 1.15;

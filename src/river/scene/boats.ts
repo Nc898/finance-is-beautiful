@@ -8,7 +8,8 @@
  */
 import { clamp, smoothstep } from '../../scene/prng';
 import { makeCanvas } from '../../scene/watercolor';
-import type { BoatId, BoatVisual } from '../types';
+import { castFor } from '../../shared/cast/deal';
+import { BOATS, type BoatId, type BoatVisual } from '../types';
 import { LANE_Y, BOAT_SCALE, mooringPoint, xOfU } from './geom';
 import { SPR, buildRowerSet, type Part, type RowerSet } from './boatArt';
 
@@ -221,7 +222,7 @@ export class Boats {
   readonly lastAnchor: Record<BoatId, { x: number; y: number }> = { cash: { x: 0, y: 0 }, savings: { x: 0, y: 0 }, invest: { x: 0, y: 0 } };
 
   constructor(public sprQ: number, maxQ: number) {
-    this.set = buildRowerSet(sprQ);
+    this.set = buildRowerSet(castFor(BOATS), sprQ);
     this.rigs = { cash: new Rig('cash', 0.4, maxQ), savings: new Rig('savings', 2.1, maxQ), invest: new Rig('invest', 4.3, maxQ) };
   }
 
@@ -296,7 +297,7 @@ export class Boats {
     {
       const el = ik(pose.shoulder, pose.handFar, UA, FA, 1);
       this.part(c, set.upperFar[id], pose.shoulder[0] - 0.8, pose.shoulder[1] + 0.2, Math.atan2(el[1] - pose.shoulder[1], el[0] - pose.shoulder[0]));
-      this.part(c, set.foreFar, el[0], el[1], Math.atan2(pose.handFar[1] - el[1], pose.handFar[0] - el[0]));
+      this.part(c, set.foreFar[id], el[0], el[1], Math.atan2(pose.handFar[1] - el[1], pose.handFar[0] - el[0]));
     }
     // scarf tails behind the head, then torso, head, legs
     this.part(c, set.torso[id], pose.hip[0], pose.hip[1] + 1, pose.torsoAng);
@@ -313,7 +314,7 @@ export class Boats {
     {
       const el = ik(pose.shoulder, pose.hand, UA, FA, 1);
       this.part(c, set.upper[id], pose.shoulder[0], pose.shoulder[1], Math.atan2(el[1] - pose.shoulder[1], el[0] - pose.shoulder[0]));
-      this.part(c, set.fore, el[0], el[1], Math.atan2(pose.hand[1] - el[1], pose.hand[0] - el[0]));
+      this.part(c, set.fore[id], el[0], el[1], Math.atan2(pose.hand[1] - el[1], pose.hand[0] - el[0]));
     }
     c.restore();
     void tSec;

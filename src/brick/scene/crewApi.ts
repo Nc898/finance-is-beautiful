@@ -16,6 +16,7 @@
  * - `place(intent)` puts it straight into the settled pose for the intent, where it happens (no walking): used when
  *   the timeline is scrubbed, so the figure matches the moment shown. Normal motion carries on from there.
  */
+import type { Person } from '../../shared/cast/people';
 import type { LoanId } from '../types';
 import type { Pt } from './geom';
 
@@ -145,4 +146,4 @@ export interface Carter {
  * Implemented in src/brick/scene/carter.ts. `start` is where it first appears: ROAD_FAR for a cart sent for, or the
  * spot itself for the carts already waiting when the scene is placed (scrub, first frame).
  */
-export type CreateCarter = (id: LoanId, start: Pt, spriteQ: number) => Carter;
+export type CreateCarter = (id: LoanId, who: Person, start: Pt, spriteQ: number) => Carter;

@@ -22,6 +22,8 @@ import { blit, drawTally, makeBench, makeFence, makePallet, makeSand, makeSlate,
 import { BENCH, FENCE_Y, GROUND_Y, STACK, TALLY } from './geom';
 import { viewX } from './layout';
 import { CartQueue, Road } from './carts';
+import { buildCrewSet, fillHead } from './crewArt';
+import { CARTERS, bricklayerOf, builderOf, carterOf } from './crewCast';
 import { Petals, drawSmoke, drawSprig, drawTulips } from './finish';
 import { createBuilder } from './builder';
 import { createBricklayer } from './bricklayer';
@@ -30,6 +32,17 @@ import { SCAFFOLD } from './geom';
 import { yieldTask } from '../../shared/yieldTask';
 
 const tick = (): Promise<void> => yieldTask();
+/** a moment when the browser has nothing more pressing to do */
+const idle = (): Promise<void> =>
+  new Promise((r) => {
+    if ('requestIdleCallback' in window) requestIdleCallback(() => r(), { timeout: 400 });
+    else setTimeout(r, 30);
+  });
+
+/** the head views painted before the page shows (view 0 faces right, 8 left): every other one for those at work, and for
+ * the carters, who stand facing along the lane, the three about that */
+const EVERY_OTHER = [0, 2, 4, 6, 8, 10, 12, 14];
+const ALONG_LANE: Record<LoanId, readonly number[]> = { a: [8, 7, 9], b: [0, 1, 15] };
 
 /** something drawn in depth order: its depth (the ground y it stands on) and how to draw it */
 interface Item {
@@ -79,6 +92,22 @@ export function createBrickScene(canvas: HTMLCanvasElement): BrickSceneAPI {
   const ready = new Promise<void>((r) => (resolveReady = r));
   let readyDone = false;
 
+  /** the crew's other head views, one at a time between frames once the page shows: the two at work on each house first */
+  const finishCrew = async (q: number): Promise<void> => {
+    const atWork = (['a', 'b'] as const).flatMap((id) => [() => fillHead('builder', id, builderOf(id), q), () => fillHead('bricklayer', id, bricklayerOf(id), q)]);
+    const carting = (['a', 'b'] as const).flatMap((id) => Array.from({ length: CARTERS }, (_, i) => () => fillHead('carter', id, carterOf(id, i), q)));
+    for (const people of [atWork, carting]) {
+      for (let left = true; left; ) {
+        left = false;
+        for (const fill of people) {
+          await idle();
+          if (destroyed) return;
+          left = fill() || left;
+        }
+      }
+    }
+  };
+
   const layout = () => {
     if (size.w <= 0 || size.h <= 0) return;
     const c = fitCamera(size.w, size.h, size.ratio, insets);
@@ -113,6 +142,21 @@ export function createBrickScene(canvas: HTMLCanvasElement): BrickSceneAPI {
       const fn = makeFence(pq, vx.x0, vx.x1);
       await tick();
       if (!alive()) return;
+      // everyone who will work here is painted before the page shows, a person at a time
+      const cq = Math.max(1, Math.min(3, c.s * c.dpr * 1.7));
+      if (!queues) {
+        for (const id of ['a', 'b'] as const) {
+          buildCrewSet('builder', id, builderOf(id), cq, EVERY_OTHER);
+          await tick();
+          buildCrewSet('bricklayer', id, bricklayerOf(id), cq, EVERY_OTHER);
+          await tick();
+          for (let i = 0; i < CARTERS; i++) {
+            buildCrewSet('carter', id, carterOf(id, i), cq, ALONG_LANE[id]);
+            await tick();
+            if (!alive()) return;
+          }
+        }
+      }
       // keep what is laid across a resize: the new views start empty and are brought up to the last frame
       // the paper, the sky and the world never change at this size: one picture, drawn once a frame
       {
@@ -132,17 +176,16 @@ export function createBrickScene(canvas: HTMLCanvasElement): BrickSceneAPI {
       props = pr;
       if (!queues) {
         const road = new Road();
-        const cq = Math.min(3, c.s * c.dpr * 1.7);
         queues = { a: new CartQueue('a', cq, road), b: new CartQueue('b', cq, road) };
       }
       if (import.meta.env.DEV) (window as unknown as { __brickScene: unknown }).__brickScene = { get builders() { return builders; }, get queues() { return queues; }, get layers() { return layers; } };
-      const fq = Math.min(3, c.s * c.dpr * 1.7);
-      layers ??= { a: createBricklayer('a', fq), b: createBricklayer('b', fq) };
-      builders ??= { a: createBuilder('a', fq), b: createBuilder('b', fq) };
+      layers ??= { a: createBricklayer('a', cq), b: createBricklayer('b', cq) };
+      builders ??= { a: createBuilder('a', cq), b: createBuilder('b', cq) };
       fence = fn;
       if (!readyDone) {
         readyDone = true;
         resolveReady();
+        void finishCrew(cq);
       }
       if (last) api.render(last);
       api.onRebuilt?.();

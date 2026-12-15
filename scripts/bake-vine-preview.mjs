@@ -18,7 +18,7 @@ const page = await browser.newPage({ viewport: { width: 980, height: 700 }, devi
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 // past the introduction (it shows the first time per session)
 await page.addInitScript(() => sessionStorage.setItem('fib-intro-seen:nip-it-in-the-bud', '1'));
-await page.goto(`http://localhost:${port}/nip-it-in-the-bud.html?lang=en`);
+await page.goto(`http://localhost:${port}/nip-it-in-the-bud.html?lang=en&cast=7`);
 await page.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 90000 });
 // the whole stage for the painting: the controls folded away, the timeline set to the moment, then a moment of play
 await page.locator('#panel-toggle').click();
@@ -35,10 +35,10 @@ const dataUrl = await page.evaluate(async (b64) => {
   const img = new Image();
   img.src = 'data:image/png;base64,' + b64;
   await img.decode();
-  // crop in on the two gardens (the stage leaves a tall sky above them): the middle 64%, at 7:5, down to the border
+  // crop in on the two gardens (the stage leaves a tall sky above them): the middle 70%, at 7:5, down to the border
   const W = img.naturalWidth;
   const H = img.naturalHeight;
-  const cw = W * 0.64;
+  const cw = W * 0.7;
   const ch = (cw * 5) / 7;
   const cx = (W - cw) / 2;
   const cy = H * 0.985 - ch;

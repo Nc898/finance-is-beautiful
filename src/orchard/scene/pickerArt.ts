@@ -16,7 +16,7 @@
  * picker's golden ones, the farmer's red ones ripening on the bough, and the windfalls browning in the grass).
  */
 import { Rand } from '../../scene/prng';
-import { deform, makeCanvas, tracePoly } from '../../scene/watercolor';
+import { makeCanvas, tracePoly } from '../../scene/watercolor';
 import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
@@ -68,18 +68,11 @@ interface Look {
   hatCol: Pig;
   band: string;
   neck: { hull: string; light: string; dark: string };
-  skin: Pig;
-  /** one of the collection's shared cast in this picker's clothes (null: the picker's own face) */
-  who: Person | null;
+  /** who wears them (the collection's shared cast) */
+  who: Person;
 }
 
-const SKIN: Record<PickerId, Pig> = {
-  a: { base: '#E2AE86', light: '#FFE0C2', shade: '#8E5236' },
-  b: { base: '#D9A27A', light: '#F8D8B8', shade: '#844A30' },
-};
-
-function lookFor(id: PickerId, who: Person | null): Look {
-  const skin = who ? who.skin : SKIN[id];
+function lookFor(id: PickerId, who: Person): Look {
   const c = ACCENT[id];
   const neck = { hull: c, light: mix(c, '#FFFFFF', 0.4), dark: mix(c, '#101018', 0.5) };
   if (id === 'a') {
@@ -94,7 +87,6 @@ function lookFor(id: PickerId, who: Person | null): Look {
       hatCol: { base: '#D8B66C', light: '#F8E6AE', shade: '#86642C' },
       band: '#4A3424',
       neck,
-      skin,
       who,
     };
   }
@@ -109,7 +101,6 @@ function lookFor(id: PickerId, who: Person | null): Look {
     hatCol: { base: '#DCD2B4', light: '#FBF6E4', shade: '#867A5A' },
     band: '#8E8466',
     neck,
-    skin,
     who,
   };
 }
@@ -170,10 +161,6 @@ const lin = (xs: number[], ys: number[], v: number): number => {
     }
   }
   return ys[ys.length - 1]!;
-};
-const ss = (t: number): number => {
-  const x = t < 0 ? 0 : t > 1 ? 1 : t;
-  return x * x * (3 - 2 * x);
 };
 
 interface SP {
@@ -310,7 +297,7 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     const vHs: number[] = [];
     for (let h = 42.6; h >= vBot; h -= 1.2) vHs.push(h);
     const skinV = torsoBand(psi, vHs, (h) => -vHalf(h), (h) => vHalf(h), 0.35);
-    const S = L.skin;
+    const S = L.who.skin;
     if (skinV) pf(skinV, S.base, { light: S.light, shade: S.shade, alpha: 0.97, layers: 3, inkW: 0.3, speck: 10 });
     ctx.save();
     tracePoly(ctx, body);
@@ -409,137 +396,18 @@ const rgbaPig = (hex: string, a: number): string => {
 
 /* ------------------------------------------------------------------ the head and the hats */
 
-const HC = 12.6;
+/** the head's radius (src/shared/cast/head.ts) */
 const HR = 8.5;
-const HV = 9.3;
-const headRho = (h: number): number => {
-  const t = (h - HC) / HV;
-  const jaw = h < 8.6 ? 0.66 + 0.34 * ss((h - 3.2) / 5.4) : 1;
-  return HR * Math.sqrt(Math.max(0.0004, 1 - t * t)) * jaw;
-};
-function visWindow(psi: number, half: number): [number, number] | null {
-  const p = ((psi % TAU) + TAU) % TAU;
-  const lo = Math.max(0, p - half);
-  const hi = Math.min(Math.PI, p + half);
-  if (hi > lo) return [lo, hi];
-  const w = p + half - TAU;
-  if (w > 0) return [0, Math.min(Math.PI, w)];
-  return null;
-}
 
+/** one of the cast, in this picker's hat (a turban is worn instead of it) */
 function paintHeadView(L: Look, psi: number, q: number, k: number): Part {
-  const cp = Math.cos(psi);
-  const sp = Math.sin(psi);
-  const SK = L.skin;
-  const who = L.who;
-  if (who) {
-    return part(HEAD_BOX.w, HEAD_BOX.h, HEAD_BOX.px, HEAD_BOX.py, q, (ctx) => {
-      const rnd = new Rand(4810 + (L.id === 'a' ? 0 : 31) + k);
-      // (a turban is worn instead of the hat)
-      const hat = who.style !== 'turban';
-      paintCastHead(ctx, who, psi, rnd, { hat, cloth: { base: L.neck.hull, light: L.neck.light, shade: L.neck.dark } });
-      if (hat) paintHat(ctx, L, psi, rnd);
-    }, 0.4, 151 + (L.id === 'a' ? 0 : 9) + k);
-  }
-  return part(50, 48, 25, 35, q, (ctx) => {
-    const rnd = new Rand(4810 + (L.id === 'a' ? 0 : 31) + k);
-    const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
-    const hp = (a: number, h: number, r = headRho(h)): SP => ({ x: r * Math.cos(psi + a), y: -h + KA * r * Math.sin(psi + a), vis: Math.sin(psi + a) });
-    // the neck
-    pf(flat([[-2.7, 2], [2.9, 2], [2.7, -5.4], [-2.5, -5.2]]), SK.base, { light: SK.light, shade: SK.shade, alpha: 0.96, layers: 2, inkW: 0.32, speck: 10 });
-    const noseBase: Array<[number, number, number]> = [[HR - 0.7, 0, 11], [HR + 2.4, 0, 8.4], [HR - 0.3, -1.4, 7.5], [HR - 0.3, 1.4, 7.5]];
-    const noseHull = hull(noseBase.map(([a, b, h]) => [a * cp - b * sp, -h + KA * (a * sp + b * cp)] as Pt));
-    const paintNose = (): void => {
-      if (noseHull.length < 3) return;
-      pf(smoothPoly(noseHull, 3, true), mix(SK.base, '#D9886C', 0.25), { light: SK.light, shade: SK.shade, alpha: 0.96, layers: 3, inkW: 0.34, speck: 6 });
-      const tip: Pt = [(HR + 2.4) * cp, -8.4 + KA * (HR + 2.4) * sp];
-      const bs: Pt = [(HR - 0.3) * cp + 1.4 * sp, -7.5 - KA * 1.4 * cp + KA * (HR - 0.3) * sp];
-      brush(ctx, [bs, tip], 0.42, '#9A5C3E', 0.5, 0.9);
-    };
-    if (sp < 0 && sp > -0.62) paintNose();
-    // the head itself, hair all over (B's a little longer, curling over the collar at the back)
-    const hsH = [3.3, 3.9, 5, 6.5, 8.5, 10.5, 12.6, 14.6, 16.6, 18.4, 19.9, 21, 21.7, 21.95];
-    const Lh: Pt[] = hsH.map((h) => [-headRho(h), -h]);
-    const Rh: Pt[] = hsH.map((h) => [headRho(h), -h]);
-    pf(smoothPoly([...Lh, ...Rh.reverse()], 3, true), L.hair.base, { light: L.hair.light, shade: L.hair.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.42, speck: 50 });
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI + (i - 3) * 0.3;
-      const pts: SP[] = [hp(a, 11.4), hp(a, 8.4), hp(a, L.id === 'b' ? 3.6 : 5.8, L.id === 'b' ? headRho(5) + 0.6 : undefined)];
-      for (const run of visRuns(pts, 0.1)) brush(ctx, run, L.id === 'b' ? 0.5 : 0.3, L.hair.shade, 0.35, 0.9);
-    }
-    // the ears
-    for (const s of [-1, 1]) {
-      const b = psi + s * 1.57;
-      const vis = Math.sin(b);
-      if (vis > -0.2) {
-        const r = HR + 0.9;
-        ctx.fillStyle = 'rgba(210,146,116,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(r * Math.cos(b), -HC + 0.6 + KA * r * vis, 0.55 + 1.15 * Math.max(0, vis), 2.3, 0, 0, TAU);
-        ctx.fill();
-      }
-    }
-    // the face, sunburnt a little across the nose and cheeks
-    const half = (h: number): number => 0.68 + 0.84 * ss((h - 3.6) / 6.4);
-    const rowsL: Pt[] = [];
-    const rowsR: Pt[] = [];
-    for (const h of [3.4, 4, 5, 6.2, 7.6, 9.2, 10.8, 12.4, 14, 15.6, 17.2]) {
-      const w = visWindow(psi, half(h));
-      if (!w) continue;
-      const r = headRho(h);
-      rowsL.push([r * Math.cos(w[1]), -h]);
-      rowsR.push([r * Math.cos(w[0]), -h]);
-    }
-    if (rowsL.length >= 3 && Math.max(...rowsR.map((p, i) => p[0] - rowsL[i]![0])) > 1.2) {
-      const skin = smoothPoly([...rowsL, ...rowsR.slice().reverse()], 3, true);
-      pf(skin, SK.base, { light: SK.light, shade: SK.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.46, speck: 50 });
-      ctx.save();
-      tracePoly(ctx, skin);
-      ctx.clip();
-      // the hat's shade across the upper face, warm cheeks
-      ctx.fillStyle = 'rgba(122,66,44,0.26)';
-      const brow: Pt[] = [];
-      for (const h of [17, 15.4, 13.8, 12.6]) {
-        const w = visWindow(psi, half(h));
-        if (w) brow.push([headRho(h) * Math.cos(w[1]) - 1, -h], [headRho(h) * Math.cos(w[0]) + 1, -h]);
-      }
-      if (brow.length >= 6) {
-        const top = brow.filter((_, i) => i % 2 === 0);
-        const bot = brow.filter((_, i) => i % 2 === 1);
-        for (let i = 0; i < 3; i++) {
-          tracePoly(ctx, deform(flat([...top, ...bot.reverse()]), rnd, 2, 0.05));
-          ctx.fill();
-        }
-      }
-      ctx.fillStyle = 'rgba(214,104,86,0.2)';
-      for (const s of [-1, 1]) {
-        const p = hp(s * 0.72, 7.8);
-        if (p.vis > 0.08) {
-          for (let i = 0; i < 3; i++) {
-            ctx.beginPath();
-            ctx.ellipse(p.x, p.y, 0.9 + 1.9 * p.vis, 1.6, 0, 0, TAU);
-            ctx.fill();
-          }
-        }
-      }
-      ctx.restore();
-    }
-    for (const s of [-1, 1]) {
-      const e = hp(s * 0.36, 11.6, HR * 0.99);
-      if (e.vis > 0.1) {
-        ctx.fillStyle = 'rgba(40,28,22,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(e.x, e.y, 0.2 + 0.4 * e.vis, 0.66, 0, 0, TAU);
-        ctx.fill();
-      }
-      const bp: SP[] = [hp(s * 0.14, 13.5, HR * 0.99), hp(s * 0.4, 13.9, HR * 0.99), hp(s * 0.66, 13.4, HR * 0.99)];
-      for (const run of visRuns(bp, 0.08)) brush(ctx, run, 0.4, mix(L.hair.shade, '#000000', 0.1), 0.7, 0.9);
-    }
-    if (sp >= 0) paintNose();
-    const mouth: SP[] = [hp(-0.3, 5.6, HR * 0.99), hp(0, 5.4, HR * 1.0), hp(0.3, 5.6, HR * 0.99)];
-    for (const run of visRuns(mouth, 0.06)) brush(ctx, run, 0.32, '#7A3A2C', 0.6, 0.9);
-    paintHat(ctx, L, psi, rnd);
-  }, 0.4, 151 + (L.id === 'a' ? 0 : 9) + k);
+  const seed = L.id === 'a' ? 0 : 1;
+  return part(HEAD_BOX.w, HEAD_BOX.h, HEAD_BOX.px, HEAD_BOX.py, q, (ctx) => {
+    const rnd = new Rand(4810 + seed * 31 + k);
+    const hat = L.who.style !== 'turban';
+    paintCastHead(ctx, L.who, psi, rnd, { hat, cloth: { base: L.neck.hull, light: L.neck.light, shade: L.neck.dark } });
+    if (hat) paintHat(ctx, L, psi, rnd);
+  }, 0.4, 151 + seed * 9 + k);
 }
 
 function paintHat(ctx: CanvasRenderingContext2D, L: Look, psi: number, rnd: Rand): void {
@@ -758,7 +626,7 @@ function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, S: Pig)
 function paintArm(L: Look, q: number): { upper: Part; fore: Part; elbow: Part } {
   const rnd = new Rand(4840 + (L.id === 'a' ? 0 : 7));
   const sleeve = L.shirt;
-  const SK = L.skin;
+  const SK = L.who.skin;
   const so: FormOpts = { flip: false, light: sleeve.light, shade: sleeve.shade, alpha: 0.97, layers: 4, lightA: 0.3, shadeA: 0.28, inkW: 0.5, speck: 50 };
   const upper = part(36, 16, 6, 8, q, (ctx) => {
     const p = limbPoly(25, 9.2, 8.6, 0.2);
@@ -838,8 +706,8 @@ const pending = new Map<string, Promise<Sprites | null>>();
  * The painted parts for one picker at one quality (px per rig unit), built once and shared. Painted between frames,
  * a view at a time (`tick` yields to the browser, `check` false abandons stale work).
  */
-export function buildPickerSet(id: PickerId, q: number, tick: () => Promise<void>, check: () => boolean, who: Person | null = null): Promise<Sprites | null> {
-  const key = `${id}@${q.toFixed(3)}${who ? `:${who.id}` : ''}`;
+export function buildPickerSet(id: PickerId, q: number, tick: () => Promise<void>, check: () => boolean, who: Person): Promise<Sprites | null> {
+  const key = `${id}@${q.toFixed(3)}:${who.id}`;
   const done = sets.get(key);
   if (done) return Promise.resolve(done);
   const p = pending.get(key);

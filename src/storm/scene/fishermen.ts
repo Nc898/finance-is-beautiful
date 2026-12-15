@@ -22,7 +22,8 @@ import { KAPPA } from '../../vine/scene/gardenerDims';
 import { FIGURE_SPOTS, QUAY_FRONT, QUAY_STEPS } from './geom';
 import { CART_HOME, quayK } from './quay';
 import { Figure, type Held, type W3 } from './fisherFigure';
-import { buildFisherSet, fillHoods, fillViews, type FisherId } from './fisherArt';
+import { FISHERS, buildFisherSet, fillHoods, fillViews, type FisherId } from './fisherArt';
+import { castFor } from '../../shared/cast/deal';
 import { artKey, paintedOnce } from './artCache';
 import { BOX, CART, boxSprites, boxView, cartSprites, drawDrape, netSprites, puntSprites, put, type BoxSet, type CartSprites, type NetSprites, type PuntSprites } from './harborProps';
 import type { Env } from './env';
@@ -30,6 +31,9 @@ import type { FrontFacade } from './buildings';
 import type { Pt } from '../../river/scene/boatInk';
 
 type P = { x: number; y: number };
+
+/** who is on the quay today */
+const CAST_ON = castFor(FISHERS);
 
 /* ------------------------------------------------------------------ sizes */
 
@@ -261,12 +265,12 @@ export class HarborLife {
     const ids: FisherId[] = ['mender', 'hauler', 'stacker'];
     for (const id of ids) {
       const t0 = performance.now();
-      const set = await buildFisherSet(id, Math.round(qf * 4) / 4, tick, check);
+      const set = await buildFisherSet(id, CAST_ON[id], Math.round(qf * 4) / 4, tick, check);
       if (import.meta.env.DEV) console.debug(`storm build fisher ${id}: ${Math.round(performance.now() - t0)} ms`);
       if (!set || !check()) return;
       this.fig(id).sprites(set);
     }
-    const ss = await buildFisherSet('skipper', Math.round(qs * 4) / 4, tick, check);
+    const ss = await buildFisherSet('skipper', CAST_ON.skipper, Math.round(qs * 4) / 4, tick, check);
     if (!ss || !check()) return;
     this.skipper.sprites(ss);
     const qm = q * pxm(760) * 1.6;
@@ -287,15 +291,15 @@ export class HarborLife {
     // the in-between views first, then the hoods
     for (const id of ['mender', 'hauler', 'stacker', 'skipper'] as const) {
       const qq = id === 'skipper' ? qs : qf;
-      const set = await buildFisherSet(id, qq, tick, check);
+      const set = await buildFisherSet(id, CAST_ON[id], qq, tick, check);
       if (!set || !check()) return;
-      await fillViews(id, set, qq, tick, check);
+      await fillViews(id, CAST_ON[id], set, qq, tick, check);
       this.fig(id).touch();
     }
     for (const id of ['hauler', 'stacker'] as const) {
-      const set = await buildFisherSet(id, qf, tick, check);
+      const set = await buildFisherSet(id, CAST_ON[id], qf, tick, check);
       if (!set || !check()) return;
-      await fillHoods(id, set, qf, tick, check);
+      await fillHoods(id, CAST_ON[id], set, qf, tick, check);
       this.fig(id).touch();
     }
   }

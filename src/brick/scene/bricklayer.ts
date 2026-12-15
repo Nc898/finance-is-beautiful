@@ -16,6 +16,7 @@ import type { Bricklayer, BricklayerIntent, CreateBricklayer } from './crewApi';
 import { BENCH, GROUND_Y, HOUSE, SCAFFOLD, SCAFFOLD_X, depthScale } from './geom';
 import { Figure, UNIT, type W3 } from './figure';
 import { SEAT_H } from './props';
+import { bricklayerOf } from './crewCast';
 import type { LoanId } from '../types';
 
 const STEP = 1 / 60;
@@ -47,7 +48,7 @@ class BricklayerImpl implements Bricklayer {
     this.id = id;
     const S = SCAFFOLD_X[id];
     this.workX = S.ladderX;
-    this.fig = new Figure('bricklayer', id, q, S.ladderX, GROUND_STAND, FACE_WALL, id === 'a' ? 37 : 43);
+    this.fig = new Figure('bricklayer', id, bricklayerOf(id), q, S.ladderX, GROUND_STAND, FACE_WALL, id === 'a' ? 37 : 43);
     this.fig.placeAt(S.ladderX, GROUND_STAND, FACE_WALL);
   }
 

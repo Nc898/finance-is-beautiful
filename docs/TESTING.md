@@ -104,6 +104,8 @@ Notes:
 
 Totals per project: desktop 87, laptop 87, mobile 87, reduced-motion 84 (345 tests).
 
+- Who appears in a demo is dealt at random on each load. Add `?cast=<number>` to compare two pictures of a scene, or to
+  see a given deal again (`docs/CAST_SPEC.md`).
 - `languages.spec.ts`: the first-visit card on any page, the choice kept, the menu, `?lang=`, and for every language each
   page whole (no phrase missing while the timeline is dragged end to end, nothing wider than its place). `?lang=qps`
   finds words outside the phrase lists. Every other spec runs with English already chosen (`playwright.config.ts`).

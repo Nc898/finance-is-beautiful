@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>The cast in every job's hat (development only)</title>
+<style>body{margin:0;background:#FBF6EA}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script type="module">
+// Everyone in the cast (across) in the clothes of each job (down), from the waist up. `fit=` picks the jobs, `who=` the
+// people, `view=` the angles (a view number out of 16: 0 faces right, 4 the viewer, 8 left, 12 away), `z` the zoom.
+import { CAST } from '/src/shared/cast/people.ts';
+import { buildPickerSet } from '/src/orchard/scene/pickerArt.ts';
+import { buildGardenerSet } from '/src/vine/scene/gardenerArt.ts';
+import { buildClimberSet } from '/src/snow/scene/climberArt.ts';
+import { buildCrewSet } from '/src/brick/scene/crewArt.ts';
+import { buildFisherSet, fillHoods, fillViews } from '/src/storm/scene/fisherArt.ts';
+import { buildRowerSet } from '/src/river/scene/boatArt.ts';
+const P = new URLSearchParams(location.search);
+const z = +(P.get('z') ?? 4);
+const views = (P.get('view') ?? '3').split(',').map(Number);
+const people = P.get('who') ? P.get('who').split(',').map((id) => CAST.find((p) => p.id === id)) : CAST;
+const tick = async () => {}, yes = () => true;
+const fisher = async (id, p, hood) => {
+  const s = await buildFisherSet(id, p, z, tick, yes);
+  await fillViews(id, p, s, z, tick, yes);
+  if (hood) await fillHoods(id, p, s, z, tick, yes);
+  return { torso: s.torso, head: hood ? s.hood : s.head, scarf: s.collar, over: s.hangs && !hood };
+};
+const FITS = {
+  'orchard-a': (p) => buildPickerSet('a', z, tick, yes, p), 'orchard-b': (p) => buildPickerSet('b', z, tick, yes, p),
+  'vine-cap': (p) => buildGardenerSet('minimum', p, z), 'vine-hat': (p) => buildGardenerSet('fixed', p, z),
+  'snow-blue': (p) => buildClimberSet('snowball', p, z), 'snow-red': (p) => buildClimberSet('avalanche', p, z),
+  builder: (p) => buildCrewSet('builder', 'a', p, z), bricklayer: (p) => buildCrewSet('bricklayer', 'b', p, z), carter: (p) => buildCrewSet('carter', 'a', p, z),
+  mender: (p) => fisher('mender', p), hauler: (p) => fisher('hauler', p), stacker: (p) => fisher('stacker', p), skipper: (p) => fisher('skipper', p),
+  'hauler-hood': (p) => fisher('hauler', p, true), 'stacker-hood': (p) => fisher('stacker', p, true),
+  river: (p) => {
+    const s = buildRowerSet({ cash: p, savings: p, invest: p }, z * 1.8);
+    const id = ['cash', 'savings', 'invest'][CAST.indexOf(p) % 3];
+    return { rower: s, id };
+  },
+};
+const fits = P.get('fit') ? P.get('fit').split(',') : Object.keys(FITS);
+const cols = people.length * views.length;
+const W = 48, H = 78;
+const cv = document.getElementById('cv'); cv.width = W * z * cols; cv.height = H * z * fits.length;
+const ctx = cv.getContext('2d'); ctx.fillStyle = '#FBF6EA'; ctx.fillRect(0, 0, cv.width, cv.height);
+const put = (s, x, y) => s && ctx.drawImage(s.cv, x - s.px, y - s.py, s.w, s.h);
+for (const [r, f] of fits.entries()) for (const [c, p] of people.entries()) {
+  const s = await FITS[f](p);
+  for (const [v, k] of views.entries()) {
+    ctx.setTransform(z, 0, 0, z, ((c * views.length + v) + 0.5) * W * z, (r * H + 74) * z);
+    if (s.rower) { // facing the screen's left, as drawn in the boat
+      ctx.scale(-1.8, 1.8); ctx.translate(0, 7);
+      const { rower: R, id } = s;
+      put(R.torso[id], 0, 0); put(R.tails[id], -1.5, -24); put(R.head[id], 0, -25); put(R.upper[id], 1, -21); put(R.fore[id], 11, -16);
+      continue;
+    }
+    put(s.torso[k], 0, 0);
+    if (s.over) put(s.scarf[k], 0, -40);
+    put(s.head[k], 0, -40);
+    if (!s.over) put(s.scarf[k], 0, -40);
+  }
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

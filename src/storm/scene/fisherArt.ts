@@ -3,15 +3,13 @@
  * handcart, the mender's net, the punt at the foot of the steps). The figures are the orchard pickers' build (the brick
  * crew's and the vine gardener's rig, the same brushwork; see src/orchard/scene/pickerArt.ts, whose painting this
  * follows), dressed for a late-autumn harbor:
- * - the net mender, an old man: a navy gansey with its knitted yoke, dark trousers, short sea boots, a tweed flat cap,
- *   grey hair and a short white beard;
+ * - the net mender: a navy gansey with its knitted yoke, dark trousers, short sea boots, a tweed flat cap;
  * - the hauler: a yellow oilskin smock over a gansey, a navy knitted cap (the smock's hood up in a blow), dark
  *   trousers into black sea boots;
  * - the stacker: a faded red smock, a grey gansey, thigh waders, bare-headed (the hood up in a blow);
  * - the skipper: a long ochre oilskin coat to the knee (its skirt painted apart so the wind can take it), a
  *   sou'wester, sea boots.
- * Storybook faces, as the grocer's after the owner's note ("too realistic for the art style"): small dark dabs for
- * eyes, a small soft nose, warm cheeks, a short line of a mouth, no wrinkles.
+ * Who wears them is dealt from the collection's shared cast on each visit (src/shared/cast).
  * The limbs are cylinders, so one painted arm and one painted leg serve every view; the torso, the head (with its hat
  * or hood), the collar, the boots and the coat's skirt are painted once per view round the vertical axis (view 0 faces
  * the right of the screen, a quarter of the way round faces the viewer). Everything is lit from the upper left.
@@ -19,11 +17,14 @@
 import { Rand } from '../../scene/prng';
 import { tracePoly } from '../../scene/watercolor';
 import { makeCanvas } from './cpu';
-import { artKey, keepValue, restoreValue } from './artCache';
-import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
+import { artKey, paintedOnce } from './artCache';
+import { brush, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
+import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
+import type { Person } from '../../shared/cast/people';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 
-export type FisherId = 'mender' | 'hauler' | 'stacker' | 'skipper';
+export const FISHERS = ['mender', 'hauler', 'stacker', 'skipper'] as const;
+export type FisherId = (typeof FISHERS)[number];
 
 export interface Part {
   cv: HTMLCanvasElement;
@@ -39,6 +40,8 @@ export interface Sprites {
   head: Part[];
   /** the head with the hood up (the two hands; painted after the page shows, null until then) */
   hood: Part[] | null;
+  /** long hair or a headscarf hangs over the collar (the collar lies over a bare neck) */
+  hangs: boolean;
   /** the collar (a gansey's rolled neck, the smock's hood lying on the shoulders, the coat's collar), per view */
   collar: Part[];
   boot: Part[];
@@ -79,12 +82,11 @@ interface Look {
   shinCol: Pig;
   rubberShin: boolean;
   boot: Pig;
-  hair: Pig;
   hat: Hat;
   hatCol: Pig;
-  beard: Pig | null;
-  skin: Pig;
-  /** a stouter body (the old mender) */
+  /** a headscarf's or turban's cloth (the job's hat goes over the one and is left off for the other) */
+  cloth: Pig;
+  /** a stouter body (the mender) */
   stout: number;
 }
 
@@ -105,11 +107,9 @@ function lookFor(id: FisherId): Look {
       shinCol: { base: '#4C4842', light: '#8E887E', shade: '#1E1C18' },
       rubberShin: false,
       boot: rubber,
-      hair: { base: '#B4B0A8', light: '#E8E4DC', shade: '#6A665E' },
       hat: 'cap',
       hatCol: { base: '#6E5C46', light: '#A8947A', shade: '#2E2418' },
-      beard: { base: '#D8D4CC', light: '#F6F4EE', shade: '#8C887E' },
-      skin: { base: '#DEA486', light: '#FCDCC4', shade: '#8A4C34' },
+      cloth: { base: '#8E5140', light: '#C98E78', shade: '#46221A' },
       stout: 1,
     };
   }
@@ -124,11 +124,9 @@ function lookFor(id: FisherId): Look {
       shinCol: rubber,
       rubberShin: true,
       boot: rubber,
-      hair: { base: '#4A3828', light: '#8A6E52', shade: '#1E140C' },
       hat: 'watch',
       hatCol: { base: '#2E3A56', light: '#6C7CA0', shade: '#121828' },
-      beard: null,
-      skin: { base: '#E0AA86', light: '#FFE0C6', shade: '#8C5036' },
+      cloth: { base: '#5C7684', light: '#9CB4C0', shade: '#283842' },
       stout: 0,
     };
   }
@@ -144,11 +142,9 @@ function lookFor(id: FisherId): Look {
       shinCol: wader,
       rubberShin: true,
       boot: { base: '#34382F', light: '#7A8070', shade: '#10120C' },
-      hair: { base: '#A0623A', light: '#DA9E6E', shade: '#4A2814' },
       hat: 'bare',
       hatCol: { base: '#B4614C', light: '#EAA894', shade: '#5A2A20' },
-      beard: null,
-      skin: { base: '#E4B08E', light: '#FFE4CC', shade: '#905638' },
+      cloth: { base: '#3C5270', light: '#7C94B4', shade: '#1A2638' },
       stout: 0.3,
     };
   }
@@ -162,11 +158,9 @@ function lookFor(id: FisherId): Look {
     shinCol: rubber,
     rubberShin: true,
     boot: rubber,
-    hair: { base: '#8C8880', light: '#C8C4BA', shade: '#46423C' },
     hat: 'souwester',
     hatCol: { base: '#C99A36', light: '#F4D684', shade: '#6A4A14' },
-    beard: { base: '#9C968C', light: '#D4D0C6', shade: '#55514A' },
-    skin: { base: '#D89C7C', light: '#F8D6BE', shade: '#844A30' },
+    cloth: { base: '#2C3650', light: '#66769A', shade: '#10141E' },
     stout: 0.5,
   };
 }
@@ -274,7 +268,7 @@ function hull(pts: Pt[]): Pt[] {
 
 /* ------------------------------------------------------------------ the torso */
 
-/** the body's cross-section at a height above the hip; a smock or a coat stands off it a little, an old man is stouter */
+/** the body's cross-section at a height above the hip; a smock or a coat stands off it a little, the mender is stouter */
 const TH = [-16, -10, -5, 2, 12, 22, 30, 34, 37, 39.5, 41.5, 43];
 const TDF0 = [7.8, 7.6, 8.2, 8.6, 8.8, 8.5, 7.7, 6.5, 4.7, 2.7, 1.2, 0.4];
 const TDB0 = [7.2, 7.0, 7.8, 8.2, 8.6, 8.7, 7.9, 6.7, 4.9, 2.9, 1.4, 0.5];
@@ -582,109 +576,27 @@ function faceRegion(psi: number, top: number): number[] | null {
   return smoothPoly([...rowsL, ...rowsR.slice().reverse()], 3, true);
 }
 
-function paintHeadView(L: Look, psi: number, q: number, k: number, hood: boolean): Part {
-  const cp = Math.cos(psi);
-  const sp = Math.sin(psi);
-  const SK = L.skin;
-  return part(50, 50, 25, 37, q, (ctx) => {
+/** one of the cast, in this one's hat or with the smock's hood up (a turban is worn instead of the hat) */
+function paintHeadView(L: Look, who: Person, psi: number, q: number, k: number, hood: boolean): Part {
+  return part(HEAD_BOX.w, HEAD_BOX.h, HEAD_BOX.px, HEAD_BOX.py, q, (ctx) => {
     const rnd = new Rand(5810 + seedOf(L.id) * 31 + k + (hood ? 400 : 0));
-    const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
-    const hp = (a: number, h: number, r = headRho(h)): SP => ({ x: r * Math.cos(psi + a), y: -h + KA * r * Math.sin(psi + a), vis: Math.sin(psi + a) });
-    pf(flat([[-2.8, 2], [3, 2], [2.8, -5.4], [-2.6, -5.2]]), SK.base, { light: SK.light, shade: SK.shade, alpha: 0.96, layers: 2, inkW: 0.32, speck: 10 });
-    // the nose: a small soft round, the storybook kind
-    const nose = hp(0, 8.6, HR + 0.9);
-    const paintNose = (): void => {
-      if (nose.vis < -0.35) return;
-      ctx.fillStyle = rgbaPig(mix(SK.base, '#D07A60', 0.4), 0.95);
-      ctx.beginPath();
-      ctx.ellipse(nose.x, nose.y, 1.1 + 0.3 * Math.abs(cp), 1.15, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = rgbaPig(SK.light, 0.6);
-      ctx.beginPath();
-      ctx.ellipse(nose.x - 0.4, nose.y - 0.4, 0.45, 0.4, 0, 0, TAU);
-      ctx.fill();
-    };
-    if (sp < 0 && sp > -0.62) paintNose();
-    // the head, hair all over
-    const hsH = [3.3, 3.9, 5, 6.5, 8.5, 10.5, 12.6, 14.6, 16.6, 18.4, 19.9, 21, 21.7, 21.95];
-    const Lh: Pt[] = hsH.map((h) => [-headRho(h), -h]);
-    const Rh: Pt[] = hsH.map((h) => [headRho(h), -h]);
-    const headPoly = smoothPoly([...Lh, ...Rh.reverse()], 3, true);
-    pf(headPoly, L.hair.base, { light: L.hair.light, shade: L.hair.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.42, speck: 40 });
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI + (i - 3) * 0.3;
-      const pts: SP[] = [hp(a, 12), hp(a, 8.4), hp(a, 5.4)];
-      for (const run of visRuns(pts, 0.1)) brush(ctx, run, 0.32, L.hair.shade, 0.35, 0.9);
+    const turban = who.style === 'turban';
+    const o = { hat: !turban && (hood || L.hat !== 'bare'), cloth: L.cloth };
+    if (!hood) {
+      paintCastHead(ctx, who, psi, rnd, o);
+      if (!turban) paintHat(ctx, L, psi, rnd);
+      return;
     }
-    for (const s of [-1, 1]) {
-      const b = psi + s * 1.57;
-      const vis = Math.sin(b);
-      if (vis > -0.2) {
-        const r = HR + 0.9;
-        ctx.fillStyle = rgbaPig(mix(SK.base, '#C8705A', 0.3), 0.92);
-        ctx.beginPath();
-        ctx.ellipse(r * Math.cos(b), -HC + 0.6 + KA * r * vis, 0.55 + 1.15 * Math.max(0, vis), 2.3, 0, 0, TAU);
-        ctx.fill();
-      }
-    }
-    const skin = faceRegion(psi, 17.2);
-    if (skin) {
-      pf(skin, SK.base, { light: SK.light, shade: SK.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.22, inkW: 0.42, speck: 30 });
-      ctx.save();
-      tracePoly(ctx, skin);
-      ctx.clip();
-      // weather-reddened cheeks
-      ctx.fillStyle = 'rgba(214,100,82,0.24)';
-      for (const s of [-1, 1]) {
-        const p = hp(s * 0.72, 7.6);
-        if (p.vis > 0.08) {
-          for (let i = 0; i < 3; i++) {
-            ctx.beginPath();
-            ctx.ellipse(p.x, p.y, 0.9 + 1.9 * p.vis, 1.6, 0, 0, TAU);
-            ctx.fill();
-          }
-        }
-      }
-      ctx.restore();
-    }
-    // the beard: one soft shape round the jaw, a few strokes in it
-    if (L.beard && sp > -0.5) {
-      const B = L.beard;
-      const pts: Pt[] = [];
-      for (let a = -1.25; a <= 1.25; a += 0.25) {
-        const top = hp(a, 7.2, headRho(7.2) + 0.5);
-        const bot = hp(a, 3.2 - 0.9 * Math.cos(a), headRho(4) + 0.8);
-        if (top.vis > -0.15) pts.push([top.x, top.y], [bot.x, bot.y + 0.8]);
-      }
-      if (pts.length >= 6) {
-        const shape = smoothPoly(hull(pts), 2, true);
-        pf(shape, B.base, { light: B.light, shade: B.shade, alpha: 0.95, layers: 3, inkW: 0.3, speck: 10 });
-        for (let i = 0; i < 4; i++) {
-          const a = rnd.range(-1, 1);
-          const p0 = hp(a, 6.4, headRho(6.4) + 0.5);
-          const p1 = hp(a, 3.6, headRho(4) + 0.6);
-          if (p0.vis > 0.05) brush(ctx, [[p0.x, p0.y], [p1.x, p1.y]], 0.25, B.shade, 0.35, 0.9);
-        }
-      }
-    }
-    // the eyes: small dark dabs; the brows a soft stroke (grey for the old men)
-    for (const s of [-1, 1]) {
-      const e = hp(s * 0.36, 11.4, HR * 0.99);
-      if (e.vis > 0.1) {
-        ctx.fillStyle = 'rgba(40,28,22,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(e.x, e.y, 0.25 + 0.42 * e.vis, 0.7, 0, 0, TAU);
-        ctx.fill();
-      }
-      const bp: SP[] = [hp(s * 0.14, 13.5, HR * 0.99), hp(s * 0.4, 13.9, HR * 0.99), hp(s * 0.66, 13.4, HR * 0.99)];
-      for (const run of visRuns(bp, 0.08)) brush(ctx, run, 0.42, mix(L.beard ? L.beard.shade : L.hair.shade, '#000000', 0.1), 0.65, 0.9);
-    }
-    if (sp >= 0) paintNose();
-    const mouth: SP[] = [hp(-0.28, 5.7, HR * 0.99), hp(0, 5.5, HR), hp(0.28, 5.7, HR * 0.99)];
-    if (!L.beard) for (const run of visRuns(mouth, 0.06)) brush(ctx, run, 0.32, '#7A3A2C', 0.6, 0.9);
-    else for (const run of visRuns(mouth, 0.06)) brush(ctx, run, 0.3, '#6A3A2C', 0.45, 0.9);
-    if (hood) paintHood(ctx, L, psi, rnd);
-    else paintHat(ctx, L, psi, rnd);
+    // long hair, a scarf's hem and a turban are tucked into the hood: only the nose stands out of it
+    const shell = hoodShell(psi, turban);
+    const nose: Pt[] = [];
+    for (const a of [-0.2, 0, 0.2]) for (const h of [7, 10]) nose.push([(HR + 5) * Math.cos(psi + a), -h + KA * (HR + 5) * Math.sin(psi + a)]);
+    ctx.save();
+    tracePoly(ctx, smoothPoly(hull([...shell, ...nose]), 2, true));
+    ctx.clip();
+    paintCastHead(ctx, who, psi, rnd, o);
+    ctx.restore();
+    paintHood(ctx, L, shell, psi, rnd);
   }, 0.4, 251 + seedOf(L.id) * 9 + k + (hood ? 60 : 0));
 }
 
@@ -793,16 +705,25 @@ function paintHat(ctx: CanvasRenderingContext2D, L: Look, psi: number, rnd: Rand
   ctx.restore();
 }
 
-/** the smock's hood, up: it covers the hair and the ears, drawn in round the face */
-function paintHood(ctx: CanvasRenderingContext2D, L: Look, psi: number, rnd: Rand): void {
-  const C = L.outer;
-  const at = (a: number, h: number, r: number): Pt => [r * Math.cos(psi + a), -h + KA * r * Math.sin(psi + a)];
-  const shell: Pt[] = [];
+/** the points of the raised hood's outside (cut fuller over a turban) */
+function hoodShell(psi: number, full: boolean): Pt[] {
+  const out: Pt[] = [];
   for (let i = 0; i < 44; i++) {
     const a = (i / 44) * TAU;
     const back = 0.5 - 0.5 * Math.cos(a);
-    for (const [h, r] of [[1.5 - back * 2, HR + 2.2], [6, HR + 2.4 + back * 0.6], [12.6, HR + 2.2 + back * 0.4], [18.5, HR + 1.6], [22.4, HR * 0.86], [24.4, HR * 0.4]] as Array<[number, number]>) shell.push(at(a, h, r));
+    for (const [h0, r0] of [[1.5 - back * 2, HR + 2.2], [6, HR + 2.4 + back * 0.6], [12.6, HR + 2.2 + back * 0.4], [18.5, HR + 1.6], [22.4, HR * 0.86], [24.4, HR * 0.4]] as Array<[number, number]>) {
+      const r = full && h0 > 12 ? r0 + 1.6 : r0;
+      const h = full && h0 > 12.6 ? 12.6 + (h0 - 12.6) * 1.3 : h0;
+      out.push([r * Math.cos(psi + a), -h + KA * r * Math.sin(psi + a)]);
+    }
   }
+  return out;
+}
+
+/** the smock's hood, up: it covers the hair and the ears, drawn in round the face */
+function paintHood(ctx: CanvasRenderingContext2D, L: Look, shell: Pt[], psi: number, rnd: Rand): void {
+  const C = L.outer;
+  const at = (a: number, h: number, r: number): Pt => [r * Math.cos(psi + a), -h + KA * r * Math.sin(psi + a)];
   const poly = smoothPoly(hull(shell), 2, true);
   const face = faceRegion(psi, 15.6);
   // painted on its own sheet so the face can be cut out of it
@@ -951,8 +872,8 @@ function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, S: Pig)
   for (const y of [-2, 0, 2]) brush(ctx, [[x0 + 9, y - 0.4], [x0 + 11.4, y]], 0.3, S.shade, 0.45, 0.9);
 }
 
-function paintArm(L: Look, q: number): { upper: Part; fore: Part; elbow: Part } {
-  const rnd = new Rand(5840 + seedOf(L.id) * 7);
+/** the sleeve's cloth, and the knit's ribs or the oilskin's sheen along it */
+function sleeveOf(L: Look): { C: Pig; oil: boolean; so: FormOpts; knit: (ctx: CanvasRenderingContext2D, len: number, w: number) => void } {
   const C = L.outer;
   const oil = L.garment !== 'gansey';
   const so: FormOpts = { flip: false, light: C.light, shade: C.shade, alpha: 0.97, layers: 4, lightA: oil ? 0.34 : 0.28, shadeA: 0.28, inkW: 0.5, speck: oil ? 24 : 50 };
@@ -963,6 +884,30 @@ function paintArm(L: Look, q: number): { upper: Part; fore: Part; elbow: Part } 
     }
     for (let x = 1.2; x < len - 0.5; x += 1.2) brush(ctx, [[x, -w / 2 + 0.6], [x + 0.3, w / 2 - 0.6]], 0.2, C.shade, 0.25, 0.9);
   };
+  return { C, oil, so, knit };
+}
+
+/** the forearm in its sleeve, and the bare hand */
+function paintFore(L: Look, S: Pig, q: number): Part {
+  const rnd = new Rand(5940 + seedOf(L.id) * 7);
+  const { C, oil, so, knit } = sleeveOf(L);
+  return part(42, 18, 6, 9, q, (ctx) => {
+    // the sleeve to the wrist, a cuff (the smock's elasticated, the gansey's ribbed), the bare hand
+    const arm = limbPoly(19.5, oil ? 9.2 : 8, oil ? 7.8 : 6.6, 0.1);
+    paintForm(ctx, arm, C.base, rnd, so);
+    ctx.save();
+    tracePoly(ctx, arm);
+    ctx.clip();
+    knit(ctx, 19.5, 8.4);
+    brush(ctx, [[17.4, -4], [17.6, 0], [17.4, 4]], 0.9, C.shade, 0.45, 0.6);
+    ctx.restore();
+    paintHand(ctx, rnd, 19.2, S);
+  }, 0.5, 382 + seedOf(L.id));
+}
+
+function paintSleeve(L: Look, q: number): { upper: Part; elbow: Part } {
+  const rnd = new Rand(5840 + seedOf(L.id) * 7);
+  const { C, oil, so, knit } = sleeveOf(L);
   const upper = part(36, 18, 6, 9, q, (ctx) => {
     const p = limbPoly(25, oil ? 10.2 : 9.4, oil ? 9.4 : 8.6, 0.2);
     paintForm(ctx, p, C.base, rnd, so);
@@ -973,24 +918,12 @@ function paintArm(L: Look, q: number): { upper: Part; fore: Part; elbow: Part } 
     brush(ctx, [[2, 3], [10, 3.3], [20, 2.8]], 1.3, C.shade, 0.2, 0.9);
     ctx.restore();
   }, 0.5, 381 + seedOf(L.id));
-  const fore = part(42, 18, 6, 9, q, (ctx) => {
-    // the sleeve to the wrist, a cuff (the smock's elasticated, the gansey's ribbed), the bare hand
-    const arm = limbPoly(19.5, oil ? 9.2 : 8, oil ? 7.8 : 6.6, 0.1);
-    paintForm(ctx, arm, C.base, rnd, so);
-    ctx.save();
-    tracePoly(ctx, arm);
-    ctx.clip();
-    knit(ctx, 19.5, 8.4);
-    brush(ctx, [[17.4, -4], [17.6, 0], [17.4, 4]], 0.9, C.shade, 0.45, 0.6);
-    ctx.restore();
-    paintHand(ctx, rnd, 19.2, L.skin);
-  }, 0.5, 382 + seedOf(L.id));
   const elbow = part(14, 14, 7, 7, q, (ctx) => {
     const c: Pt[] = [];
     for (let i = 0; i < 12; i++) c.push([4.6 * Math.cos((i / 12) * TAU), 4.6 * Math.sin((i / 12) * TAU)]);
     paintForm(ctx, smoothPoly(c, 2, true), C.base, rnd, { ...so, layers: 3, speck: 10 });
   }, 0.5, 383 + seedOf(L.id));
-  return { upper, fore, elbow };
+  return { upper, elbow };
 }
 
 function paintLeg(L: Look, q: number): { thigh: Part; shin: Part; knee: Part } {
@@ -1043,30 +976,27 @@ function paintLeg(L: Look, q: number): { thigh: Part; shin: Part; knee: Part } {
 
 /* ------------------------------------------------------------------ the set */
 
+/** the part of a set that is the person (the head and the hands), and the part that is the job's clothes */
+type Worn = Pick<Sprites, 'head' | 'hood' | 'hangs' | 'fore' | 'foreFar'>;
+type Clothes = Omit<Sprites, keyof Worn>;
+
 const sets = new Map<string, Sprites>();
 const pending = new Map<string, Promise<Sprites | null>>();
 const hoodPending = new Map<string, Promise<void>>();
+const setKey = (id: FisherId, who: Person, q: number): string => `${id}:${who.id}@${q.toFixed(3)}`;
 
 /**
- * The painted parts for one fisherman at one quality (px per rig unit), built once and shared. Painted between
+ * The painted parts for one fisherman (who it is today, in the job's clothes) at one quality (px per rig unit), built once and shared. Painted between
  * frames, a few views at a time (`tick` yields to the browser, `check` false abandons stale work). The hood views are
  * not painted here: see fillHoods.
  */
-export function buildFisherSet(id: FisherId, q: number, tick: () => Promise<void>, check: () => boolean): Promise<Sprites | null> {
-  const key = `${id}@${q.toFixed(3)}`;
+export function buildFisherSet(id: FisherId, who: Person, q: number, tick: () => Promise<void>, check: () => boolean): Promise<Sprites | null> {
+  const key = setKey(id, who, q);
   const done = sets.get(key);
   if (done) return Promise.resolve(done);
   const p = pending.get(key);
   if (p) return p;
   const run = (async (): Promise<Sprites | null> => {
-    // as kept from an earlier visit at this size (artCache.ts): the set as this leaves it (fillViews and fillHoods
-    // paint the rest after the page shows, as they do on a first visit)
-    const keepKey = artKey(`fisher-${id}`, q);
-    const kept = await restoreValue<Sprites>(keepKey);
-    if (kept) {
-      sets.set(key, kept);
-      return kept;
-    }
     const L = lookFor(id);
     // every fourth view now (each in-between one stood in for by its nearest until fillViews paints it, after the page
     // shows: at these figures' size the stand-in is a slightly coarser turn for the first second or two)
@@ -1082,44 +1012,51 @@ export function buildFisherSet(id: FisherId, q: number, tick: () => Promise<void
       for (let k = 0; k < VIEWS; k++) if (k % 4) out[k] = out[(k % 4 <= 2 ? k - (k % 4) : k - (k % 4) + 4) % VIEWS]!;
       return out;
     };
-    const arm = paintArm(L, q);
-    const leg = paintLeg(L, q);
-    await tick();
-    if (!check()) return null;
-    const torso = await views((psi, k) => paintTorsoView(L, psi, q, k));
-    if (!torso) return null;
-    const head = await views((psi, k) => paintHeadView(L, psi, q, k, false));
-    if (!head) return null;
-    const collar = await views((psi, k) => paintCollarView(L, psi, q, k));
-    if (!collar) return null;
-    const boot = await views((psi, k) => paintBootView(L, psi, q, k));
-    if (!boot) return null;
-    let skirt: Part[] | null = null;
-    if (L.garment === 'coat') {
-      skirt = await views((psi, k) => paintSkirtView(L, psi, q, k));
-      if (!skirt) return null;
-    }
     const cool = '40,40,70';
-    const s: Sprites = {
-      torso,
-      head,
-      hood: null,
-      collar,
-      boot,
-      skirt,
-      upper: arm.upper,
-      fore: arm.fore,
-      upperFar: tinted(arm.upper, cool, 0.3),
-      foreFar: tinted(arm.fore, cool, 0.3),
-      thigh: leg.thigh,
-      shin: leg.shin,
-      thighFar: tinted(leg.thigh, cool, 0.3),
-      shinFar: tinted(leg.shin, cool, 0.3),
-      knee: leg.knee,
-      elbow: arm.elbow,
-    };
+    // The clothes and the person are kept apart (artCache.ts): an earlier visit's clothes serve whoever is dealt the job
+    // today. Both are kept as this leaves them (fillViews and fillHoods paint the rest after the page shows, as they do
+    // on a first visit).
+    const clothes = await paintedOnce<Clothes | null>(artKey(`fisher-${id}`, q), async () => {
+      const arm = paintSleeve(L, q);
+      const leg = paintLeg(L, q);
+      await tick();
+      if (!check()) return null;
+      const torso = await views((psi, k) => paintTorsoView(L, psi, q, k));
+      if (!torso) return null;
+      const collar = await views((psi, k) => paintCollarView(L, psi, q, k));
+      if (!collar) return null;
+      const boot = await views((psi, k) => paintBootView(L, psi, q, k));
+      if (!boot) return null;
+      let skirt: Part[] | null = null;
+      if (L.garment === 'coat') {
+        skirt = await views((psi, k) => paintSkirtView(L, psi, q, k));
+        if (!skirt) return null;
+      }
+      return {
+        torso,
+        collar,
+        boot,
+        skirt,
+        upper: arm.upper,
+        upperFar: tinted(arm.upper, cool, 0.3),
+        thigh: leg.thigh,
+        shin: leg.shin,
+        thighFar: tinted(leg.thigh, cool, 0.3),
+        shinFar: tinted(leg.shin, cool, 0.3),
+        knee: leg.knee,
+        elbow: arm.elbow,
+      };
+    });
+    if (!clothes) return null;
+    const person = await paintedOnce<Worn | null>(artKey(`fisher-${id}-${who.id}`, q), async () => {
+      const head = await views((psi, k) => paintHeadView(L, who, psi, q, k, false));
+      if (!head) return null;
+      const fore = paintFore(L, who.skin, q);
+      return { head, hood: null, hangs: ['braids', 'plait', 'waves', 'scarf'].includes(who.style), fore, foreFar: tinted(fore, cool, 0.3) };
+    });
+    if (!person) return null;
+    const s: Sprites = { ...clothes, ...person };
     sets.set(key, s);
-    keepValue(keepKey, s);
     return s;
   })();
   pending.set(key, run);
@@ -1131,8 +1068,8 @@ const fillPending = new Map<string, Promise<void>>();
 const filled = new Set<string>();
 
 /** paint the odd views a set was built without (after the page shows), each replacing its stand-in */
-export function fillViews(id: FisherId, set: Sprites, q: number, tick: () => Promise<void>, check: () => boolean): Promise<void> {
-  const key = `${id}@${q.toFixed(3)}`;
+export function fillViews(id: FisherId, who: Person, set: Sprites, q: number, tick: () => Promise<void>, check: () => boolean): Promise<void> {
+  const key = setKey(id, who, q);
   if (filled.has(key)) return Promise.resolve();
   const p = fillPending.get(key);
   if (p) return p;
@@ -1142,7 +1079,7 @@ export function fillViews(id: FisherId, set: Sprites, q: number, tick: () => Pro
     for (const k of [2, 6, 10, 14, 1, 3, 5, 7, 9, 11, 13, 15]) {
       const psi = (k / VIEWS) * TAU;
       set.torso[k] = paintTorsoView(L, psi, q, k);
-      set.head[k] = paintHeadView(L, psi, q, k, false);
+      set.head[k] = paintHeadView(L, who, psi, q, k, false);
       set.collar[k] = paintCollarView(L, psi, q, k);
       set.boot[k] = paintBootView(L, psi, q, k);
       if (set.skirt) set.skirt[k] = paintSkirtView(L, psi, q, k);
@@ -1157,16 +1094,16 @@ export function fillViews(id: FisherId, set: Sprites, q: number, tick: () => Pro
 }
 
 /** paint the hood-up head views into a set (after the page shows; the hood stays down until they are there) */
-export function fillHoods(id: FisherId, set: Sprites, q: number, tick: () => Promise<void>, check: () => boolean): Promise<void> {
+export function fillHoods(id: FisherId, who: Person, set: Sprites, q: number, tick: () => Promise<void>, check: () => boolean): Promise<void> {
   if (set.hood || (id !== 'hauler' && id !== 'stacker')) return Promise.resolve();
-  const key = `${id}@${q.toFixed(3)}`;
+  const key = setKey(id, who, q);
   const p = hoodPending.get(key);
   if (p) return p;
   const run = (async () => {
     const L = lookFor(id);
     const out: Part[] = [];
     for (let k = 0; k < VIEWS; k++) {
-      out.push(paintHeadView(L, (k / VIEWS) * TAU, q, k, true));
+      out.push(paintHeadView(L, who, (k / VIEWS) * TAU, q, k, true));
       if (k % 2 === 1) {
         await tick();
         if (!check()) return;

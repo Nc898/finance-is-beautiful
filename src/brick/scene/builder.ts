@@ -22,6 +22,7 @@ import type { Builder, BuilderIntent, CreateBuilder } from './crewApi';
 import { BENCH, HOIST, SCAFFOLD, STACK, depthScale, type Pt } from './geom';
 import { Figure, type W3 } from './figure';
 import { SEAT_H } from './props';
+import { builderOf } from './crewCast';
 import type { LoanId } from '../types';
 
 const STEP = 1 / 60;
@@ -326,7 +327,7 @@ class BuilderImpl implements Builder {
     this.seed = id === 'a' ? 71 : 79;
     this.bucket = new Bucket(id);
     const p = this.park();
-    this.fig = new Figure('builder', id, q, p.x, p.y, p.yaw, this.seed);
+    this.fig = new Figure('builder', id, builderOf(id), q, p.x, p.y, p.yaw, this.seed);
     this.parkBarrow();
     this.fig.placeAt(p.x, p.y, p.yaw, { hands: this.barrow.hands() });
     this.holding = true;

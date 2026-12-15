@@ -10,13 +10,14 @@
  * Both houses' carts come down the one road, so a shared Road lets a new cart set off only once the last one is
  * clear of the hedge (they never walk through each other).
  */
+import { CARTERS, carterOf } from './crewCast';
 import type { Carter } from './crewApi';
 import { createCarter } from './carter';
 import { CART, NEXT, ROAD_FAR, type Pt } from './geom';
 import type { LoanId } from '../types';
 
 /** how many carts wait behind the one at the gate */
-const WAITING = 3;
+const WAITING = CARTERS - 1;
 /** a new cart sets off when the last one is this far down the road (world depth units) */
 const ROAD_GAP = 18;
 
@@ -88,7 +89,7 @@ export class CartQueue {
     const frac = carts - this.full;
     for (let i = 0; i <= WAITING; i++) {
       const spot = this.spotFor(i);
-      const c = createCarter(this.id, spot, this.q);
+      const c = createCarter(this.id, carterOf(this.id, this.full + i), spot, this.q);
       c.place({ activity: 'wait', spot, fill: i === 0 ? frac : 0 });
       this.line.push(c);
     }
@@ -118,7 +119,7 @@ export class CartQueue {
         this.pending = 0;
       }
       if (this.pending > 0 && this.road.clear()) {
-        const fresh = createCarter(this.id, ROAD_FAR, this.q);
+        const fresh = createCarter(this.id, carterOf(this.id, this.full + this.line.length), ROAD_FAR, this.q);
         this.road.sent(fresh);
         this.line.push(fresh);
         this.pending--;

@@ -17,7 +17,8 @@
  * put back before sitting down. Walking faces the way of travel; pruning faces the wall (a side-step along it
  * keeps facing it, a long move turns to the side and walks); sitting faces the viewer; raking faces the pile.
  */
-import type { PlanId } from '../types';
+import { castFor } from '../../shared/cast/deal';
+import { PLANS, type PlanId } from '../types';
 import type { CreateGardener, Gardener, GardenerIntent } from './gardenerApi';
 import { BENCH, GROUND_Y, PATH_Y, PILE, REACH_SIDE, depthScale } from './geom';
 import { DIM, ELBOW_CUT, FOREARM, KAPPA, RAKE, SEAT_HIP, VIEWS } from './gardenerDims';
@@ -291,7 +292,7 @@ class GardenerImpl implements Gardener {
 
   constructor(id: PlanId, q: number) {
     this.id = id;
-    this.set = buildGardenerSet(id, q);
+    this.set = buildGardenerSet(id, castFor(PLANS)[id], q);
     this.seed = id === 'minimum' ? 11 : 23;
     const hx = id === 'minimum' ? 150 : 850;
     this.gait = new Gait(hx, PATH_Y / KAPPA, idleYaw(id));

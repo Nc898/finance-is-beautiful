@@ -14,7 +14,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 // any page on the dev server will do: it only provides the origin the module is imported from
-await page.goto(`http://localhost:${port}/river-scene-test.html`);
+await page.goto(`http://localhost:${port}/river-scene-test.html?cast=16`);
 const dataUrl = await page.evaluate(async () => {
   const { paintRiverStill } = await import('/src/river/preview.ts');
   const cv = document.createElement('canvas');

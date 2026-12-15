@@ -18,7 +18,7 @@ const page = await browser.newPage({ viewport: { width: 980, height: 700 }, devi
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 // past the introduction (it shows the first time per session)
 await page.addInitScript(() => sessionStorage.setItem('fib-intro-seen:weather-the-storm', '1'));
-await page.goto(`http://localhost:${port}/weather-the-storm.html?lang=en`);
+await page.goto(`http://localhost:${port}/weather-the-storm.html?lang=en&cast=4`);
 await page.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 120000 });
 // the whole stage for the painting: the controls folded away, twenty boats, the timeline set in the storm; then a
 // few seconds for the weather and the fishermen to settle into it

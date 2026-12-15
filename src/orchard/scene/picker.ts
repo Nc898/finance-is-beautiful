@@ -25,7 +25,8 @@ import { CRATES, FILL, SEAT, SLOTS, depthScale, type Pt } from './geom';
 import { Figure } from './pickerFigure';
 import { APPLE_R, BASKET, RIPE, appleSprites, basketSprites, buildPickerSet, type AppleSprites, type BasketSprites } from './pickerArt';
 import { LowFruit, NPOS, Tipped, Windfalls, drawApple, type W3 } from './pickerFruit';
-import type { PickerId } from '../types';
+import { castFor } from '../../shared/cast/deal';
+import { PICKERS, type PickerId } from '../types';
 
 const STEP = 1 / 60;
 /** the stage's pace at 1x (rounds per second, times the playback speed) and the crew's own briskness: at 1x the
@@ -1334,7 +1335,7 @@ class PickerImpl implements Picker {
 
   async prepare(pxPerUnit: number, tick: () => Promise<void>, check: () => boolean): Promise<void> {
     const q = Math.min(3, Math.max(1, pxPerUnit * 1.7));
-    const set = await buildPickerSet(this.id, Math.round(q * 4) / 4, tick, check);
+    const set = await buildPickerSet(this.id, Math.round(q * 4) / 4, tick, check, castFor(PICKERS)[this.id]);
     if (!set || !check()) return;
     this.fig.sprites(set);
     this.sprites = { apples: appleSprites(pxPerUnit * 1.5), basket: basketSprites(this.id, pxPerUnit * 1.5) };

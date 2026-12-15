@@ -14,10 +14,12 @@
  * rolled sleeves, denim trousers, leather boots, gloves.
  */
 import { Rand } from '../../scene/prng';
-import { deform, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
 import type { PlanId } from '../types';
 import { BOAT_COLORS } from '../../river/scene/boatArt';
 import { SEPIA, brush, feather, flat, granulate, inkDashes, mix, paintForm, smoothPoly, speckle, streaks, type FormOpts, type Pt } from '../../river/scene/boatInk';
+import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
+import type { Person, Skin } from '../../shared/cast/people';
 import { RAKE, VIEWS } from './gardenerDims';
 
 export interface Part {
@@ -128,7 +130,6 @@ function bandPoly(c: Pt[], w0: number, w1: number, seg = 3): number[] {
 
 /* ------------------------------------------------------------------ pigments */
 
-const SKIN = { base: '#EBBA94', light: '#FFE6CB', shade: '#9A5C3E' };
 const LINEN = { base: '#EFE3C6', light: '#FFF8E8', shade: '#8E7E62' };
 const VEST = { base: '#946440', light: '#D8AC82', shade: '#43291A' };
 const APRON = { base: '#D9C48F', light: '#F8ECC6', shade: '#85703F' };
@@ -142,7 +143,6 @@ const CAP: Record<PlanId, { base: string; light: string; shade: string }> = {
   minimum: { base: '#8A7B66', light: '#CFC0A2', shade: '#3C3225' },
   fixed: { base: '#B8A066', light: '#EAD9A0', shade: '#5E4A22' },
 };
-const HAIR = { base: '#7A6048', light: '#C0A07A', shade: '#2E2016' };
 const CORD = '#5A3A22';
 const scarfCol = (id: PlanId) => (id === 'minimum' ? BOAT_COLORS.cash : BOAT_COLORS.invest);
 
@@ -405,244 +405,130 @@ function paintTorsoView(psi: number, q: number, k: number): Part {
 
 /* ------------------------------------------------------------------ the head */
 
-/** the head: a sphere of horizontal radius HR and vertical radius HV centred HC above the neck's base */
-const HC = 12.6;
-const HR = 8.5;
-const HV = 9.3;
-const headRho = (h: number): number => {
-  const t = (h - HC) / HV;
-  const jaw = h < 8.6 ? 0.66 + 0.34 * ss((h - 3.2) / 5.4) : 1;
-  return HR * Math.sqrt(Math.max(0.0004, 1 - t * t)) * jaw;
-};
-/** the part of the surface between azimuths [lo, hi] (from the screen's right round through the viewer to its left) that we can see */
-function visWindow(psi: number, half: number): [number, number] | null {
-  const p = ((psi % TAU) + TAU) % TAU;
-  const lo = Math.max(0, p - half);
-  const hi = Math.min(Math.PI, p + half);
-  if (hi > lo) return [lo, hi];
-  const w = p + half - TAU;
-  if (w > 0) return [0, Math.min(Math.PI, w)];
-  return null;
+/** the height the cap's rim (or the hat's brim) sits at */
+const HAT_H: Record<PlanId, number> = { minimum: 15.6, fixed: 15.8 };
+
+/** one of the cast, in this gardener's cap or hat (a turban is worn instead of it) */
+function paintHeadView(id: PlanId, who: Person, psi: number, q: number, k: number): Part {
+  return part(HEAD_BOX.w, HEAD_BOX.h, HEAD_BOX.px, HEAD_BOX.py, q, (ctx) => {
+    const rnd = new Rand(1810 + id.length * 7 + k);
+    const hat = who.style !== 'turban';
+    const sc = scarfCol(id);
+    // facing away, the peak of the cap is behind the crown: paint it first
+    if (hat && id === 'minimum' && Math.sin(psi) < -0.05) paintPeak(ctx, id, psi, rnd);
+    paintCastHead(ctx, who, psi, rnd, { hat, cloth: { base: sc.hull, light: sc.light, shade: sc.dark } });
+    if (hat) paintHat(ctx, id, psi, rnd);
+  }, 0.4, 51 + id.length + k);
 }
 
-function paintHeadView(id: PlanId, psi: number, q: number, k: number): Part {
+/** the flat cap's short peak */
+function paintPeak(ctx: CanvasRenderingContext2D, id: PlanId, psi: number, rnd: Rand): void {
   const cap = CAP[id];
   const cp = Math.cos(psi);
   const sp = Math.sin(psi);
-  return part(46, 46, 23, 34, q, (ctx) => {
-    const rnd = new Rand(1810 + id.length * 7 + k);
-    const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
-    /** a point on the head: azimuth a from the way it faces, height h; x, y and how squarely it faces the viewer */
-    const hp = (a: number, h: number, r = headRho(h)): SP => ({ x: r * Math.cos(psi + a), y: -h + KA * r * Math.sin(psi + a), vis: Math.sin(psi + a) });
-    // the neck
-    pf(flat([[-2.7, 2], [2.9, 2], [2.7, -5.4], [-2.5, -5.2]]), SKIN.base, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 2, inkW: 0.32, speck: 10 });
-    // facing away, the peak of the cap is behind the crown: paint it first
-    const peakAt = (hr: number): number[] => {
-      const rc = 9.4;
-      const pts: Pt[] = [];
-      for (const [a, b] of [[rc - 1.6, -5.4], [rc + 3.6, -4.6], [rc + 5, -2.4], [rc + 5.5, 0], [rc + 5, 2.4], [rc + 3.6, 4.6], [rc - 1.6, 5.4]] as Array<[number, number]>) {
-        pts.push([a * cp - b * sp, -hr + KA * (a * sp + b * cp)]);
-      }
-      return smoothPoly(pts, 3, true);
-    };
-    const isCap = id === 'minimum';
-    const hr = isCap ? 15.6 : 15.8;
-    if (isCap && sp < -0.05) {
-      pf(peakAt(hr - 0.8), mix(cap.base, '#2E2418', 0.25), { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 3, inkW: 0.42, speck: 20 });
+  const hr = HAT_H[id] - 0.8;
+  const rc = 9.4;
+  const pts: Pt[] = [];
+  for (const [a, b] of [[rc - 1.6, -5.4], [rc + 3.6, -4.6], [rc + 5, -2.4], [rc + 5.5, 0], [rc + 5, 2.4], [rc + 3.6, 4.6], [rc - 1.6, 5.4]] as Array<[number, number]>) {
+    pts.push([a * cp - b * sp, -hr + KA * (a * sp + b * cp)]);
+  }
+  paintForm(ctx, smoothPoly(pts, 3, true), mix(cap.base, '#2E2418', 0.25), rnd, { flip: false, light: cap.light, shade: cap.shade, alpha: 0.97, layers: 3, inkW: 0.42, speck: 20 });
+}
+
+function paintHat(ctx: CanvasRenderingContext2D, id: PlanId, psi: number, rnd: Rand): void {
+  const cap = CAP[id];
+  const cp = Math.cos(psi);
+  const sp = Math.sin(psi);
+  const hr = HAT_H[id];
+  const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
+  if (id === 'minimum') {
+    // a flat tweed cap: a puffed crown, a seam from the button to each panel, a short peak
+    const rx = 10.1;
+    const ry = 8.4;
+    const cx = 1.1 * cp;
+    const cy = -hr + KA * 1.1 * sp;
+    const crown: Pt[] = [];
+    // over the top from the right to the left, then back along the lower rim, which bulges toward the viewer
+    for (let u = 0; u <= 16; u++) {
+      const a = (u / 16) * Math.PI;
+      crown.push([cx + rx * Math.cos(a), cy - ry * Math.sin(a)]);
     }
-    // the nose is behind the head when facing away, but peeks round the edge a little: first, then
-    const noseBase: Array<[number, number, number]> = [[HR - 0.7, 0, 11], [HR + 2.8, 0, 8.4], [HR - 0.3, -1.4, 7.5], [HR - 0.3, 1.4, 7.5]];
-    const noseHull = hull(noseBase.map(([a, b, h]) => [a * cp - b * sp, -h + KA * (a * sp + b * cp)] as Pt));
-    const paintNose = (): void => {
-      if (noseHull.length < 3) return;
-      pf(smoothPoly(noseHull, 3, true), SKIN.base, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 3, inkW: 0.34, speck: 6 });
-      const tip: Pt = [(HR + 2.8) * cp, -8.4 + KA * (HR + 2.8) * sp];
-      const bs: Pt = [(HR - 0.3) * cp + 1.4 * sp, -7.5 - KA * 1.4 * cp + KA * (HR - 0.3) * sp];
-      brush(ctx, [bs, tip], 0.42, '#9A5C3E', 0.5, 0.9);
-      ctx.fillStyle = 'rgba(122,58,44,0.55)';
-      ctx.beginPath();
-      ctx.ellipse(tip[0] - 0.4 * cp, tip[1] + 0.45, 0.45, 0.32, 0, 0, TAU);
-      ctx.fill();
-    };
-    if (sp < 0 && sp > -0.62) paintNose();
-    // the head itself, hair all over
-    const hsH = [3.3, 3.9, 5, 6.5, 8.5, 10.5, 12.6, 14.6, 16.6, 18.4, 19.9, 21, 21.7, 21.95];
-    const L: Pt[] = hsH.map((h) => [-headRho(h), -h]);
-    const R: Pt[] = hsH.map((h) => [headRho(h), -h]);
-    pf(smoothPoly([...L, ...R.reverse()], 3, true), HAIR.base, { light: HAIR.light, shade: HAIR.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.42, speck: 50 });
-    // hair strands at the back and the nape
+    for (let u = 1; u < 16; u++) {
+      const a = (u / 16) * Math.PI;
+      crown.push([cx - rx * Math.cos(a), cy + KA * rx * Math.sin(a)]);
+    }
+    const crownPoly = smoothPoly(crown, 2, true);
+    pf(crownPoly, cap.base, { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.28, inkW: 0.5, speck: 140 });
+    ctx.save();
+    tracePoly(ctx, crownPoly);
+    ctx.clip();
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = i % 3 ? rgba(cap.shade, 0.38) : rgba(cap.light, 0.55);
+      ctx.fillRect(rnd.range(-10, 11), rnd.range(-25, -14), rnd.range(0.3, 0.9), rnd.range(0.2, 0.5));
+    }
+    // the six panels meet at the button on top
+    const apex: Pt = [cx + 0.5 * cp, cy - ry * 0.94 + KA * 0.5 * sp];
     for (let i = 0; i < 6; i++) {
-      const a = Math.PI + (i - 2.5) * 0.28;
-      const pts: SP[] = [hp(a, 15.6), hp(a, 11), hp(a, 6.6)];
-      for (const run of visRuns(pts, 0.1)) brush(ctx, run, 0.3, HAIR.shade, 0.35, 0.9);
+      const b = psi + (i * Math.PI) / 3 + Math.PI / 6;
+      if (Math.sin(b) <= 0.05) continue;
+      const rim: Pt = [cx + rx * Math.cos(b), cy + KA * rx * Math.sin(b)];
+      const mid: Pt = [(apex[0] + rim[0]) / 2 + Math.cos(b) * 0.9, (apex[1] + rim[1]) / 2 - 0.4];
+      brush(ctx, [apex, mid, rim], 0.34, cap.shade, 0.4, 0.9);
     }
-    // the ears
-    for (const s of [-1, 1]) {
-      const b = psi + s * 1.57;
-      const vis = Math.sin(b);
-      if (vis > -0.2) {
-        const r = HR + 0.9;
-        ctx.fillStyle = 'rgba(214,150,120,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(r * Math.cos(b), -HC + 0.6 + KA * r * vis, 0.55 + 1.15 * Math.max(0, vis), 2.3, 0, 0, TAU);
-        ctx.fill();
-      }
+    ctx.fillStyle = rgba(cap.shade, 0.7);
+    ctx.beginPath();
+    ctx.arc(apex[0], apex[1], 0.55, 0, TAU);
+    ctx.fill();
+    // the band round the rim
+    const rimPts: Pt[] = [];
+    for (let u = 0; u <= 12; u++) {
+      const a = (u / 12) * Math.PI;
+      rimPts.push([cx + rx * 0.99 * Math.cos(a), cy + KA * rx * Math.sin(a) - 0.3]);
     }
-    // the face
-    const half = (h: number): number => 0.68 + 0.84 * ss((h - 3.6) / 6.4);
-    const rowsL: Pt[] = [];
-    const rowsR: Pt[] = [];
-    const hsF = [3.4, 4, 5, 6.2, 7.6, 9.2, 10.8, 12.4, 14, 15.6, 17.2];
-    for (const h of hsF) {
-      const w = visWindow(psi, half(h));
-      if (!w) continue;
-      const r = headRho(h);
-      rowsL.push([r * Math.cos(w[1]), -h]);
-      rowsR.push([r * Math.cos(w[0]), -h]);
+    brush(ctx, rimPts, 0.8, mix(cap.base, '#2E2418', 0.3), 0.55, 0.9);
+    ctx.restore();
+    if (sp >= -0.05) paintPeak(ctx, id, psi, rnd);
+  } else {
+    // a wide felt hat with a band in the scarf colour
+    const sc = scarfCol(id);
+    const bry = KA * 15.2;
+    const brim: Pt[] = [];
+    for (let u = 0; u < 28; u++) {
+      const a = (u / 28) * TAU;
+      brim.push([15.2 * Math.cos(a), -hr + bry * Math.sin(a)]);
     }
-    let skin: number[] | null = null;
-    if (rowsL.length >= 3 && Math.max(...rowsR.map((p, i) => p[0] - rowsL[i]![0])) > 1.2) {
-      skin = smoothPoly([...rowsL, ...rowsR.slice().reverse()], 3, true);
-      pf(skin, SKIN.base, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.24, inkW: 0.46, speck: 50 });
-      ctx.save();
-      tracePoly(ctx, skin);
-      ctx.clip();
-      // the shade the cap's peak casts across the brow, and rosy cheeks, blushed wet-in-wet
-      ctx.fillStyle = 'rgba(122,66,44,0.26)';
-      const brow: Pt[] = [];
-      for (const h of [15.8, 14.6, 13.4]) {
-        const w = visWindow(psi, half(h));
-        if (w) brow.push([headRho(h) * Math.cos(w[1]) - 1, -h], [headRho(h) * Math.cos(w[0]) + 1, -h]);
+    pf(smoothPoly(brim, 2, true), cap.base, { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.28, inkW: 0.46, speck: 110 });
+    const arc = (rx2: number, y0: number, up: boolean, n = 10): Pt[] => {
+      const o: Pt[] = [];
+      for (let i = 0; i <= n; i++) {
+        const x = -rx2 + (2 * rx2 * i) / n;
+        const r = Math.sqrt(Math.max(0, 1 - (x / rx2) * (x / rx2)));
+        o.push([x, y0 + (up ? -1 : 1) * KA * rx2 * r]);
       }
-      if (brow.length >= 6) {
-        const top = brow.filter((_, i) => i % 2 === 0);
-        const bot = brow.filter((_, i) => i % 2 === 1);
-        for (let i = 0; i < 3; i++) {
-          tracePoly(ctx, deform(flat([...top, ...bot.reverse()]), rnd, 2, 0.05));
-          ctx.fill();
-        }
-      }
-      ctx.fillStyle = 'rgba(226,116,98,0.24)';
-      for (const s of [-1, 1]) {
-        const p = hp(s * 0.72, 7.8);
-        if (p.vis > 0.08) {
-          for (let i = 0; i < 3; i++) {
-            ctx.beginPath();
-            ctx.ellipse(p.x, p.y, 0.8 + 1.7 * p.vis, 1.5, 0, 0, TAU);
-            ctx.fill();
-          }
-        }
-      }
-      ctx.restore();
+      return o;
+    };
+    const yTop = -hr - 9.6;
+    const crownPts: Pt[] = [...arc(6.9, -hr, false), ...arc(6.3, yTop, true).reverse()];
+    pf(smoothPoly(crownPts, 2, true), mix(cap.base, cap.light, 0.2), { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.28, inkW: 0.46, speck: 90 });
+    // the top of the crown, with the dent pressed along it
+    const topEll: Pt[] = [];
+    for (let u = 0; u < 20; u++) {
+      const a = (u / 20) * TAU;
+      topEll.push([6.3 * Math.cos(a), yTop + KA * 6.3 * Math.sin(a)]);
     }
-    // eyes and brows
-    for (const s of [-1, 1]) {
-      const e = hp(s * 0.36, 11.6, HR * 0.99);
-      if (e.vis > 0.1) {
-        ctx.fillStyle = 'rgba(40,28,22,0.92)';
-        ctx.beginPath();
-        ctx.ellipse(e.x, e.y, 0.2 + 0.4 * e.vis, 0.66, 0, 0, TAU);
-        ctx.fill();
-      }
-      const bp: SP[] = [hp(s * 0.14, 13.5, HR * 0.99), hp(s * 0.4, 13.9, HR * 0.99), hp(s * 0.66, 13.4, HR * 0.99)];
-      for (const run of visRuns(bp, 0.08)) brush(ctx, run, 0.4, '#4A2E20', 0.7, 0.9);
-    }
-    // the nose (in front of the face), the mouth
-    if (sp >= 0) paintNose();
-    const mouth: SP[] = [hp(-0.3, 5.6, HR * 0.99), hp(0, 5.4, HR * 1.0), hp(0.3, 5.6, HR * 0.99)];
-    for (const run of visRuns(mouth, 0.06)) brush(ctx, run, 0.32, '#7A3A2C', 0.6, 0.9);
-    const chin: SP[] = [hp(-0.18, 4, HR * 0.8), hp(0.18, 4, HR * 0.8)];
-    for (const run of visRuns(chin, 0.1)) brush(ctx, run, 0.3, '#9A5C3E', 0.3, 0.9);
-    // the cap or hat
-    if (isCap) {
-      // a flat tweed cap: a puffed crown, a seam from the button to each panel, a short peak
-      const rx = 10.1;
-      const ry = 8.4;
-      const cx = 1.1 * cp;
-      const cy = -hr + KA * 1.1 * sp;
-      const crown: Pt[] = [];
-      // over the top from the right to the left, then back along the lower rim, which bulges toward the viewer
-      for (let u = 0; u <= 16; u++) {
-        const a = (u / 16) * Math.PI;
-        crown.push([cx + rx * Math.cos(a), cy - ry * Math.sin(a)]);
-      }
-      for (let u = 1; u < 16; u++) {
-        const a = (u / 16) * Math.PI;
-        crown.push([cx - rx * Math.cos(a), cy + KA * rx * Math.sin(a)]);
-      }
-      const crownPoly = smoothPoly(crown, 2, true);
-      pf(crownPoly, cap.base, { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.28, inkW: 0.5, speck: 140 });
-      ctx.save();
-      tracePoly(ctx, crownPoly);
-      ctx.clip();
-      for (let i = 0; i < 70; i++) {
-        ctx.fillStyle = i % 3 ? rgba(cap.shade, 0.38) : rgba(cap.light, 0.55);
-        ctx.fillRect(rnd.range(-10, 11), rnd.range(-25, -14), rnd.range(0.3, 0.9), rnd.range(0.2, 0.5));
-      }
-      // the six panels meet at the button on top
-      const apex: Pt = [cx + 0.5 * cp, cy - ry * 0.94 + KA * 0.5 * sp];
-      for (let i = 0; i < 6; i++) {
-        const b = psi + (i * Math.PI) / 3 + Math.PI / 6;
-        if (Math.sin(b) <= 0.05) continue;
-        const rim: Pt = [cx + rx * Math.cos(b), cy + KA * rx * Math.sin(b)];
-        const mid: Pt = [(apex[0] + rim[0]) / 2 + Math.cos(b) * 0.9, (apex[1] + rim[1]) / 2 - 0.4];
-        brush(ctx, [apex, mid, rim], 0.34, cap.shade, 0.4, 0.9);
-      }
-      ctx.fillStyle = rgba(cap.shade, 0.7);
-      ctx.beginPath();
-      ctx.arc(apex[0], apex[1], 0.55, 0, TAU);
-      ctx.fill();
-      // the band round the rim
-      const rimPts: Pt[] = [];
-      for (let u = 0; u <= 12; u++) {
-        const a = (u / 12) * Math.PI;
-        rimPts.push([cx + rx * 0.99 * Math.cos(a), cy + KA * rx * Math.sin(a) - 0.3]);
-      }
-      brush(ctx, rimPts, 0.8, mix(cap.base, '#2E2418', 0.3), 0.55, 0.9);
-      ctx.restore();
-      if (sp >= -0.05) pf(peakAt(hr - 0.8), mix(cap.base, '#2E2418', 0.25), { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 3, inkW: 0.42, speck: 20 });
-    } else {
-      // a wide felt hat with a band in the scarf colour
-      const sc = scarfCol(id);
-      const bry = KA * 15.2;
-      const brim: Pt[] = [];
-      for (let u = 0; u < 28; u++) {
-        const a = (u / 28) * TAU;
-        brim.push([15.2 * Math.cos(a), -hr + bry * Math.sin(a)]);
-      }
-      pf(smoothPoly(brim, 2, true), cap.base, { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.28, inkW: 0.46, speck: 110 });
-      const arc = (rx2: number, y0: number, up: boolean, n = 10): Pt[] => {
-        const o: Pt[] = [];
-        for (let i = 0; i <= n; i++) {
-          const x = -rx2 + (2 * rx2 * i) / n;
-          const r = Math.sqrt(Math.max(0, 1 - (x / rx2) * (x / rx2)));
-          o.push([x, y0 + (up ? -1 : 1) * KA * rx2 * r]);
-        }
-        return o;
-      };
-      const yTop = -hr - 9.6;
-      const crownPts: Pt[] = [...arc(6.9, -hr, false), ...arc(6.3, yTop, true).reverse()];
-      pf(smoothPoly(crownPts, 2, true), mix(cap.base, cap.light, 0.2), { light: cap.light, shade: cap.shade, alpha: 0.97, layers: 4, amp: 0.025, lightA: 0.3, shadeA: 0.28, inkW: 0.46, speck: 90 });
-      // the top of the crown, with the dent pressed along it
-      const topEll: Pt[] = [];
-      for (let u = 0; u < 20; u++) {
-        const a = (u / 20) * TAU;
-        topEll.push([6.3 * Math.cos(a), yTop + KA * 6.3 * Math.sin(a)]);
-      }
-      pf(smoothPoly(topEll, 2, true), mix(cap.base, cap.light, 0.4), { light: cap.light, shade: cap.shade, alpha: 0.9, layers: 2, inkW: 0.3, speck: 30 });
-      const dent: Pt[] = [];
-      for (let a = -4.6; a <= 4.6; a += 2.3) dent.push([a * cp, yTop + KA * a * sp]);
-      brush(ctx, dent, 0.7, cap.shade, 0.35, 0.9);
-      // the band
-      const bandPts: Pt[] = [...arc(6.95, -hr - 0.3, false), ...arc(6.8, -hr - 3.4, false).reverse()];
-      ctx.save();
-      tracePoly(ctx, smoothPoly(crownPts, 2, true));
-      ctx.clip();
-      pf(smoothPoly(bandPts, 2, true), sc.hull, { light: sc.light, shade: sc.dark, alpha: 0.95, layers: 3, inkW: 0.34, speck: 14, ink: '#1F3A2A' });
-      brush(ctx, [[-3.6, yTop + 0.8], [-1.8, yTop + 0.2]], 0.6, '#FFF8D4', 0.5, 0.9);
-      ctx.restore();
-    }
-  }, 0.4, 51 + id.length + k);
+    pf(smoothPoly(topEll, 2, true), mix(cap.base, cap.light, 0.4), { light: cap.light, shade: cap.shade, alpha: 0.9, layers: 2, inkW: 0.3, speck: 30 });
+    const dent: Pt[] = [];
+    for (let a = -4.6; a <= 4.6; a += 2.3) dent.push([a * cp, yTop + KA * a * sp]);
+    brush(ctx, dent, 0.7, cap.shade, 0.35, 0.9);
+    // the band
+    const bandPts: Pt[] = [...arc(6.95, -hr - 0.3, false), ...arc(6.8, -hr - 3.4, false).reverse()];
+    ctx.save();
+    tracePoly(ctx, smoothPoly(crownPts, 2, true));
+    ctx.clip();
+    pf(smoothPoly(bandPts, 2, true), sc.hull, { light: sc.light, shade: sc.dark, alpha: 0.95, layers: 3, inkW: 0.34, speck: 14, ink: '#1F3A2A' });
+    brush(ctx, [[-3.6, yTop + 0.8], [-1.8, yTop + 0.2]], 0.6, '#FFF8D4', 0.5, 0.9);
+    ctx.restore();
+  }
 }
 
 /* ------------------------------------------------------------------ the scarf */
@@ -796,11 +682,11 @@ function paintTails(F: boolean, id: PlanId, q: number): Part {
 }
 
 
-function paintArm(F: boolean, q: number): { upper: Part; fore: Part; elbow: Part } {
+function paintArm(S: Skin, F: boolean, q: number): { upper: Part; fore: Part; elbow: Part } {
   const rnd = new Rand(1840);
   const upper = part(36, 14, 6, 7, q, (ctx) => {
     // the skin below the rolled cuff, then the linen sleeve over it, then the roll itself
-    paintForm(ctx, limbPoly(25, 4.8, 4.6, 0), SKIN.base, rnd, { flip: F, light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 2, inkW: 0.38, speck: 20 });
+    paintForm(ctx, limbPoly(25, 4.8, 4.6, 0), S.base, rnd, { flip: F, light: S.light, shade: S.shade, alpha: 0.96, layers: 2, inkW: 0.38, speck: 20 });
     paintForm(ctx, limbPoly(18.4, 7.6, 6.6, 0.2), LINEN.base, rnd, { flip: F, light: LINEN.light, shade: LINEN.shade, alpha: 0.97, layers: 3, lightA: 0.3, inkW: 0.45, speck: 60 });
     brush(ctx, [[2, 1.5], [9, 1.7], [17, 1.1]], 1, LINEN.shade, 0.22, 0.9);
     brush(ctx, [[2, -1.8], [9, -2.1], [16, -1.4]], 0.55, '#FFFFFF', 0.4, 0.9);
@@ -809,9 +695,9 @@ function paintArm(F: boolean, q: number): { upper: Part; fore: Part; elbow: Part
     brush(ctx, [[19.6, -3.8], [19.8, 3.9]], 0.3, LINEN.shade, 0.4, 0.9);
   }, 0.5, 81);
   const fore = part(40, 14, 6, 7, q, (ctx) => {
-    paintForm(ctx, limbPoly(22, 5.6, 4.7, 0.15), SKIN.base, rnd, { flip: F, light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 3, inkW: 0.4, speck: 40 });
-    brush(ctx, [[2, 1.2], [9, 1.3], [17, 0.9]], 0.9, '#B0705A', 0.3, 0.9);
-    brush(ctx, [[2.5, -1.2], [9, -1.3], [17, -0.9]], 0.5, '#FFF0DC', 0.4, 0.9);
+    paintForm(ctx, limbPoly(22, 5.6, 4.7, 0.15), S.base, rnd, { flip: F, light: S.light, shade: S.shade, alpha: 0.96, layers: 3, inkW: 0.4, speck: 40 });
+    brush(ctx, [[2, 1.2], [9, 1.3], [17, 0.9]], 0.9, mix(S.base, S.shade, 0.6), 0.3, 0.9);
+    brush(ctx, [[2.5, -1.2], [9, -1.3], [17, -0.9]], 0.5, S.light, 0.5, 0.9);
     // glove: a cuff and a fist in tan canvas, the fingers curled
     paintForm(ctx, flat([[18.4, -3.9], [23.4, -3.7], [23.6, 3.9], [18.6, 4.1]]), mix(GLOVE.base, '#8A5E2A', 0.3), rnd, { flip: F, light: GLOVE.light, shade: GLOVE.shade, alpha: 0.97, layers: 3, inkW: 0.4, speck: 16 });
     const fist = smoothPoly([[22.6, -3.8], [26, -4.6], [30, -4], [32.2, -1.6], [32.4, 1.4], [30.2, 3.8], [26, 4.4], [22.6, 3.7]], 3, true);
@@ -822,7 +708,7 @@ function paintArm(F: boolean, q: number): { upper: Part; fore: Part; elbow: Part
   const elbow = part(14, 14, 7, 7, q, (ctx) => {
     const c: Pt[] = [];
     for (let i = 0; i < 12; i++) c.push([3.6 * Math.cos((i / 12) * Math.PI * 2), 3.6 * Math.sin((i / 12) * Math.PI * 2)]);
-    paintForm(ctx, smoothPoly(c, 2, true), SKIN.base, rnd, { flip: F, light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 3, inkW: 0.36, speck: 12 });
+    paintForm(ctx, smoothPoly(c, 2, true), S.base, rnd, { flip: F, light: S.light, shade: S.shade, alpha: 0.96, layers: 3, inkW: 0.36, speck: 12 });
   }, 0.5, 83);
   return { upper, fore, elbow };
 }
@@ -928,8 +814,8 @@ function paintRake(F: boolean, q: number): Part {
 
 
 
-function paintSet(id: PlanId, q: number, shared: { torso: Part[]; boot: Part[] }): Sprites {
-  const arm = paintArm(false, q);
+function paintSet(id: PlanId, who: Person, q: number, shared: { torso: Part[]; boot: Part[] }): Sprites {
+  const arm = paintArm(who.skin, false, q);
   const leg = paintLeg(false, q);
   const sh = paintShears(false, q);
   const cool = '40,34,70';
@@ -937,7 +823,7 @@ function paintSet(id: PlanId, q: number, shared: { torso: Part[]; boot: Part[] }
   return {
     torso: shared.torso,
     boot: shared.boot,
-    head: views((psi, k) => paintHeadView(id, psi, q, k)),
+    head: views((psi, k) => paintHeadView(id, who, psi, q, k)),
     scarf: views((psi, k) => paintScarfView(id, psi, q, k)),
     tails: paintTails(false, id, q),
     upper: arm.upper,
@@ -960,9 +846,9 @@ function paintSet(id: PlanId, q: number, shared: { torso: Part[]; boot: Part[] }
 const cache = new Map<string, Sprites>();
 const sharedCache = new Map<number, { torso: Part[]; boot: Part[] }>();
 
-/** The painted parts for one plan at one quality; built once and shared. */
-export function buildGardenerSet(id: PlanId, q: number): Sprites {
-  const key = `${id}@${q}`;
+/** The painted parts for one plan's gardener (who it is today, and the plan's clothes) at one quality; built once and shared. */
+export function buildGardenerSet(id: PlanId, who: Person, q: number): Sprites {
+  const key = `${id}:${who.id}@${q}`;
   let s = cache.get(key);
   if (!s) {
     let sh = sharedCache.get(q);
@@ -971,7 +857,7 @@ export function buildGardenerSet(id: PlanId, q: number): Sprites {
       sh = { torso: views((psi, k) => paintTorsoView(psi, q, k)), boot: views((psi, k) => paintBootView(psi, q, k)) };
       sharedCache.set(q, sh);
     }
-    s = paintSet(id, q, sh);
+    s = paintSet(id, who, q, sh);
     cache.set(key, s);
   }
   return s;

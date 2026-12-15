@@ -13,6 +13,8 @@
  */
 import { Rand } from '../../scene/prng';
 import { deform, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
+import { paintCastHead } from '../../shared/cast/head';
+import type { Person, Skin } from '../../shared/cast/people';
 import type { BoatId } from '../types';
 import { PAPER, SEPIA, brush, feather, flat, granulate, inkDashes, mix, paintForm, smoothPoly, speckle, spriteCtx, streaks, type Pt } from './boatInk';
 
@@ -60,11 +62,11 @@ export interface RowerSet {
   head: Record<BoatId, Part>;
   tails: Record<BoatId, Part>;
   upper: Record<BoatId, Part>;
-  fore: Part;
+  fore: Record<BoatId, Part>;
   thigh: Part;
   shin: Part;
   upperFar: Record<BoatId, Part>;
-  foreFar: Part;
+  foreFar: Record<BoatId, Part>;
   oars: Record<BoatId, Part>;
   /** the same oars cooled and paler, for the length of blade that is under the water */
   oarsWet: Record<BoatId, Part>;
@@ -114,7 +116,7 @@ function limbPoly(len: number, w0: number, w1: number, bow = 0): number[] {
 const WOOD = { base: '#D2AC7A', light: '#F8E6B8', shade: '#6A4830' };
 const INTERIOR = { light: '#C39C70', mid: '#98714B', dark: '#5C402D' };
 const IRON = { base: '#4B505A', light: '#A4ABB8', shade: '#1B1D25' };
-const SKIN = { base: '#EBBA94', light: '#FFE6CB', shade: '#9A5C3E' };
+
 const TROUSER = { base: '#6F879C', light: '#BCCEDC', shade: '#2E3E56' };
 const STRAW = { base: '#E4C47C', light: '#FBEBB6', shade: '#8A6226' };
 const WATER_TEAL = '#1D4E63';
@@ -615,22 +617,28 @@ function paintTorso(id: BoatId, q: number): Part {
   }, 0.4, 31 + id.length);
 }
 
-function paintRowerLimbs(q: number): Pick<RowerSet, 'fore' | 'thigh' | 'shin' | 'foreFar'> {
+/** the bare forearm and hand on the oar, from the rolled cuff */
+function paintFore(S: Skin, q: number): Part {
   const rnd = new Rand(779);
   const F = true;
-  const fore = part(22, 10, 3, 5, q, (ctx) => {
-    paintForm(ctx, limbPoly(12.6, 3.9, 3.0, 0.15), SKIN.base, rnd, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 3, flip: F, inkW: 0.4, speck: 40 });
+  return part(22, 10, 3, 5, q, (ctx) => {
+    paintForm(ctx, limbPoly(12.6, 3.9, 3.0, 0.15), S.base, rnd, { light: S.light, shade: S.shade, alpha: 0.96, layers: 3, flip: F, inkW: 0.4, speck: 40 });
     // a warm darker pass on the underside of the forearm, and a lit top
-    brush(ctx, [[2, 1.2], [7, 1.3], [12, 0.9]], 0.9, '#B0705A', 0.3, 0.9);
-    brush(ctx, [[2.5, -1.2], [7, -1.3], [11.5, -0.9]], 0.55, '#FFF0DC', 0.4, 0.9);
+    brush(ctx, [[2, 1.2], [7, 1.3], [12, 0.9]], 0.9, mix(S.base, S.shade, 0.6), 0.3, 0.9);
+    brush(ctx, [[2.5, -1.2], [7, -1.3], [11.5, -0.9]], 0.55, S.light, 0.5, 0.9);
     // rolled sleeve cuff, a wash in cream
     paintForm(ctx, flat([[-0.5, -2.5], [2.7, -2.5], [2.7, 2.5], [-0.5, 2.5]]), '#F2E7D0', rnd, { light: '#FFFDF2', shade: '#8A7860', alpha: 0.95, layers: 2, flip: F, ink: '#3A2E24', inkA: 0.5, inkW: 0.32, speck: 12 });
     // hand
-    paintForm(ctx, smoothPoly([[12, -1.7], [14.2, -1.9], [15.8, -0.4], [15, 1.7], [12.6, 1.9]], 3, true), SKIN.base, rnd, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 2, flip: F, inkW: 0.36, speck: 10 });
+    paintForm(ctx, smoothPoly([[12, -1.7], [14.2, -1.9], [15.8, -0.4], [15, 1.7], [12.6, 1.9]], 3, true), S.base, rnd, { light: S.light, shade: S.shade, alpha: 0.96, layers: 2, flip: F, inkW: 0.36, speck: 10 });
     // fingers curled round the handle, and the thumb
-    for (let k = 0; k < 3; k++) brush(ctx, [[13.6 + k * 0.8, -1.5 + k * 0.1], [14.6 + k * 0.7, -0.4 + k * 0.5], [14.2 + k * 0.7, 0.9 + k * 0.35]], 0.22, '#7A3E2C', 0.4, 0.9);
-    brush(ctx, [[12.4, -1.4], [13.6, -1.8], [14.8, -1.5]], 0.34, '#FFF0DC', 0.4, 0.9);
+    for (let k = 0; k < 3; k++) brush(ctx, [[13.6 + k * 0.8, -1.5 + k * 0.1], [14.6 + k * 0.7, -0.4 + k * 0.5], [14.2 + k * 0.7, 0.9 + k * 0.35]], 0.22, S.line, 0.5, 0.9);
+    brush(ctx, [[12.4, -1.4], [13.6, -1.8], [14.8, -1.5]], 0.34, S.light, 0.5, 0.9);
   }, 0.5, 41);
+}
+
+function paintRowerLegs(q: number): Pick<RowerSet, 'thigh' | 'shin'> {
+  const rnd = new Rand(1779);
+  const F = true;
   const thigh = part(24, 11, 4, 5.5, q, (ctx) => {
     paintForm(ctx, limbPoly(15.2, 7.4, 5.8, -0.2), TROUSER.base, rnd, { light: TROUSER.light, shade: TROUSER.shade, alpha: 0.96, layers: 4, flip: F, lightA: 0.3, shadeA: 0.28, inkW: 0.5, speck: 70 });
     brush(ctx, [[3, 1.8], [9, 2.2], [14, 1.4]], 1.4, '#2E3E56', 0.25, 0.9);
@@ -643,7 +651,7 @@ function paintRowerLimbs(q: number): Pick<RowerSet, 'fore' | 'thigh' | 'shin' | 
     paintForm(ctx, smoothPoly([[13.6, -2.6], [17.6, -2.8], [21.4, -1.6], [22, 1.4], [18, 2.8], [13.2, 2.6]], 3, true), '#6E4B35', rnd, { light: '#CBA27C', shade: '#2A1A10', alpha: 0.97, layers: 3, flip: F, inkW: 0.5, speck: 20 });
     brush(ctx, [[14, 2.4], [18, 2.7], [21.4, 1.6]], 0.5, '#1E120A', 0.5, 0.9);
   }, 0.7, 43);
-  return { fore, thigh, shin, foreFar: tinted(fore, '40,34,70', 0.3) };
+  return { thigh, shin };
 }
 
 function paintUpper(id: BoatId, q: number): Part {
@@ -657,51 +665,28 @@ function paintUpper(id: BoatId, q: number): Part {
   }, 0.6, 44 + id.length);
 }
 
-function paintHead(id: BoatId, q: number): { head: Part; tails: Part } {
+/** the cast's head (src/shared/cast/head.ts) at the rower's size, and where its neck sits above the rower's */
+const HEAD_K = 0.55;
+const HEAD_LIFT = -0.9;
+
+function paintHead(id: BoatId, who: Person, q: number): { head: Part; tails: Part } {
+  // (a turban is worn instead of the straw hat)
+  const hat = who.style !== 'turban';
   const col = BOAT_COLORS[id];
   const rnd = new Rand(888 + id.length * 3);
   const F = true;
   // pivot at the base of the neck; the face looks to +x (toward the stern, where a rower faces)
   const head = part(32, 30, 16, 25, q, (ctx) => {
-    // neck
-    paintForm(ctx, flat([[-1.9, 1.5], [2.4, 1.5], [2.2, -3.4], [-1.7, -3.2]]), SKIN.base, rnd, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 2, flip: F, inkW: 0.32, speck: 10 });
-    brush(ctx, [[-1.2, -2], [-0.8, 0.8]], 1.1, '#9A5C3E', 0.3, 0.9);
+    // one of the cast, at this rig's size: painted facing the screen's left, as the mirrored rower is seen, so the light
+    // stays on the upper left
+    ctx.save();
+    ctx.translate(0, HEAD_LIFT);
+    ctx.scale(-HEAD_K, HEAD_K);
+    paintCastHead(ctx, who, Math.PI, rnd, { hat, cloth: { base: col.scarf, light: col.light, shade: col.dark } });
+    ctx.restore();
     // scarf knot and collar in the boat colour
     paintForm(ctx, smoothPoly([[-3.6, 0.6], [3.4, 0.8], [4.2, -1.4], [3, -3.1], [-2.8, -2.9], [-4, -1.4]], 3, true), col.scarf, rnd, { light: col.light, shade: col.dark, alpha: 0.96, layers: 3, flip: F, inkW: 0.42, speck: 18 });
-    // head
-    const face = smoothPoly([[-3.8, -9.6], [-1.4, -12.6], [2.6, -12.6], [4.8, -10.2], [5.4, -7.8], [6.8, -6.6], [5.2, -5.6], [4.8, -3.8], [2.4, -2.9], [-1.4, -3.4], [-4.2, -5.8]], 4, true);
-    paintForm(ctx, face, SKIN.base, rnd, { light: SKIN.light, shade: SKIN.shade, alpha: 0.96, layers: 4, amp: 0.025, flip: F, lightA: 0.3, shadeA: 0.24, inkW: 0.46, speck: 50 });
-    // hair at the back of the head (to -x), under the hat
-    paintForm(ctx, smoothPoly([[-4.2, -5.6], [-3.9, -10.4], [-1.2, -12.9], [0.2, -11], [-1, -8.4], [-2.4, -5]], 3, true), '#6B4A30', rnd, { light: '#B58A60', shade: '#2A1A10', alpha: 0.96, layers: 2, flip: F, inkW: 0.36, speck: 20 });
-    brush(ctx, [[-3.4, -6], [-3.2, -9.4], [-1.6, -11.8]], 0.4, '#2A1A10', 0.4, 0.9);
-    // the shadow the hat brim casts across the forehead and eye
-    ctx.save();
-    tracePoly(ctx, face);
-    ctx.clip();
-    ctx.fillStyle = 'rgba(122,66,44,0.28)';
-    for (let i = 0; i < 3; i++) {
-      tracePoly(ctx, deform(flat([[-5, -11], [7, -11.3], [7, -8.6], [3.2, -8.4], [-1, -9.6], [-5, -9.2]]), rnd, 2, 0.05));
-      ctx.fill();
-    }
-    // warm cheek, blushed wet-in-wet
-    ctx.fillStyle = 'rgba(226,120,100,0.22)';
-    for (let i = 0; i < 3; i++) {
-      tracePoly(ctx, deform(flat([[2.2, -6.9], [4.4, -7.1], [4.8, -5.3], [3, -4.7], [1.8, -5.6]]), rnd, 3, 0.15));
-      ctx.fill();
-    }
-    ctx.restore();
-    // ear, eye, brow, nose shadow, mouth: a few quick marks
-    ctx.fillStyle = 'rgba(190,112,90,0.7)';
-    ctx.beginPath();
-    ctx.ellipse(-0.6, -7.3, 1.1, 1.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    brush(ctx, [[-1.1, -8.2], [-0.4, -7.2], [-0.8, -6.3]], 0.3, '#7A3E2C', 0.45, 0.9);
-    ctx.fillStyle = 'rgba(40,28,22,0.9)';
-    ctx.beginPath();
-    ctx.ellipse(3.7, -8.15, 0.46, 0.52, 0, 0, Math.PI * 2);
-    ctx.fill();
-    brush(ctx, [[2.8, -9.3], [3.8, -9.5], [4.8, -9.1]], 0.38, '#4A2E20', 0.7, 0.9);
-    brush(ctx, [[3.9, -4.9], [4.8, -5]], 0.3, '#7A3A2C', 0.5, 0.9);
+    if (!hat) return;
     // straw hat: wide brim, domed crown, a band in the boat colour
     const brim = smoothPoly([[-9.4, -11.2], [-4, -13.1], [4.6, -13.2], [10.4, -11.4], [4.4, -9.8], [-4.2, -9.9]], 4, true);
     paintForm(ctx, brim, STRAW.base, rnd, { light: STRAW.light, shade: STRAW.shade, alpha: 0.96, layers: 4, amp: 0.025, flip: F, lightA: 0.32, shadeA: 0.26, inkW: 0.44, speck: 70 });
@@ -755,8 +740,11 @@ function paintHead(id: BoatId, q: number): { head: Part; tails: Part } {
 
 /* ---------------------------------------------------------------- set */
 
-export function buildRowerSet(q: number): RowerSet {
-  const limbs = paintRowerLimbs(q);
+/** the painted rowers (who they are today, in their boats' colours) and their boats */
+export function buildRowerSet(cast: Record<BoatId, Person>, q: number): RowerSet {
+  const legs = paintRowerLegs(q);
+  const fore = {} as Record<BoatId, Part>;
+  const foreFar = {} as Record<BoatId, Part>;
   const torso = {} as Record<BoatId, Part>;
   const head = {} as Record<BoatId, Part>;
   const tails = {} as Record<BoatId, Part>;
@@ -767,7 +755,10 @@ export function buildRowerSet(q: number): RowerSet {
   const hullBack = {} as Record<BoatId, HTMLCanvasElement>;
   const hullFront = {} as Record<BoatId, HTMLCanvasElement>;
   for (const id of ['cash', 'savings', 'invest'] as BoatId[]) {
-    const h = paintHead(id, q);
+    const who = cast[id];
+    const h = paintHead(id, who, q);
+    fore[id] = paintFore(who.skin, q);
+    foreFar[id] = tinted(fore[id]!, '40,34,70', 0.3);
     head[id] = h.head;
     tails[id] = h.tails;
     torso[id] = paintTorso(id, q);
@@ -778,5 +769,5 @@ export function buildRowerSet(q: number): RowerSet {
     hullBack[id] = paintHullBack(id, q);
     hullFront[id] = paintHullFront(id, q);
   }
-  return { q, ...limbs, torso, head, tails, upper, upperFar, oars, oarsWet, hullBack, hullFront };
+  return { q, ...legs, fore, foreFar, torso, head, tails, upper, upperFar, oars, oarsWet, hullBack, hullFront };
 }

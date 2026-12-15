@@ -10,6 +10,7 @@
  * own eased path, so a director changing its mind never snaps anything: the figure finishes or blends out of what it
  * was doing. Turning round is a few pivot steps through a three-quarter view; feet never slide.
  */
+import type { Person } from '../../shared/cast/people';
 import type { LoanId } from '../types';
 import { DIM, FOREARM, KAPPA, VIEWS } from '../../vine/scene/gardenerDims';
 import { Gait, STANCE, type FollowGoal, type GaitGoal } from '../../snow/scene/climberGait';
@@ -129,10 +130,10 @@ export class Figure {
   private snapElbows = true;
   private readonly cache = new Cached();
 
-  constructor(role: Role, id: LoanId, q: number, x: number, y: number, yaw: number, seed: number) {
+  constructor(role: Role, id: LoanId, who: Person, q: number, x: number, y: number, yaw: number, seed: number) {
     this.role = role;
     this.id = id;
-    this.set = buildCrewSet(role, id, q);
+    this.set = buildCrewSet(role, id, who, q);
     this.seed = seed;
     this.gait = new Gait(x, y / KAPPA, yaw);
     this.yaw.snap(yaw);

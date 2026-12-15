@@ -20,6 +20,7 @@ import type { Carter, CarterIntent, CreateCarter } from './crewApi';
 import { EXIT, JUNCTION, ROAD_FAR, depthScale, type Pt } from './geom';
 import { Figure, type W3 } from './figure';
 import { Cached, r4 } from './cache';
+import type { Person } from '../../shared/cast/people';
 import type { LoanId } from '../types';
 
 const INK = '#3B2A22';
@@ -267,7 +268,7 @@ class CarterImpl implements Carter {
   private watchPhase = Math.random() * 10;
   private leaving = false;
 
-  constructor(id: LoanId, start: Pt, q: number, seed: number) {
+  constructor(id: LoanId, who: Person, start: Pt, q: number, seed: number) {
     this.id = id;
     const out = id === 'a' ? -1 : 1;
     // on the road the cart comes down toward us; already in the lane it faces along it toward the exit
@@ -275,7 +276,7 @@ class CarterImpl implements Carter {
     const heading: G = onRoad ? { x: 0, d: 1 } : { x: out, d: 0 };
     this.cart = new Cart(start, heading, seed);
     const hit = this.cart.hitch();
-    this.fig = new Figure('carter', id, q, hit.x, hit.d * KAPPA, Math.atan2(heading.d, heading.x), seed);
+    this.fig = new Figure('carter', id, who, q, hit.x, hit.d * KAPPA, Math.atan2(heading.d, heading.x), seed);
     this.cart.shaft.snap(HELD_H);
     this.fig.placeAt(hit.x, hit.d * KAPPA, Math.atan2(heading.d, heading.x), { hands: this.cart.shaftEnds() });
   }
@@ -454,7 +455,7 @@ class CarterImpl implements Carter {
   }
 }
 
-export const createCarter: CreateCarter = (id: LoanId, start: Pt, spriteQ: number): Carter => new CarterImpl(id, start, Math.max(1, spriteQ), 300 + Math.floor(Math.abs(start.x * 7 + start.y * 13)) % 997);
+export const createCarter: CreateCarter = (id: LoanId, who: Person, start: Pt, spriteQ: number): Carter => new CarterImpl(id, who, start, Math.max(1, spriteQ), 300 + Math.floor(Math.abs(start.x * 7 + start.y * 13)) % 997);
 
 /** the carts come down this road (exported for the scene's route) */
 export const ROUTE = { from: ROAD_FAR, via: JUNCTION };
