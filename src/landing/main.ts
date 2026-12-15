@@ -1,3 +1,4 @@
+import '../i18n/page';
 import '@fontsource/libre-caslon-display';
 import '@fontsource/libre-caslon-text/400.css';
 import '@fontsource/libre-caslon-text/400-italic.css';
@@ -7,6 +8,7 @@ import '../styles/landing.css';
 import { startHero } from './hero';
 import { DEMOS, type Demo } from './demos';
 import { TOPICS } from './catalog';
+import { askLanguage, language, t } from '../i18n';
 
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const hero = document.getElementById('hero') as HTMLElement;
@@ -53,6 +55,17 @@ document.addEventListener('pointerdown', (e) => {
   if (menu.dataset.open === '1' && !menu.contains(e.target as Node)) setMenu(false);
 });
 
+// the language card (src/i18n/cardHtml.ts): the item shows the language the site is in, in its own name
+const langItem = document.getElementById('menu-language') as HTMLButtonElement;
+document.getElementById('menu-language-name')!.textContent = language.name;
+document.getElementById('menu-language-name')!.lang = language.code;
+langItem.addEventListener('click', () => {
+  // (focus back on the menu's button, where the visitor came from, once the card closes)
+  menuButton.focus({ preventScroll: true });
+  setMenu(false);
+  askLanguage();
+});
+
 /* ---------- demonstrations list (data driven) ---------- */
 
 const ARROW =
@@ -97,7 +110,7 @@ function entry(d: Demo): HTMLLIElement {
       <h4 class="demo-title"></h4>
       <p class="demo-concept"></p>
       <p class="demo-summary"></p>
-      <span class="demo-cta"><span>Open the demonstration</span>${d.theme === 'river' ? WAVE_ARROW : d.theme === 'vine' ? TENDRIL_ARROW : d.theme === 'snow' ? SNOWBALL_ARROW : ARROW}</span>
+      <span class="demo-cta"><span>${t`Open the demonstration`}</span>${d.theme === 'river' ? WAVE_ARROW : d.theme === 'vine' ? TENDRIL_ARROW : d.theme === 'snow' ? SNOWBALL_ARROW : ARROW}</span>
     </div>`;
   if (d.theme === 'vine') li.insertAdjacentHTML('afterbegin', `<div class="vine-leaves" aria-hidden="true">${LEAVES}</div>`);
   if (d.theme === 'snow') li.insertAdjacentHTML('afterbegin', `<div class="snow-birds" aria-hidden="true">${SNOW_BIRDS}</div>`);
@@ -110,14 +123,14 @@ function entry(d: Demo): HTMLLIElement {
 
 /* grouped under their topic (catalog.ts), in the catalog's order */
 const list = document.getElementById('demo-list')!;
-for (const t of TOPICS) {
-  const group = DEMOS.filter((d) => d.topic === t.id);
+for (const topic of TOPICS) {
+  const group = DEMOS.filter((d) => d.topic === topic.id);
   if (group.length === 0) continue;
   const section = document.createElement('section');
   section.className = 'topic';
-  section.setAttribute('aria-labelledby', `topic-${t.id}`);
-  section.innerHTML = `<h3 class="topic-h" id="topic-${t.id}"></h3><ul class="demo-list"></ul>`;
-  section.querySelector('.topic-h')!.textContent = t.heading;
+  section.setAttribute('aria-labelledby', `topic-${topic.id}`);
+  section.innerHTML = `<h3 class="topic-h" id="topic-${topic.id}"></h3><ul class="demo-list"></ul>`;
+  section.querySelector('.topic-h')!.textContent = topic.heading;
   const ul = section.querySelector('.demo-list')!;
   for (const d of group) ul.append(entry(d));
   list.append(section);

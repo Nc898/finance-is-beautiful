@@ -23,6 +23,8 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: 'test-results/results.json' }]],
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // the visitor has chosen English, so the first-visit language card stays shut (languages.spec.ts opens it)
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'fib-lang', value: 'en' }] }] },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

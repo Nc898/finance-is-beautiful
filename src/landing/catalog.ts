@@ -6,6 +6,8 @@
  * Adding a demonstration: one entry here (and its painter in demos.ts). A new topic: one entry in TOPICS.
  */
 
+import { t } from '../i18n';
+
 export type TopicId = 'investing' | 'debt' | 'inflation';
 
 export interface Topic {
@@ -16,9 +18,9 @@ export interface Topic {
 
 /** in the order they appear on the landing page */
 export const TOPICS: Topic[] = [
-  { id: 'investing', heading: 'Investing' },
-  { id: 'debt', heading: 'Loans and debt' },
-  { id: 'inflation', heading: 'Prices and inflation' },
+  { id: 'investing', heading: t`Investing` },
+  { id: 'debt', heading: t`Loans and debt` },
+  { id: 'inflation', heading: t`Prices and inflation` },
 ];
 
 export interface CatalogEntry {
@@ -45,81 +47,81 @@ export interface CatalogEntry {
 export const CATALOG: CatalogEntry[] = [
   {
     slug: 'time-to-grow',
-    title: 'Time to Grow',
+    title: t`Time to Grow`,
     href: './time-to-grow.html',
     topic: 'investing',
-    concept: 'Compound growth',
-    summary: 'Money invested earlier has more years to earn on its own earnings.',
+    concept: t`Compound growth`,
+    summary: t`Money invested earlier has more years to earn on its own earnings.`,
     tags: ['compound interest', 'saving', 'retirement', 'starting early', 'returns'],
     theme: 'grove',
   },
   {
     slug: 'low-hanging-fruit',
-    title: 'Low-Hanging Fruit',
+    title: t`Low-Hanging Fruit`,
     href: './low-hanging-fruit.html',
     topic: 'investing',
-    concept: 'Employer match',
-    summary: 'Saving enough to get the full match is free money, and a year you miss can’t be made up.',
+    concept: t`Employer match`,
+    summary: t`Saving enough to get the full match is free money, and a year you miss can’t be made up.`,
     tags: ['401(k)', '401k', 'retirement', 'workplace plan', 'saving', 'free money'],
     theme: 'orchard',
   },
   {
     slug: 'weather-the-storm',
-    title: 'Weather the Storm',
+    title: t`Weather the Storm`,
     href: './weather-the-storm.html',
     topic: 'investing',
-    concept: 'Diversification',
-    summary: 'Owning many industries narrows the range of outcomes, and most single industries end up behind the market.',
+    concept: t`Diversification`,
+    summary: t`Owning many industries narrows the range of outcomes, and most single industries end up behind the market.`,
     tags: ['diversification', 'risk', 'spreading risk', 'portfolio', 'index funds', 'stocks', 'industries', 'sectors', 'history'],
     theme: 'harbor',
   },
   {
     slug: 'brick-by-brick',
-    title: 'Brick by Brick',
+    title: t`Brick by Brick`,
     href: './brick-by-brick.html',
     topic: 'debt',
-    concept: 'Loan term',
-    summary: 'A 15-year mortgage costs more each month, but far less in interest overall.',
+    concept: t`Loan term`,
+    summary: t`A 15-year mortgage costs more each month, but far less in interest overall.`,
     tags: ['loans', 'loan repayment', 'mortgage', 'home loan', 'house', 'interest', '15-year', '30-year'],
     theme: 'brick',
   },
   {
     slug: 'nip-it-in-the-bud',
-    title: 'Nip It in the Bud',
+    title: t`Nip It in the Bud`,
     href: './nip-it-in-the-bud.html',
     topic: 'debt',
-    concept: 'Credit card interest',
-    summary: 'Paying only the minimum keeps you in debt for years and costs far more in interest.',
+    concept: t`Credit card interest`,
+    summary: t`Paying only the minimum keeps you in debt for years and costs far more in interest.`,
     tags: ['loans', 'loan repayment', 'credit card', 'minimum payment', 'apr', 'interest'],
     theme: 'vine',
   },
   {
     slug: 'on-a-roll',
-    title: 'On a Roll',
+    title: t`On a Roll`,
     href: './on-a-roll.html',
     topic: 'debt',
-    concept: 'Debt payoff order',
-    summary: 'Paying the smallest debt first brings quicker wins; the highest rate first costs less.',
+    concept: t`Debt payoff order`,
+    summary: t`Paying the smallest debt first brings quicker wins; the highest rate first costs less.`,
     tags: ['loans', 'loan repayment', 'snowball', 'avalanche', 'debt payoff', 'credit card', 'car loan', 'interest'],
     theme: 'snow',
   },
   {
     slug: 'against-the-current',
-    title: 'Against the Current',
+    title: t`Against the Current`,
     href: './against-the-current.html',
     topic: 'inflation',
-    concept: 'Inflation',
-    summary: 'As prices rise, the same dollars buy a little less each year.',
+    concept: t`Inflation`,
+    summary: t`As prices rise, the same dollars buy a little less each year.`,
     tags: ['prices', 'purchasing power', 'cost of living', 'saving', 'cash'],
     theme: 'river',
   },
   {
     slug: 'bread-and-butter',
-    title: 'Bread and Butter',
+    title: t`Bread and Butter`,
     href: './bread-and-butter.html',
     topic: 'inflation',
-    concept: 'Prices vs pay',
-    summary: 'Prices rise most years, but what counts is how many minutes of work your groceries cost.',
+    concept: t`Prices vs pay`,
+    summary: t`Prices rise most years, but what counts is how many minutes of work your groceries cost.`,
     tags: ['groceries', 'food prices', 'wages', 'pay', 'cost of living', 'purchasing power', 'real wages', 'eggs', 'history'],
     theme: 'grocer',
   },

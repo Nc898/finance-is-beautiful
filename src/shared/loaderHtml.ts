@@ -114,7 +114,7 @@ export const LOADER_HTML = `<style>
     }
   }
 </style>
-<div class="loader" role="status" aria-live="polite">
+<div class="loader" role="status" aria-live="polite" data-no-translate>
   <div class="loader-inner">
     <svg viewBox="0 0 112 112" aria-hidden="true">
       <!-- a soft wash of paper green behind, two glazes slightly offset like watercolor -->

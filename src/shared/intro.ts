@@ -9,6 +9,8 @@
  * keyboard inside it and closes on Escape.
  */
 
+import { whenLanguageChosen } from '../i18n';
+
 export interface IntroOptions {
   /** Which demonstration (the key it is remembered under for the session). */
   slug: string;
@@ -64,7 +66,8 @@ export function setupIntro(o: IntroOptions): Intro {
     if (e.target === d) d.close();
   });
   o.openButton?.addEventListener('click', open);
-  if (!seen(o.slug)) open();
+  // (on a first visit to the site the language is asked first, over the loading screen: the introduction waits for it)
+  if (!seen(o.slug)) whenLanguageChosen(open);
   return {
     open,
     get isOpen() {

@@ -1,3 +1,4 @@
+import '../i18n/page';
 import '@fontsource/libre-caslon-display';
 import '@fontsource/libre-caslon-text/400.css';
 import '@fontsource/libre-caslon-text/400-italic.css';
