@@ -63,6 +63,46 @@ test.describe('on a phone', () => {
   });
 
   for (const slug of DEMOS) {
+    test(`${slug}: the panel's tab stays solid after a tap closes the panel, and while it is pointed out`, async ({ page }) => {
+      // (2026-12-14, the owner: "once the sidebar is collapsed, the arrow tab remains clear even if cursor/finger is not
+      // on it": a touch screen keeps :hover on the last thing tapped, and the hover tint took the paper's place)
+      await openDemo(page, slug);
+      const tab = page.locator('#panel-toggle');
+      await tab.tap();
+      await expect(page.locator('#app')).toHaveClass(/panel-open/);
+      await page.waitForTimeout(400);
+      await tab.tap();
+      await expect(page.locator('#app')).not.toHaveClass(/panel-open/);
+      await page.waitForTimeout(400);
+      // the least opaque its background is, over a whole highlight too
+      const least = (ms: number) =>
+        tab.evaluate(
+          (el, ms) =>
+            new Promise<number>((resolve) => {
+              const alpha = (): number => {
+                const c = document.createElement('canvas').getContext('2d')!;
+                c.fillStyle = getComputedStyle(el).backgroundColor;
+                c.fillRect(0, 0, 1, 1);
+                return c.getImageData(0, 0, 1, 1).data[3]! / 255;
+              };
+              let min = 1;
+              const t0 = performance.now();
+              const f = (): void => {
+                min = Math.min(min, alpha());
+                if (performance.now() - t0 < ms) requestAnimationFrame(f);
+                else resolve(min);
+              };
+              f();
+            }),
+          ms,
+        );
+      expect(await least(0), 'after the tap').toBe(1);
+      await tab.evaluate((el) => el.classList.add('hl'));
+      expect(await least(1600), 'while it is pointed out').toBe(1);
+    });
+  }
+
+  for (const slug of DEMOS) {
     test(`${slug}: the scene runs on below the stage, and Play folds the panel away`, async ({ page }) => {
       await openDemo(page, slug);
       // the canvas from the stage's top to below its foot (under a phone browser's toolbar), the page's background the
