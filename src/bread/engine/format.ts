@@ -1,10 +1,21 @@
 /** Display helpers for Bread and Butter (rounding happens here and nowhere else). */
+import { monthNames, plural } from '../../i18n';
 import { formatCurrency } from '../../engine/format';
 
 export { formatCurrency };
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_NAMES = monthNames('long');
+const MONTH_SHORT = monthNames('short');
+
+/**
+ * The months as the price board's three letter cells show them: "JAN", "ENE". Its letters are painted one by one
+ * (scene/board.ts), capitals without accents; a language whose short months do not fit them keeps the English ones.
+ */
+export const BOARD_MONTHS: readonly string[] = (() => {
+  const own = MONTH_SHORT.map((m) => m.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().slice(0, 3));
+  const fits = own.every((m) => /^[A-GIJL-PR-VY]{3}$/.test(m)) && new Set(own).size === 12;
+  return fits ? own : ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+})();
 
 export const monthName = (monthOfYear: number): string => MONTH_NAMES[monthOfYear] ?? '';
 export const monthShort = (monthOfYear: number): string => MONTH_SHORT[monthOfYear] ?? '';
@@ -26,7 +37,7 @@ export const formatMinutesTenth = (minutes: number): string => (Math.round(minut
 /** "1 minute", "51 minutes" */
 export function minutesPhrase(minutes: number): string {
   const n = Math.round(minutes);
-  return `${n} minute${n === 1 ? '' : 's'}`;
+  return `${n} ${plural(n, 'minute')}`;
 }
 
 /** A 12-month rate (a decimal) to one decimal place: 0.148 → "14.8%", −0.004 → "−0.4%". */

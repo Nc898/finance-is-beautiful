@@ -2,6 +2,7 @@
  * DOM layer. The static markup lives in weather-the-storm.html; this module wires it to the store, updates it only
  * when displayed values change, and owns the single polite live region.
  */
+import { t } from '../../i18n';
 import {
   DATA_FETCHED,
   DATA_LAST,
@@ -500,7 +501,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       return;
     }
     const boat = lastSnap.boats.find((x) => x.industry === best!.industry)!;
-    const text = `${boatName(boat.industry)}: ${formatCurrency(boat.multiple * 10_000)} if all in`;
+    const text = t`${boatName(boat.industry)}: ${formatCurrency(boat.multiple * 10_000)} if all in`;
     setText(boatTag, text);
     boatTag.hidden = false;
     const w = boatTag.offsetWidth;
@@ -579,16 +580,16 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     }
     const src = $('sources');
     src.textContent = '';
-    const returns = el('li', 'Returns: Kenneth R. French Data Library (Tuck School of Business, Dartmouth), "49 Industry Portfolios", average value-weighted monthly returns, July 1969 to ');
-    returns.appendChild(document.createTextNode(`${monthLabel(LAST_MONTH)}. Each industry is every US-listed company in it, weighted by size.`));
+    const returns = el('li', t`Returns: Kenneth R. French Data Library (Tuck School of Business, Dartmouth), "49 Industry Portfolios", average value-weighted monthly returns, July 1969 to ${monthLabel(LAST_MONTH)}. Each industry is every US-listed company in it, weighted by size.`);
     src.appendChild(returns);
-    const prices = el('li', 'Prices: consumer price index for all urban consumers, all items, not seasonally adjusted, U.S. Bureau of Labor Statistics through FRED (Federal Reserve Bank of St. Louis): ');
+    const prices = el('li', t`Prices: consumer price index for all urban consumers, all items, not seasonally adjusted, U.S. Bureau of Labor Statistics through FRED (Federal Reserve Bank of St. Louis):`);
+    prices.appendChild(document.createTextNode(' '));
     prices.appendChild(el('span', SOURCES.cpi, 'code'));
     prices.appendChild(document.createTextNode('.'));
     src.appendChild(prices);
-    src.appendChild(el('li', `Data through ${DATA_LAST}, fetched ${fetchedText(DATA_FETCHED)}.`));
+    src.appendChild(el('li', t`Data through ${DATA_LAST}, fetched ${fetchedText(DATA_FETCHED)}.`));
     const filled = filledText();
-    setText($('filled-note'), filled ? `The BLS did not publish ${filled}. That month's prices are a straight line between the months either side.` : '');
+    setText($('filled-note'), filled ? t`The BLS did not publish ${filled}. That month's prices are a straight line between the months either side.` : '');
   }
 
   let nowNote: NoteKind | null = null;
@@ -606,7 +607,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     setText($('how-month'), row.shortLabel);
     setCell('pricesLine', pricesLine(row.month));
     setCell('fleetFormula', fleetFormula(row));
-    setCell('courseYours', state.n === 0 ? 'No industries' : positionFormula(row.fleetValue));
+    setCell('courseYours', state.n === 0 ? t`No industries` : positionFormula(row.fleetValue));
     setCell('courseMarket', positionFormula(row.wholeValue));
     boatsBody.textContent = '';
     const frag = document.createDocumentFragment();
@@ -614,7 +615,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       const tr = el('tr');
       const th = el('th', b.name);
       th.scope = 'row';
-      tr.append(th, el('td', formatCurrency(b.value)), el('td', formatMultiple(b.multiple)), el('td', b.drawdown < 0.005 ? 'at best' : formatFall(b.drawdown)));
+      tr.append(th, el('td', formatCurrency(b.value)), el('td', formatMultiple(b.multiple)), el('td', b.drawdown < 0.005 ? t`at best` : formatFall(b.drawdown)));
       frag.appendChild(tr);
     }
     boatsBody.appendChild(frag);
@@ -881,7 +882,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /* ---------------- controls ---------------- */
 
   function syncPlay(): void {
-    setText(playLabel, state.playing ? 'Pause' : 'Play');
+    setText(playLabel, state.playing ? t`Pause` : t`Play`);
     icoPlay.toggleAttribute('hidden', state.playing);
     icoPause.toggleAttribute('hidden', !state.playing);
   }
@@ -889,7 +890,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function syncSpeed(): void {
     const s = state.speed;
     setText(speedReadout, `${speedText(s)}×`);
-    speedSlider.setAttribute('aria-valuetext', `${speedText(s)} times speed`);
+    speedSlider.setAttribute('aria-valuetext', t`${speedText(s)} times speed`);
     // leave the thumb where the hand put it unless the speed came from elsewhere
     if (Math.abs(sliderToSpeed(Number(speedSlider.value)) - s) > 0.051) speedSlider.value = String(speedToSlider(s));
     speedSlider.style.setProperty('--frac', String(Number(speedSlider.value) / 1000));
@@ -899,12 +900,14 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     const n = state.n;
     if (Number(boatsSlider.value) !== n) boatsSlider.value = String(n);
     boatsSlider.style.setProperty('--frac', String((n - BOATS_MIN) / (BOATS_MAX - BOATS_MIN)));
-    boatsSlider.setAttribute('aria-valuetext', n === 0 ? 'No industries' : industriesPhrase(n));
+    boatsSlider.setAttribute('aria-valuetext', n === 0 ? t`No industries` : industriesPhrase(n));
     setText(boatsReadout, String(n));
   }
 
   /* ---------------- choosing industries by hand ---------------- */
 
+  // (accents do not matter to the search: "mineria" finds Minería)
+  const searchable = (s: string): string => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   // one checkbox per industry, A to Z, two to a row (the list keeps its order whatever the fleet: only the ticks change)
   const pickBoxes: HTMLInputElement[] = [];
   const pickRows: { li: HTMLLIElement; name: string }[] = [];
@@ -924,20 +927,20 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       li.append(label);
       frag.append(li);
       pickBoxes[i] = box;
-      pickRows.push({ li, name: boatName(i).toLowerCase() });
+      pickRows.push({ li, name: searchable(boatName(i)) });
     }
     pickList.append(frag);
   }
   // the search keeps the industries whose name holds what is typed (anywhere in it: "gas" finds Oil and gas)
   const filterPicks = (): void => {
-    const q = pickSearch.value.trim().toLowerCase();
+    const q = searchable(pickSearch.value.trim());
     let shown = 0;
     for (const r of pickRows) {
       const on = !q || r.name.includes(q);
       if (r.li.hidden === on) r.li.hidden = !on;
       if (on) shown++;
     }
-    setText(pickEmpty, shown ? '' : `No industry matches “${pickSearch.value.trim()}”.`);
+    setText(pickEmpty, shown ? '' : t`No industry matches “${pickSearch.value.trim()}”.`);
   };
   pickSearch.addEventListener('input', filterPicks);
   pickSearch.addEventListener('keydown', (e) => {
@@ -969,7 +972,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       box.disabled = on && inFleet.size <= BOATS_MIN;
     });
     pickClear.setAttribute('aria-disabled', String(state.n === 0));
-    setText(pickNote, state.n === 0 ? 'Tick industries to set sail.' : '');
+    setText(pickNote, state.n === 0 ? t`Tick industries to set sail.` : '');
   }
   syncPicks();
 
@@ -997,8 +1000,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function setPanel(open: boolean): void {
     appEl.classList.toggle('panel-open', open);
     panelToggle.setAttribute('aria-expanded', String(open));
-    panelToggleLabel.textContent = open ? 'Hide controls' : 'Show controls';
-    panelToggle.title = open ? 'Hide controls' : 'Show controls';
+    panelToggleLabel.textContent = open ? t`Hide controls` : t`Show controls`;
+    panelToggle.title = open ? t`Hide controls` : t`Show controls`;
     dock.inert = !open;
     invalidate();
   }
@@ -1084,17 +1087,17 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       }
       case 'play':
         syncPlay();
-        announce('Playing.');
+        announce(t`Playing.`);
         break;
       case 'pause':
         syncPlay();
         refreshSummary();
-        announce(`Paused. ${monthLabel(Math.floor(state.month))}.`);
+        announce(t`Paused. ${monthLabel(Math.floor(state.month))}.`);
         break;
       case 'play-end':
         syncPlay();
         refreshSummary();
-        announce(`Reached the end. ${monthLabel(Math.floor(state.month))}.`);
+        announce(t`Reached the end. ${monthLabel(Math.floor(state.month))}.`);
         break;
       case 'speed':
         syncSpeed();
@@ -1107,7 +1110,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         applyInsets();
         resetKeys();
         refreshSummary();
-        announce(`${monthLabel(state.start - 1)}: $10,000 goes to sea. Every figure now counts from then.`);
+        announce(t`${monthLabel(state.start - 1)}: $10,000 goes to sea. Every figure now counts from then.`);
         break;
       case 'scrub':
         syncPlay();
@@ -1120,7 +1123,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         syncPlay();
         nowNote = null;
         refreshSummary();
-        announce(state.reducedMotion ? 'Reduced motion on.' : 'Reduced motion off.');
+        announce(state.reducedMotion ? t`Reduced motion on.` : t`Reduced motion off.`);
         break;
     }
   });

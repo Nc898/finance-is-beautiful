@@ -10,6 +10,7 @@
  * The left cottage pays the minimum due. The right one pays max(fixedPayment, minimum due), as a card requires.
  * A plan ends when the balance is under half a cent, or at MAX_MONTHS.
  */
+import { t } from '../../i18n';
 import { MAX_MONTHS, VINE_LIMITS } from '../types';
 import type { MonthRow, PlanId, PlanSchedule, PlanSnapshot, VineInputs } from '../types';
 
@@ -220,20 +221,20 @@ export function validateVineInputs(raw: unknown): VineValidation {
 
   const checkMoney = (field: 'balance' | 'fixedPayment' | 'minFloor', label: string, lim: { min: number; max: number }) => {
     const v = r[field];
-    if (!isFiniteNumber(v)) errors[field] = `${label} must be a number.`;
-    else if (v < lim.min || v > lim.max) errors[field] = `${label} must be between ${dollars(lim.min)} and ${dollars(lim.max)}.`;
+    if (!isFiniteNumber(v)) errors[field] = t`${label} must be a number.`;
+    else if (v < lim.min || v > lim.max) errors[field] = t`${label} must be between ${dollars(lim.min)} and ${dollars(lim.max)}.`;
   };
   const checkRate = (field: 'apr' | 'minPercent', label: string, lim: { min: number; max: number }) => {
     const v = r[field];
-    if (!isFiniteNumber(v)) errors[field] = `${label} must be a number.`;
-    else if (v < lim.min - RATE_EPS || v > lim.max + RATE_EPS) errors[field] = `${label} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
+    if (!isFiniteNumber(v)) errors[field] = t`${label} must be a number.`;
+    else if (v < lim.min - RATE_EPS || v > lim.max + RATE_EPS) errors[field] = t`${label} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
   };
 
-  checkMoney('balance', 'The card balance', balance);
-  checkRate('apr', 'The interest rate', apr);
-  checkMoney('fixedPayment', 'The fixed payment', fixedPayment);
-  checkRate('minPercent', 'The share of the balance', minPercent);
-  checkMoney('minFloor', 'The floor', minFloor);
+  checkMoney('balance', t`The card balance`, balance);
+  checkRate('apr', t`The interest rate`, apr);
+  checkMoney('fixedPayment', t`The fixed payment`, fixedPayment);
+  checkRate('minPercent', t`The share of the balance`, minPercent);
+  checkMoney('minFloor', t`The floor`, minFloor);
 
   return { ok: Object.keys(errors).length === 0, errors };
 }

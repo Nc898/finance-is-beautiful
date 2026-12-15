@@ -95,6 +95,7 @@ async function measureProfile(browser, profile, throttle) {
   });
 
   await page.addInitScript(() => sessionStorage.setItem('fib-intro-seen:time-to-grow', '1'));
+  await page.addInitScript(() => localStorage.setItem('fib-lang', 'en')); // (past the language card)
   await page.goto(baseUrl, { waitUntil: 'load' });
   await page.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 120000 });
   const readyMs = await page.evaluate(() => window.__perf.ready);

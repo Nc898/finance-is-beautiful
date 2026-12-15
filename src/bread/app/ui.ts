@@ -2,6 +2,7 @@
  * DOM layer. The static markup lives in bread-and-butter.html; this module wires it to the store, updates it only
  * when displayed values change, and owns the single polite live region.
  */
+import { phrase, t } from '../../i18n';
 import {
   DATA_FETCHED,
   INDEX_SERIES,
@@ -78,16 +79,16 @@ function setText(el: HTMLElement, text: string): void {
 }
 
 const SERIES_LINES: { code: string; name: string }[] = [
-  { code: PRICE_SERIES.bread, name: 'Bread, white, pan, per lb' },
-  { code: PRICE_SERIES.eggs, name: 'Eggs, grade A, large, per dozen' },
-  { code: PRICE_SERIES.coffee, name: 'Coffee, 100% ground roast, per lb' },
-  { code: PRICE_SERIES.bananas, name: 'Bananas, per lb' },
-  { code: PRICE_SERIES.chicken, name: 'Chicken, fresh, whole, per lb' },
-  { code: PRICE_SERIES.flour, name: 'Flour, white, all purpose, per lb' },
-  { code: PAY_SERIES, name: "Median usual weekly earnings, full-time wage and salary workers, nominal, quarterly" },
-  { code: INDEX_SERIES.cpi, name: 'Consumer price index, all items (prices overall)' },
-  { code: INDEX_SERIES.foodAtHome, name: 'Consumer price index, food at home (all groceries)' },
-  { code: INDEX_SERIES.core, name: 'Consumer price index, all items less food and energy (core)' },
+  { code: PRICE_SERIES.bread, name: t`Bread, white, pan, per lb` },
+  { code: PRICE_SERIES.eggs, name: t`Eggs, grade A, large, per dozen` },
+  { code: PRICE_SERIES.coffee, name: t`Coffee, 100% ground roast, per lb` },
+  { code: PRICE_SERIES.bananas, name: t`Bananas, per lb` },
+  { code: PRICE_SERIES.chicken, name: t`Chicken, fresh, whole, per lb` },
+  { code: PRICE_SERIES.flour, name: t`Flour, white, all purpose, per lb` },
+  { code: PAY_SERIES, name: t`Median usual weekly earnings, full-time wage and salary workers, nominal, quarterly` },
+  { code: INDEX_SERIES.cpi, name: t`Consumer price index, all items (prices overall)` },
+  { code: INDEX_SERIES.foodAtHome, name: t`Consumer price index, food at home (all groceries)` },
+  { code: INDEX_SERIES.core, name: t`Consumer price index, all items less food and energy (core)` },
 ];
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
@@ -100,7 +101,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
 /** "$3.05" with, when the BLS did not publish it, "estimated: not published" under it. */
 function figureCell(td: HTMLElement, text: string, estimated: boolean): void {
   td.textContent = text;
-  if (estimated) td.appendChild(el('span', 'estimated: not published', 'est'));
+  if (estimated) td.appendChild(el('span', t`estimated: not published`, 'est'));
 }
 
 export function createUI(store: Store, hooks: UIHooks): UI {
@@ -427,22 +428,22 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     if (key === basketTableKey) return;
     basketTableKey = key;
     const L = landmarks(state.basket);
-    setCell('since.basket', ITEM_KEYS.some((k) => state.basket.qty[k] > 0) ? formatMultiple(L.growth.basket) : 'no basket');
+    setCell('since.basket', ITEM_KEYS.some((k) => state.basket.qty[k] > 0) ? formatMultiple(L.growth.basket) : t`no basket`);
     setCell('since.groceries', formatMultiple(L.growth.groceries));
     setCell('since.overall', formatMultiple(L.growth.overall));
     setCell('since.core', formatMultiple(L.growth.core));
     setCell('since.pay', formatMultiple(L.growth.pay));
     const g = L.growth;
     const parts: string[] = [];
-    if (g.pay > Math.max(g.groceries, g.overall, g.core)) parts.push('Pay rose more than every price measure here.');
-    if (ITEM_KEYS.some((k) => state.basket.qty[k] > 0) && g.basket < g.groceries) parts.push('This basket of staples rose less than groceries overall.');
+    if (g.pay > Math.max(g.groceries, g.overall, g.core)) parts.push(t`Pay rose more than every price measure here.`);
+    if (ITEM_KEYS.some((k) => state.basket.qty[k] > 0) && g.basket < g.groceries) parts.push(t`This basket of staples rose less than groceries overall.`);
     setCell('sinceNote', parts.join(' '));
 
     yearlyBody.textContent = '';
     const frag = document.createDocumentFragment();
     const star = (td: HTMLElement) => {
       td.appendChild(el('span', '*', 'star'));
-      td.appendChild(el('span', ' (includes estimated months)', 'sr-only'));
+      td.appendChild(el('span', ` ${t`(includes estimated months)`}`, 'sr-only'));
     };
     for (const row of yearTable(state.basket)) {
       const est = ITEM_KEYS.some((k) => state.basket.qty[k] > 0 && row.prices[k].estimated);
@@ -483,14 +484,14 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     }
     const src = $('sources');
     src.textContent = '';
-    const intro = el('li', 'U.S. Bureau of Labor Statistics, through FRED (Federal Reserve Bank of St. Louis). Prices are U.S. city averages, not seasonally adjusted.');
+    const intro = el('li', t`U.S. Bureau of Labor Statistics, through FRED (Federal Reserve Bank of St. Louis). Prices are U.S. city averages, not seasonally adjusted.`);
     src.appendChild(intro);
     for (const s of SERIES_LINES) {
       const li = el('li', `${s.name}: `);
       li.appendChild(el('span', s.code, 'code'));
       src.appendChild(li);
     }
-    src.appendChild(el('li', `Fetched ${fetchedText(DATA_FETCHED)}.`));
+    src.appendChild(el('li', t`Fetched ${fetchedText(DATA_FETCHED)}.`));
   }
 
   let lastSnap: BreadSnapshot | null = null;
@@ -513,16 +514,18 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     setCell('minutesFormula', minutesFormula(row));
     setCell(
       'coreNote',
-      `Core inflation leaves out food and energy, so it is not used here. This month it was ${formatRate(row.inflation.core.value)}${row.inflation.core.estimated ? ' (estimated)' : ''}.`,
+      row.inflation.core.estimated
+        ? t`Core inflation leaves out food and energy, so it is not used here. This month it was ${formatRate(row.inflation.core.value)} (estimated).`
+        : t`Core inflation leaves out food and energy, so it is not used here. This month it was ${formatRate(row.inflation.core.value)}.`,
     );
     priceBody.textContent = '';
     const frag = document.createDocumentFragment();
     for (const k of ITEM_KEYS) {
       const p = row.prices[k];
       const tr = el('tr');
-      const th = el('th', ITEMS[k].label);
+      const th = el('th', phrase(ITEMS[k].label));
       th.scope = 'row';
-      th.appendChild(el('span', `${state.basket.qty[k]} × ${ITEMS[k].unit}`, 'part'));
+      th.appendChild(el('span', `${state.basket.qty[k]} × ${phrase(ITEMS[k].unit)}`, 'part'));
       tr.appendChild(th);
       const price = el('td');
       figureCell(price, `${formatCents(p.value)}`, p.estimated);
@@ -531,16 +534,16 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       frag.appendChild(tr);
     }
     const total = el('tr', undefined, 'strong');
-    const tth = el('th', 'Basket');
+    const tth = el('th', t`Basket`);
     tth.scope = 'row';
     total.appendChild(tth);
     total.appendChild(el('td', ''));
     total.appendChild(el('td', formatCents(row.basket)));
     frag.appendChild(total);
     const pay = el('tr', undefined, 'strong');
-    const pth = el('th', "A week's pay");
+    const pth = el('th', t`A week's pay`);
     pth.scope = 'row';
-    pth.appendChild(el('span', 'the quarter’s median', 'part'));
+    pth.appendChild(el('span', t`the quarter’s median`, 'part'));
     pay.appendChild(pth);
     const payCell = el('td');
     figureCell(payCell, formatPay(row.weeklyPay.value), row.weeklyPay.estimated);
@@ -599,7 +602,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /* ---------------- controls ---------------- */
 
   function syncPlay(): void {
-    setText(playLabel, state.playing ? 'Pause' : 'Play');
+    setText(playLabel, state.playing ? t`Pause` : t`Play`);
     icoPlay.toggleAttribute('hidden', state.playing);
     icoPause.toggleAttribute('hidden', !state.playing);
   }
@@ -607,7 +610,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function syncSpeed(): void {
     const s = state.speed;
     setText(speedReadout, `${speedText(s)}×`);
-    speedSlider.setAttribute('aria-valuetext', `${speedText(s)} times speed`);
+    speedSlider.setAttribute('aria-valuetext', t`${speedText(s)} times speed`);
     // leave the thumb where the hand put it unless the speed came from elsewhere
     if (Math.abs(sliderToSpeed(Number(speedSlider.value)) - s) > 0.051) speedSlider.value = String(speedToSlider(s));
     speedSlider.style.setProperty('--frac', String(Number(speedSlider.value) / 1000));
@@ -660,8 +663,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function setPanel(open: boolean): void {
     appEl.classList.toggle('panel-open', open);
     panelToggle.setAttribute('aria-expanded', String(open));
-    panelToggleLabel.textContent = open ? 'Hide controls' : 'Show controls';
-    panelToggle.title = open ? 'Hide controls' : 'Show controls';
+    panelToggleLabel.textContent = open ? t`Hide controls` : t`Show controls`;
+    panelToggle.title = open ? t`Hide controls` : t`Show controls`;
     dock.inert = !open;
     invalidate();
   }
@@ -775,21 +778,21 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         resetKeys();
         refreshSummary();
         updateTables(true);
-        announce(`Updated. ${resultsSentence(state.basket, state.month)}`, INPUT_ANNOUNCE_MS);
+        announce(t`Updated. ${resultsSentence(state.basket, state.month)}`, INPUT_ANNOUNCE_MS);
         break;
       case 'play':
         syncPlay();
-        announce('Playing.');
+        announce(t`Playing.`);
         break;
       case 'pause':
         syncPlay();
         refreshSummary();
-        announce(`Paused. ${monthLabel(Math.floor(state.month))}.`);
+        announce(t`Paused. ${monthLabel(Math.floor(state.month))}.`);
         break;
       case 'play-end':
         syncPlay();
         refreshSummary();
-        announce(`Reached the end. ${monthLabel(Math.floor(state.month))}.`);
+        announce(t`Reached the end. ${monthLabel(Math.floor(state.month))}.`);
         break;
       case 'speed':
         syncSpeed();
@@ -805,7 +808,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         syncPlay();
         lastNote = null;
         refreshSummary();
-        announce(state.reducedMotion ? 'Reduced motion on.' : 'Reduced motion off.');
+        announce(state.reducedMotion ? t`Reduced motion on.` : t`Reduced motion off.`);
         break;
     }
   });

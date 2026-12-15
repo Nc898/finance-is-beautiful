@@ -1,4 +1,5 @@
 /** Pure text helpers shared by the UI and tests. No DOM access. */
+import { t } from '../../i18n';
 import {
   CREDIT_AT,
   PICKERS,
@@ -18,33 +19,33 @@ import type { OrchardInputs, PickerId, SaveSnapshot } from '../engine';
 
 /** "Saves 3%" */
 export function savesText(id: PickerId, inputs: OrchardInputs): string {
-  return `Saves ${formatRate(inputs.save[id])}`;
+  return t`Saves ${formatRate(inputs.save[id])}`;
 }
 
 /** "$150 a month + $75 match", "$150 a month" (no match on offer), "$0 a month, no match" (saving nothing). */
 export function termsLine(id: PickerId, inputs: OrchardInputs): string {
   const s = saveSchedule(inputs, id);
-  const own = `${formatCurrency(s.ownMonthly)} a month`;
+  const own = t`${formatCurrency(s.ownMonthly)} a month`;
   if (!matchOffered(inputs)) return own;
-  if (!(s.matchMonthly > 0)) return `${own}, no match`;
-  return `${own} + ${formatCurrency(s.matchMonthly)} match`;
+  if (!(s.matchMonthly > 0)) return t`${own}, no match`;
+  return t`${own} + ${formatCurrency(s.matchMonthly)} match`;
 }
 
 /** "Worth $117,208" (statement). */
 export function worthText(snap: SaveSnapshot): string {
-  return `Worth ${formatCurrency(snap.valueShown)}`;
+  return t`Worth ${formatCurrency(snap.valueShown)}`;
 }
 
 /** "$18,000 left on the branch" (the match untaken so far), or '' for a picker who takes all of it. */
 export function missedText(snap: SaveSnapshot, inputs: OrchardInputs): string {
   if (!(saveSchedule(inputs, snap.id).missedMonthly > 0)) return '';
-  return `${formatCurrency(snap.missedShown)} left on the branch`;
+  return t`${formatCurrency(snap.missedShown)} left on the branch`;
 }
 
 /** One sentence about a picker, used by the hidden summary and scrub announcements. */
 export function pickerSentence(inputs: OrchardInputs, snap: SaveSnapshot): string {
   const missed = missedText(snap, inputs);
-  return `Picker ${pickerLetter(snap.id)} saves ${formatRate(inputs.save[snap.id])} of pay, ${termsLine(snap.id, inputs)}: ${worthText(snap).toLowerCase()}${missed ? `, ${missed}` : ''}.`;
+  return t`Picker ${pickerLetter(snap.id)} saves ${formatRate(inputs.save[snap.id])} of pay, ${termsLine(snap.id, inputs)}: ${worthText(snap).toLowerCase()}${missed ? `, ${missed}` : ''}.`;
 }
 
 export interface DiffText {
@@ -70,16 +71,16 @@ export function diffText(inputs: OrchardInputs, months: number): DiffText {
   const end = !a.saving && !b.saving;
   const value = formatCurrency(Math.abs(va - vb));
   return end
-    ? { show: true, label: `${ahead} ends ahead by`, value, sub: '', final: true }
-    : { show: true, label: `${ahead} is ahead by`, value, sub: '', final: false };
+    ? { show: true, label: t`${ahead} ends ahead by`, value, sub: '', final: true }
+    : { show: true, label: t`${ahead} is ahead by`, value, sub: '', final: false };
 }
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(inputs: OrchardInputs, months: number): string {
   const snaps = allPickers(inputs, months);
-  const pickers = PICKERS.map((id) => `picker ${pickerLetter(id)} saves ${formatRate(inputs.save[id])} of pay`);
+  const pickers = PICKERS.map((id) => t`picker ${pickerLetter(id)} saves ${formatRate(inputs.save[id])} of pay`);
   const parts = [
-    `Two young apple orchards on a farm, one for each picker, on the same ${formatCurrency(inputs.salary)} a year: ${pickers.join(' and ')}. Golden-apple trees are their own savings; red-apple trees are the match from work, picked from the farmer's old tree. The trees grow with the years.`,
+    t`Two young apple orchards on a farm, one for each picker, on the same ${formatCurrency(inputs.salary)} a year: ${pickers.reduce((a, b) => t`${a} and ${b}`)}. Golden-apple trees are their own savings; red-apple trees are the match from work, picked from the farmer's old tree. The trees grow with the years.`,
     `${yearMonthLabel(statementMonth(months))}.`,
     ...snaps.map((s) => pickerSentence(inputs, s)),
   ];
@@ -90,7 +91,7 @@ export function sceneSummary(inputs: OrchardInputs, months: number): string {
 export function resultsSentence(inputs: OrchardInputs): string {
   return PICKERS.map((id) => {
     const s = saveSchedule(inputs, id);
-    return `Picker ${pickerLetter(id)}: ${termsLine(id, inputs)}, worth ${formatCurrency(s.finalValue)} after ${formatDuration(s.months)}.`;
+    return t`Picker ${pickerLetter(id)}: ${termsLine(id, inputs)}, worth ${formatCurrency(s.finalValue)} after ${formatDuration(s.months)}.`;
   }).join(' ');
 }
 
@@ -124,8 +125,8 @@ export function missedFormula(id: PickerId, inputs: OrchardInputs): string {
 /** "Month 217 (year 18, month 1)", or "Never". */
 export function passText(id: PickerId, inputs: OrchardInputs): string {
   const p = saveSchedule(inputs, id).growthPassesMonth;
-  if (p === null) return 'Never';
-  return `Month ${p} (${yearMonthLabel(p).toLowerCase()})`;
+  if (p === null) return t`Never`;
+  return t`Month ${p} (${yearMonthLabel(p).toLowerCase()})`;
 }
 
 /* ---------------------------------------------------------------- timeline scale */
@@ -147,7 +148,7 @@ export function timelineTicks(horizon: number): ScaleTick[] {
   if (horizon < 24) {
     for (let m = 0; m <= horizon; m++) {
       const labelled = m % 3 === 0;
-      out.push({ month: m, major: labelled, label: labelled ? `${m} mo` : undefined });
+      out.push({ month: m, major: labelled, label: labelled ? t`${m} mo` : undefined });
     }
   } else {
     const years = horizon / 12;

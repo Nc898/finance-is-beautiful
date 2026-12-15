@@ -10,6 +10,7 @@
  * at ease, a look at the pocket watch now and then; 'leave' takes the shafts up again and pulls the cart out of the
  * picture at the exit.
  */
+import { t } from '../../i18n';
 import { Rand } from '../../scene/prng';
 import { rgba, tracePoly } from '../../scene/watercolor';
 import { mix } from '../../river/scene/boatInk';
@@ -226,7 +227,7 @@ export class Cart {
       ctx.font = `600 ${5.4 * k}px Figtree, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('LENDER', 0, 0.4 * k);
+      ctx.fillText(t`LENDER`, 0, 0.4 * k, (BED_L - 3) * k);
       ctx.restore();
     }
     // the shafts, from the bed's front corners out to their ends

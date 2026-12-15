@@ -13,6 +13,7 @@
  * Ages are relative to the scenario: T0 = the earlier start, T1 = the later start, E = the ending age (all months).
  * Trees are always labelled by letter, so reversed starts (B earlier than A) keep correct copy.
  */
+import { t } from '../i18n';
 import { formatCurrency } from '../engine';
 import { WORLD } from '../scene/types';
 import type { Inputs, Scenario, TreeId } from '../engine';
@@ -126,21 +127,21 @@ export function noteFor(kind: NoteKind, sc: Scenario): Note {
       if (!c.grows) {
         return {
           kind,
-          primary: 'Same monthly contribution. No time to grow.',
-          secondary: `Both trees start at ${inputs.startAgeA}, the age the timeline ends.`,
+          primary: t`Same monthly contribution. No time to grow.`,
+          secondary: t`Both trees start at ${inputs.startAgeA}, the age the timeline ends.`,
         };
       }
       if (!c.hasLate) {
         return {
           kind,
-          primary: 'Same monthly contribution. Same starting age.',
-          secondary: `Both trees start at ${inputs.startAgeA}.`,
+          primary: t`Same monthly contribution. Same starting age.`,
+          secondary: t`Both trees start at ${inputs.startAgeA}.`,
         };
       }
       return {
         kind,
-        primary: 'Same monthly contribution. Different starting ages.',
-        secondary: `Tree A starts at ${inputs.startAgeA}. Tree B starts at ${inputs.startAgeB}.`,
+        primary: t`Same monthly contribution. Different starting ages.`,
+        secondary: t`Tree A starts at ${inputs.startAgeA}. Tree B starts at ${inputs.startAgeB}.`,
       };
     }
     case 'contribute':
@@ -148,25 +149,25 @@ export function noteFor(kind: NoteKind, sc: Scenario): Note {
         kind,
         primary:
           inputs.monthlyContribution > 0
-            ? `Each month, ${formatCurrency(inputs.monthlyContribution)} goes in.`
-            : 'In this scenario, nothing goes in each month.',
-        secondary: c.hasLate ? `Tree ${c.second} waits until ${c.t1 / 12}.` : undefined,
+            ? t`Each month, ${formatCurrency(inputs.monthlyContribution)} goes in.`
+            : t`In this scenario, nothing goes in each month.`,
+        secondary: c.hasLate ? t`Tree ${c.second} waits until ${c.t1 / 12}.` : undefined,
       };
     case 'bBegins':
       return {
         kind,
         primary:
           c.t1 >= c.end
-            ? `Tree ${c.second} starts at ${c.t1 / 12}, so it has no growing time.`
-            : `At ${c.t1 / 12}, Tree ${c.second} begins.`,
+            ? t`Tree ${c.second} starts at ${c.t1 / 12}, so it has no growing time.`
+            : t`At ${c.t1 / 12}, Tree ${c.second} begins.`,
       };
     case 'reinvest':
       return {
         kind,
         primary:
           inputs.annualReturn > 0
-            ? 'Growth is reinvested, so branches grow new branches.'
-            : 'With no positive return, growth comes only from contributions.',
+            ? t`Growth is reinvested, so branches grow new branches.`
+            : t`With no positive return, growth comes only from contributions.`,
       };
     case 'difference':
       return differenceCaption(sc);
@@ -183,17 +184,17 @@ function differenceCaption(sc: Scenario): Note {
   if (!c.hasLate) {
     return {
       kind: 'difference',
-      primary: 'Starting together, the two trees grow together.',
+      primary: t`Starting together, the two trees grow together.`,
       secondary: c.grows
-        ? `Each ends at ${formatCurrency(finalA)}.`
-        : `With no growing time before ${inputs.endAge}, each stays at ${formatCurrency(finalA)}.`,
+        ? t`Each ends at ${formatCurrency(finalA)}.`
+        : t`With no growing time before ${inputs.endAge}, each stays at ${formatCurrency(finalA)}.`,
     };
   }
   if (inputs.monthlyContribution <= 0) {
     return {
       kind: 'difference',
-      primary: 'Time gives growth room to branch.',
-      secondary: 'With nothing going in each month, there is nothing yet to compound.',
+      primary: t`Time gives growth room to branch.`,
+      secondary: t`With nothing going in each month, there is nothing yet to compound.`,
     };
   }
   // Reference = the earlier-starting tree, so the copy stays correct for reversed starts.
@@ -202,10 +203,10 @@ function differenceCaption(sc: Scenario): Note {
   const gapContrib = early.con - late.con;
   const gapGrowth = early.bal - late.bal - gapContrib;
   const years = Math.round((c.t1 - c.t0) / 12);
-  const yearsText = `${numberWord(years)} more ${plural(years, 'year')}`;
+  const yearsText = t`${numberWord(years)} more ${plural(years, 'year')}`;
   const secondary =
     gapGrowth >= 0
-      ? `${formatCurrency(gapContrib)} of the gap is extra contributions. ${formatCurrency(gapGrowth)} is growth that had ${yearsText} to compound.`
-      : `${formatCurrency(gapContrib)} is extra contributions. With a negative return, the earlier start adds ${formatCurrency(gapGrowth)} of modeled growth.`;
-  return { kind: 'difference', primary: 'Time gives growth room to branch.', secondary };
+      ? t`${formatCurrency(gapContrib)} of the gap is extra contributions. ${formatCurrency(gapGrowth)} is growth that had ${yearsText} to compound.`
+      : t`${formatCurrency(gapContrib)} is extra contributions. With a negative return, the earlier start adds ${formatCurrency(gapGrowth)} of modeled growth.`;
+  return { kind: 'difference', primary: t`Time gives growth room to branch.`, secondary };
 }

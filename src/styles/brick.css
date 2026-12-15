@@ -1124,7 +1124,8 @@ body[data-ready] .panel-toggle {
 .compare td {
   padding: 7px 5px;
 }
-.compare thead th {
+/* (the English names fit on one line; longer ones in other languages may wrap) */
+.compare thead th:lang(en) {
   white-space: nowrap;
 }
 .compare thead th .roundel {
@@ -1171,6 +1172,11 @@ body[data-ready] .panel-toggle {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.3;
+}
+
+/* (the name is also said mid-sentence, so a language that starts it with a word gives it in lower case) */
+.plate-name::first-letter {
+  text-transform: uppercase;
 }
 
 .plate[data-loan='a'] .plate-id {

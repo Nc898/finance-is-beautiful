@@ -5,7 +5,7 @@ const PW = process.env.PLAYWRIGHT_PATH ?? 'playwright';
 const { chromium } = createRequire(import.meta.url)(PW);
 const out = 'docs/screens/landing';
 mkdirSync(out, { recursive: true });
-const URL = process.env.URL ?? 'http://localhost:5195/';
+const URL = process.env.URL ?? 'http://localhost:5195/?lang=en';
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
 async function open(w, h) {

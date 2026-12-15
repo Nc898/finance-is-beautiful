@@ -18,7 +18,7 @@ const page = await browser.newPage({ viewport: { width: 980, height: 700 }, devi
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 // past the introduction (it shows the first time per session)
 await page.addInitScript(() => sessionStorage.setItem('fib-intro-seen:bread-and-butter', '1'));
-await page.goto(`http://localhost:${port}/bread-and-butter.html`);
+await page.goto(`http://localhost:${port}/bread-and-butter.html?lang=en`);
 await page.waitForSelector('body[data-ready="1"]', { state: 'attached', timeout: 120000 });
 // the whole stage for the painting: the controls folded away, the timeline set, then played until he is weighing
 await page.locator('#panel-toggle').click();

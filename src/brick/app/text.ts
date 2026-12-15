@@ -1,4 +1,5 @@
 /** Pure text helpers shared by the UI and tests. No DOM access. */
+import { t } from '../../i18n';
 import {
   INTEREST_AT,
   LOANS,
@@ -13,28 +14,29 @@ import {
   loansMatch,
   shortAndLong,
   statementMonth,
+  termsPhrase,
   yearMonthLabel,
 } from '../engine';
 import type { BrickInputs, LoanId, LoanSnapshot } from '../engine';
 
 /** "6.5% · $1,896 a month" */
 export function termsLine(id: LoanId, inputs: BrickInputs): string {
-  return `${formatRate(inputs.loans[id].apr)} · ${formatCurrency(loanSchedule(inputs, id).payment)} a month`;
+  return t`${formatRate(inputs.loans[id].apr)} · ${formatCurrency(loanSchedule(inputs, id).payment)} a month`;
 }
 
 /** "$217,677 still owed" or "Paid off in 15 years". */
 export function owedText(snap: LoanSnapshot): string {
-  return snap.paidOff ? `Paid off in ${formatDuration(snap.payoffMonth)}` : `${formatCurrency(snap.owed)} still owed`;
+  return snap.paidOff ? t`Paid off in ${formatDuration(snap.payoffMonth)}` : t`${formatCurrency(snap.owed)} still owed`;
 }
 
 /** "$258,994 in interest" (interest charged so far). */
 export function interestText(snap: LoanSnapshot): string {
-  return `${formatCurrency(snap.interestCharged)} in interest`;
+  return t`${formatCurrency(snap.interestCharged)} in interest`;
 }
 
 /** One sentence about a house, used by the hidden summary and scrub announcements. */
 export function loanSentence(inputs: BrickInputs, snap: LoanSnapshot): string {
-  return `Loan ${loanLetter(snap.id)}, the ${loanTitle(snap.id, inputs)}: ${owedText(snap)}, ${interestText(snap)}.`;
+  return t`Loan ${loanLetter(snap.id)}, the ${loanTitle(snap.id, inputs)}: ${owedText(snap)}, ${interestText(snap)}.`;
 }
 
 export interface DiffText {
@@ -61,18 +63,18 @@ export function diffText(inputs: BrickInputs, months: number): DiffText {
   const ahead: LoanId = ia === ib ? short : ia < ib ? 'a' : 'b';
   const value = formatCurrency(Math.abs(ia - ib));
   if (end) {
-    if (ia === ib) return { show: true, label: 'The same interest', value: formatCurrency(ia), sub: '', final: true };
-    return { show: true, label: `The ${loanTitle(ahead, inputs)} saves`, value, sub: '', final: true };
+    if (ia === ib) return { show: true, label: t`The same interest`, value: formatCurrency(ia), sub: '', final: true };
+    return { show: true, label: t`The ${loanTitle(ahead, inputs)} saves`, value, sub: '', final: true };
   }
-  return { show: true, label: 'Interest saved so far', value, sub: ia === ib ? 'neither loan, yet' : `with the ${loanTitle(ahead, inputs)}`, final: false };
+  return { show: true, label: t`Interest saved so far`, value, sub: ia === ib ? t`neither loan, yet` : t`with the ${loanTitle(ahead, inputs)}`, final: false };
 }
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(inputs: BrickInputs, months: number): string {
   const snaps = allLoans(inputs, months);
-  const loans = LOANS.map((id) => `loan ${loanLetter(id)} for ${inputs.loans[id].years} years at ${formatRate(inputs.loans[id].apr)}`);
+  const loans = LOANS.map((id) => t`loan ${loanLetter(id)} for ${termsPhrase(id, inputs)}`);
   const parts = [
-    `Two brick houses going up side by side, each bought with ${formatCurrency(inputs.amount)} borrowed: ${loans.join(' and ')}. The pencil drawing is the part the lender still owns; the painted bricks are the part paid for. The interest goes to the lender in carts.`,
+    t`Two brick houses going up side by side, each bought with ${formatCurrency(inputs.amount)} borrowed: ${loans.reduce((a, b) => t`${a} and ${b}`)}. The pencil drawing is the part the lender still owns; the painted bricks are the part paid for. The interest goes to the lender in carts.`,
     `${yearMonthLabel(statementMonth(months))}.`,
     ...snaps.map((s) => loanSentence(inputs, s)),
   ];
@@ -83,7 +85,7 @@ export function sceneSummary(inputs: BrickInputs, months: number): string {
 export function resultsSentence(inputs: BrickInputs): string {
   return LOANS.map((id) => {
     const s = loanSchedule(inputs, id);
-    return `Loan ${loanLetter(id)}: ${formatCurrency(s.payment)} a month, ${formatCurrency(s.totalInterest)} in interest over ${formatDuration(s.months)}.`;
+    return t`Loan ${loanLetter(id)}: ${formatCurrency(s.payment)} a month, ${formatCurrency(s.totalInterest)} in interest over ${formatDuration(s.months)}.`;
   }).join(' ');
 }
 
@@ -109,9 +111,9 @@ export function formulaText(id: LoanId, inputs: BrickInputs): string {
 /** "Month 233" for the crossover, or "From the first month" when principal leads from the start. */
 export function crossoverText(id: LoanId, inputs: BrickInputs): string {
   const c = loanSchedule(inputs, id).crossoverMonth;
-  if (c === null) return 'Never';
-  if (c === 1) return 'From month 1';
-  return `Month ${c} (${yearMonthLabel(c).toLowerCase()})`;
+  if (c === null) return t`Never`;
+  if (c === 1) return t`From month 1`;
+  return t`Month ${c} (${yearMonthLabel(c).toLowerCase()})`;
 }
 
 /** Which loan the label names first in the panel headings: "A · 30-year". */
@@ -138,7 +140,7 @@ export function timelineTicks(horizon: number): ScaleTick[] {
   if (horizon < 24) {
     for (let m = 0; m <= horizon; m++) {
       const labelled = m % 3 === 0;
-      out.push({ month: m, major: labelled, label: labelled ? `${m} mo` : undefined });
+      out.push({ month: m, major: labelled, label: labelled ? t`${m} mo` : undefined });
     }
   } else {
     const years = horizon / 12;

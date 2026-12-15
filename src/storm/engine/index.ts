@@ -13,7 +13,8 @@
 import { FLEET_MAX, FLEET_MIN, SQUALL_FALL, STAKE, TOW_AT, WAVE_AHEAD, courseD } from '../types';
 import type { BoatState, Convoy, CourseBoat, MonthRow, Spread, StormSnapshot, Weather } from '../types';
 import { CPI, DATA_MONTHS, DATA_START, INDUSTRIES, RETURNS_BP } from './data';
-import { monthName, monthShort } from './format';
+import { monthYear } from '../../i18n';
+import { monthShort } from './format';
 
 export { FLEET_MARKS, FLEET_MAX, FLEET_MIN, STAKE } from '../types';
 export type { BoatState, MonthRow, Spread, StormFrame, StormLabel, StormSceneAPI, StormSnapshot, Weather } from '../types';
@@ -43,7 +44,7 @@ export const yearOf = (m: number): number => DATA_START.year + Math.floor((DATA_
 export const monthOfYear = (m: number): number => (DATA_START.month - 1 + m) % 12;
 /** the month index of a calendar month (month 0 … 11; may fall outside the data) */
 export const monthIndex = (year: number, monthInYear: number): number => (year - DATA_START.year) * 12 + monthInYear - (DATA_START.month - 1);
-export const monthLabel = (m: number): string => `${monthName(monthOfYear(m))} ${yearOf(m)}`;
+export const monthLabel = (m: number): string => monthYear(yearOf(m), monthOfYear(m));
 export const monthShortLabel = (m: number): string => `${monthShort(monthOfYear(m))} ${yearOf(m)}`;
 
 /* ---------------------------------------------------------------- the boats */

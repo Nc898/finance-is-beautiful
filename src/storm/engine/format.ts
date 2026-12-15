@@ -1,10 +1,11 @@
 /** Display helpers for Weather the Storm (rounding happens here and nowhere else). */
+import { monthNames } from '../../i18n';
 import { formatCurrency } from '../../engine/format';
 
 export { formatCurrency };
 
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_NAMES = monthNames('long');
+const MONTH_SHORT = monthNames('short');
 
 export const monthName = (monthOfYear: number): string => MONTH_NAMES[monthOfYear] ?? '';
 export const monthShort = (monthOfYear: number): string => MONTH_SHORT[monthOfYear] ?? '';

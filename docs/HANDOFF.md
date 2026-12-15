@@ -109,6 +109,12 @@ ground (grass clumps, flowers, soil strata, stones, a hedge, a weathered fence, 
 scene builds (`23337de`: `yieldTask` instead of clamped zero timeouts; Bread and Butter builds once, after
 `settledLayout`; see NOTES.md, "Scene builds").
 
+### Languages (branch `languages`, not yet pushed)
+- The site asks for a language on the first visit, and the landing page's menu changes it: English and Spanish now,
+  built for ten. Read [LANGUAGES.md](LANGUAGES.md) before you add or change any words: every sentence goes through the
+  phrase lists, and `tests/i18n` fails when a list lacks one.
+- The Spanish needs a fluent reader.
+
 ## Open items, in priority order
 
 1. **Adaptive detail for integrated GPUs** (the owner: "lets do the adaptive detail work a little later"). Weather the

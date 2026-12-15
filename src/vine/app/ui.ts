@@ -2,6 +2,7 @@
  * DOM layer. The static markup lives in nip-it-in-the-bud.html; this module wires it to the store,
  * updates it only when displayed values change, and owns the single polite live region.
  */
+import { t } from '../../i18n';
 import {
   PLANS,
   formatCents,
@@ -416,7 +417,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       }
       body.appendChild(tr);
     }
-    setText(table.querySelector<HTMLElement>('.excerpt-cap')!, id === 'minimum' ? 'Minimum payments' : planName('fixed', state.inputs));
+    setText(table.querySelector<HTMLElement>('.excerpt-cap')!, id === 'minimum' ? t`Minimum payments` : planName('fixed', state.inputs));
   }
 
   let planTableKey = '';
@@ -426,7 +427,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     planTableKey = key;
     for (const id of PLANS) {
       const s = planSchedule(state.inputs, id);
-      setCell(`${id}.payoff`, s.cleared ? formatDuration(s.payoffMonth) : `Over ${formatDuration(s.payoffMonth)}`);
+      setCell(`${id}.payoff`, s.cleared ? formatDuration(s.payoffMonth) : t`Over ${formatDuration(s.payoffMonth)}`);
       setCell(`${id}.months`, String(s.payoffMonth));
       setCell(`${id}.paid`, formatCurrency(s.totalPaid));
       setCell(`${id}.interest`, formatCurrency(s.totalInterest));
@@ -449,7 +450,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     if (!force && key === tableKey) return;
     tableKey = key;
     for (const s of snaps) {
-      setCell(`${s.id}.owed`, s.paidOff ? 'Paid off' : formatCurrency(s.owed));
+      setCell(`${s.id}.owed`, s.paidOff ? t`Paid off` : formatCurrency(s.owed));
       setCell(`${s.id}.sofar`, formatCurrency(s.interestCharged));
       setCell(`${s.id}.pay`, s.paidOff ? '$0' : formatCurrency(s.payment));
     }
@@ -500,7 +501,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /* ---------------- controls ---------------- */
 
   function syncPlay(): void {
-    setText(playLabel, state.playing ? 'Pause' : 'Play');
+    setText(playLabel, state.playing ? t`Pause` : t`Play`);
     icoPlay.toggleAttribute('hidden', state.playing);
     icoPause.toggleAttribute('hidden', !state.playing);
   }
@@ -508,7 +509,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function syncSpeed(): void {
     const s = state.speed;
     setText(speedReadout, `${speedText(s)}×`);
-    speedSlider.setAttribute('aria-valuetext', `${speedText(s)} times speed`);
+    speedSlider.setAttribute('aria-valuetext', t`${speedText(s)} times speed`);
     // leave the thumb where the hand put it unless the speed came from elsewhere
     if (Math.abs(sliderToSpeed(Number(speedSlider.value)) - s) > 0.051) speedSlider.value = String(speedToSlider(s));
     speedSlider.style.setProperty('--frac', String(Number(speedSlider.value) / 1000));
@@ -567,8 +568,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function setPanel(open: boolean): void {
     appEl.classList.toggle('panel-open', open);
     panelToggle.setAttribute('aria-expanded', String(open));
-    panelToggleLabel.textContent = open ? 'Hide controls' : 'Show controls';
-    panelToggle.title = open ? 'Hide controls' : 'Show controls';
+    panelToggleLabel.textContent = open ? t`Hide controls` : t`Show controls`;
+    panelToggle.title = open ? t`Hide controls` : t`Show controls`;
     dock.inert = !open;
     invalidate();
   }
@@ -686,21 +687,21 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         resetKeys();
         refreshSummary();
         updateTables(true);
-        announce(`Updated. ${resultsSentence(state.inputs)}`, INPUT_ANNOUNCE_MS);
+        announce(t`Updated. ${resultsSentence(state.inputs)}`, INPUT_ANNOUNCE_MS);
         break;
       case 'play':
         syncPlay();
-        announce('Playing.');
+        announce(t`Playing.`);
         break;
       case 'pause':
         syncPlay();
         refreshSummary();
-        announce(`Paused. ${yearMonthLabel(statementMonth(state.months))}.`);
+        announce(t`Paused. ${yearMonthLabel(statementMonth(state.months))}.`);
         break;
       case 'play-end':
         syncPlay();
         refreshSummary();
-        announce(`Reached the end. ${yearMonthLabel(statementMonth(state.months))}.`);
+        announce(t`Reached the end. ${yearMonthLabel(statementMonth(state.months))}.`);
         break;
       case 'speed':
         syncSpeed();
@@ -716,7 +717,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         syncPlay();
         lastNote = null;
         refreshSummary();
-        announce(state.reducedMotion ? 'Reduced motion on.' : 'Reduced motion off.');
+        announce(state.reducedMotion ? t`Reduced motion on.` : t`Reduced motion off.`);
         break;
     }
   });

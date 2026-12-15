@@ -1124,7 +1124,8 @@ body[data-ready] .panel-toggle {
 .compare td {
   padding: 7px 5px;
 }
-.compare thead th {
+/* (the English names fit on one line; longer ones in other languages may wrap) */
+.compare thead th:lang(en) {
   white-space: nowrap;
 }
 .compare thead th .roundel {

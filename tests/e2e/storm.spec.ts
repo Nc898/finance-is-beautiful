@@ -596,6 +596,7 @@ test.describe('Weather the Storm: the labels never overlap', () => {
   for (const width of [390, 900, 1132, 1440, 1920]) {
     test(`at ${width} px wide, panel open and closed, whatever the fleet and the month`, async ({ page }, info) => {
       test.skip(info.project.name !== 'desktop', 'the widths are set here; one project is enough');
+      test.setTimeout(150_000); // (the widest screen takes over a minute on the processor)
       const height = width < 700 ? 844 : 900;
       await gotoStorm(page, { width, height });
       for (const open of [true, false]) {

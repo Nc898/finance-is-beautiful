@@ -1,13 +1,14 @@
 /** Display helpers for the river (rounding happens here and nowhere else). */
+import { plural, t } from '../../i18n';
 import { formatCurrency, formatPercent } from '../../engine/format';
 import type { BoatId, RiverInputs } from '../types';
 
 export { formatCurrency, formatPercent };
 
 export const BOAT_NAMES: Record<BoatId, string> = {
-  cash: 'Cash',
-  savings: 'Savings account',
-  invest: 'Investing',
+  cash: t`Cash`,
+  savings: t`Savings account`,
+  invest: t`Investing`,
 };
 
 /** "Cash", "Savings account · 2%", "Investing · 6%". */
@@ -19,7 +20,7 @@ export function boatLabel(id: BoatId, inputs: RiverInputs): string {
 
 /** "buys what $4,120 buys today" */
 export function buysToday(real: number): string {
-  return `buys what ${formatCurrency(real)} buys today`;
+  return t`buys what ${formatCurrency(real)} buys today`;
 }
 
 /** "−59%", "+137%", "0%" for a fractional change (−0.588 → "−59%"). Always a true minus sign. */
@@ -31,7 +32,7 @@ export function formatChange(fraction: number): string {
 
 /** "$5,000 today" for a milepost. */
 export function milepostLabel(value: number): string {
-  return `${formatCurrency(value)} today`;
+  return t`${formatCurrency(value)} today`;
 }
 
 /** Whole years shown on the clock: floor, with float noise forgiven. */
@@ -41,7 +42,7 @@ export function wholeYears(years: number): number {
 
 /** "Year 12" */
 export function yearLabel(years: number): string {
-  return `Year ${wholeYears(years)}`;
+  return t`Year ${wholeYears(years)}`;
 }
 
 /** Spoken form: "Year 12" or "Year 12, 3 months". */
@@ -49,5 +50,5 @@ export function yearSpoken(years: number): string {
   const total = Math.max(0, Math.floor(years * 12 + 1e-9));
   const y = Math.floor(total / 12);
   const m = total % 12;
-  return m === 0 ? `Year ${y}` : `Year ${y}, ${m} ${m === 1 ? 'month' : 'months'}`;
+  return m === 0 ? t`Year ${y}` : t`Year ${y}, ${m} ${plural(m, 'month')}`;
 }

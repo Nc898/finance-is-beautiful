@@ -8,6 +8,7 @@
  * and headlands stand out, the lee shore runs out in reefs. Home port is painted from the harbor frame (home.ts): the
  * coast's land runs on behind it, its skyline just under home's ridge, and comes out from under it either side.
  */
+import { t } from '../../i18n';
 import { Rand, clamp, makeNoise2D } from '../../scene/prng';
 import { COAST, HARBORS, HORIZON, SHORELINE_Y, courseX, homeX, homeY } from './geom';
 import { COAST_X0, COAST_X1 } from './camera';
@@ -289,7 +290,7 @@ export const HARBOR_TOWNS = HARBORS.map((h, i) => ({
   id: h.id,
   value: h.value,
   ...TOWN_SPANS[i]!,
-  label: TOWN_SPANS[i]!.big ? '$1 million harbor' : '$100,000 harbor',
+  label: TOWN_SPANS[i]!.big ? t`$1 million harbor` : t`$100,000 harbor`,
 }));
 
 /** whether (x, y) is inside a town's footprint (a wedge: the harbor front wide, the rows drawing in as they climb the

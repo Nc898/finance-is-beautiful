@@ -9,13 +9,15 @@
  * written after the page shows, in idle time. Off in development, where the code changes under it (localStorage
  * 'storm-art-cache' = '1' turns it on, for testing). (2026-11-30, the owner: "Cache for return visits")
  */
+import { LANG } from '../../i18n';
 import { makeCanvas, onGpu, toGpu } from './cpu';
 
 declare const __STORM_ART__: string;
 
 const DB = 'fib-storm-art';
 const STORE = 'art';
-const VERSION = typeof __STORM_ART__ === 'string' ? __STORM_ART__ : 'dev';
+/** (the paintings carry words, on the boards, the shopfronts and the sterns: a language keeps its own) */
+const VERSION = `${typeof __STORM_ART__ === 'string' ? __STORM_ART__ : 'dev'}${LANG === 'en' ? '' : `-${LANG}`}`;
 
 interface Entry {
   key: string;

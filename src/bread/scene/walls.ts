@@ -13,6 +13,7 @@
  * Nothing dates the room (the same shop from 1980 to 2026): no prices, no calendars, no readable words but the signs'
  * invented names. Each thing is ink under washes, lit from the upper left, and no two alike.
  */
+import { t } from '../../i18n';
 import { Rand } from '../../scene/prng';
 import { deform, rgba, tracePoly } from '../../scene/watercolor';
 import { BOARD } from './geom';
@@ -1386,14 +1387,14 @@ export function paintClutter(ctx: CanvasRenderingContext2D, vx: { x0: number; x1
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   // above the shelves, under the beam
-  enamelSign(ctx, { x0: 352, y0: -12, x1: 470, y1: 33, ground: '#1F3C66', ink: '#EFE4C4', border: '#D8C49A', lines: [['WRENFIELD', 0.27, 0.5], ['TEA', 0.18, 0.82]], font: SERIF, tilt: -0.012, seed: 9101 });
-  enamelSign(ctx, { x0: 604, y0: -16, x1: 700, y1: 38, ground: '#6A2230', ink: '#E8B84E', border: '#E8B84E', lines: [['MARCHBANK', 0.15, 0.42], ['COCOA', 0.24, 0.8]], font: SANS, tilt: 0.022, seed: 9102, squash: 0.9 });
+  enamelSign(ctx, { x0: 352, y0: -12, x1: 470, y1: 33, ground: '#1F3C66', ink: '#EFE4C4', border: '#D8C49A', lines: [['WRENFIELD', 0.27, 0.5], [t`TEA`, 0.18, 0.82]], font: SERIF, tilt: -0.012, seed: 9101 });
+  enamelSign(ctx, { x0: 604, y0: -16, x1: 700, y1: 38, ground: '#6A2230', ink: '#E8B84E', border: '#E8B84E', lines: [['MARCHBANK', 0.15, 0.42], [t`COCOA`, 0.24, 0.8]], font: SANS, tilt: 0.022, seed: 9102, squash: 0.9 });
   biscuitTin(ctx, 290, 52, 34, 25);
   wickerBasket(ctx, 474, 52, 56, 20);
   crock(ctx, 562, 52, 26, 31);
   // above the board: the clock, and the mustard sign beside it
   clock(ctx, (BOARD.x0 + BOARD.x1) / 2 - 20, 30, 25);
-  enamelSign(ctx, { x0: 896, y0: -14, x1: 980, y1: 40, ground: '#D9A62E', ink: '#1E1A16', border: '#1E1A16', lines: [["PELLOW'S", 0.17, 0.44], ['MUSTARD', 0.2, 0.8]], font: SANS, tilt: -0.03, seed: 9103, squash: 0.86 });
+  enamelSign(ctx, { x0: 896, y0: -14, x1: 980, y1: 40, ground: '#D9A62E', ink: '#1E1A16', border: '#1E1A16', lines: [["PELLOW'S", 0.17, 0.44], [t`MUSTARD`, 0.2, 0.8]], font: SANS, tilt: -0.03, seed: 9103, squash: 0.86 });
   // the window's side: onions, then garlic, each on its nail
   bulbString(ctx, 267, 72, 236, false, 9201);
   bulbString(ctx, 268, 252, 352, true, 9202);
@@ -1401,7 +1402,7 @@ export function paintClutter(ctx: CanvasRenderingContext2D, vx: { x0: number; x1
   thermometer(ctx, 9, 150, 23, 292);
   // the right wall (wide screens)
   if (vx.x1 > 985) {
-    enamelSign(ctx, { x0: 1008, y0: 12, x1: 1084, y1: 62, ground: '#2E5A44', ink: '#F0E6C8', border: '#F0E6C8', lines: [['CORRAN', 0.22, 0.5], ['SOAP', 0.17, 0.78]], font: SERIF, tilt: 0.01, oval: true, seed: 9104 });
+    enamelSign(ctx, { x0: 1008, y0: 12, x1: 1084, y1: 62, ground: '#2E5A44', ink: '#F0E6C8', border: '#F0E6C8', lines: [['CORRAN', 0.22, 0.5], [t`SOAP`, 0.17, 0.78]], font: SERIF, tilt: 0.01, oval: true, seed: 9104 });
     corkBoard(ctx, 998, 92, 1094, 178);
     jarShelf(ctx, 1106, 1170, 210);
     herbBunch(ctx, 1136, 236, 62);

@@ -1,4 +1,5 @@
 /** Pure text helpers shared by the UI and tests. No DOM access. */
+import { t } from '../../i18n';
 import {
   PLANS,
   allPlans,
@@ -17,12 +18,12 @@ import type { PlanSnapshot, VineInputs } from '../engine';
 
 /** "$2,736 still owed" or "Paid off in 2 years, 10 months". */
 export function owedText(snap: PlanSnapshot): string {
-  return snap.paidOff ? `Paid off in ${formatDuration(snap.payoffMonth)}` : `${formatCurrency(snap.owed)} still owed`;
+  return snap.paidOff ? t`Paid off in ${formatDuration(snap.payoffMonth)}` : t`${formatCurrency(snap.owed)} still owed`;
 }
 
 /** "$4,412 in interest" (interest paid so far). */
 export function interestText(snap: PlanSnapshot): string {
-  return `${formatCurrency(snap.interestCharged)} in interest`;
+  return t`${formatCurrency(snap.interestCharged)} in interest`;
 }
 
 /** One sentence about a cottage, used by the hidden summary and scrub announcements. */
@@ -33,9 +34,9 @@ export function planSentence(inputs: VineInputs, snap: PlanSnapshot): string {
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(inputs: VineInputs, months: number): string {
   const snaps = allPlans(inputs, months);
-  const rate = inputs.apr > 0 ? `${formatPercent(inputs.apr)} a year` : 'no interest';
+  const rate = inputs.apr > 0 ? t`${formatPercent(inputs.apr)} a year` : t`no interest`;
   const parts = [
-    `Two cottages with autumn vines, each the same ${formatCurrency(inputs.balance)} card balance at ${rate}. The vine on the wall is what is still owed; the pile of clippings is the interest paid.`,
+    t`Two cottages with autumn vines, each the same ${formatCurrency(inputs.balance)} card balance at ${rate}. The vine on the wall is what is still owed; the pile of clippings is the interest paid.`,
     `${yearMonthLabel(statementMonth(months))}.`,
     ...snaps.map((s) => planSentence(inputs, s)),
   ];
@@ -46,8 +47,8 @@ export function sceneSummary(inputs: VineInputs, months: number): string {
 export function resultsSentence(inputs: VineInputs): string {
   const parts = PLANS.map((id) => {
     const s = planSchedule(inputs, id);
-    const when = s.cleared ? formatDuration(s.payoffMonth) : `still owed after ${formatDuration(s.payoffMonth)}`;
-    return `${planName(id, inputs)}: ${when} and ${formatCurrency(s.totalInterest)} in interest.`;
+    const when = s.cleared ? formatDuration(s.payoffMonth) : t`still owed after ${formatDuration(s.payoffMonth)}`;
+    return t`${planName(id, inputs)}: ${when} and ${formatCurrency(s.totalInterest)} in interest.`;
   });
   return parts.join(' ');
 }
@@ -62,8 +63,8 @@ export function scrubSentence(inputs: VineInputs, months: number): string {
 export function fixedNote(inputs: VineInputs): string {
   const due = minimumDue(inputs.balance, inputs);
   if (inputs.fixedPayment >= due) return '';
-  const ask = `The card asks for at least ${formatMoney(due)} to start`;
-  return plansMatch(inputs) ? `${ask}, so both pay the minimum.` : `${ask}, so the fixed plan pays that at first.`;
+  const ask = t`The card asks for at least ${formatMoney(due)} to start`;
+  return plansMatch(inputs) ? t`${ask}, so both pay the minimum.` : t`${ask}, so the fixed plan pays that at first.`;
 }
 
 /* ---------------------------------------------------------------- timeline scale */
@@ -85,7 +86,7 @@ export function timelineTicks(horizon: number): ScaleTick[] {
   if (horizon < 24) {
     for (let m = 0; m <= horizon; m++) {
       const labelled = m % 3 === 0;
-      out.push({ month: m, major: labelled, label: labelled ? `${m} mo` : undefined });
+      out.push({ month: m, major: labelled, label: labelled ? t`${m} mo` : undefined });
     }
   } else {
     const years = horizon / 12;

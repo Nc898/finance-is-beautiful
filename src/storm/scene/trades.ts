@@ -7,6 +7,7 @@
  * church with its tower over a walled churchyard, and the lifeboat station at the foot of the headland with its
  * slipway down into the water behind the mole.
  */
+import { t } from '../../i18n';
 import { Rand, clamp } from '../../scene/prng';
 import { rgba, tracePoly } from '../../scene/watercolor';
 import { dab, pen, quad, type Pt } from './art';
@@ -17,17 +18,17 @@ export type Trade = 'pub' | 'inn' | 'fishmonger' | 'bakery' | 'grocer' | 'chandl
 
 /** the names painted on the fascias (invented: no real firms) */
 export const SIGNS: Record<Trade, string> = {
-  pub: 'The Ship',
-  inn: 'The Anchor',
-  fishmonger: 'Penrose Fish',
-  bakery: 'Tonkin Bakery',
-  grocer: 'Trevail Stores',
-  chandler: 'Laity Chandler',
-  post: 'Post Office',
-  harbor: 'Harbour Office',
-  smithy: 'Rowe Smithy',
-  school: 'School 1878',
-  market: 'Fish Market',
+  pub: t`The Ship`,
+  inn: t`The Anchor`,
+  fishmonger: t`Penrose Fish`,
+  bakery: t`Tonkin Bakery`,
+  grocer: t`Trevail Stores`,
+  chandler: t`Laity Chandler`,
+  post: t`Post Office`,
+  harbor: t`Harbour Office`,
+  smithy: t`Rowe Smithy`,
+  school: t`School 1878`,
+  market: t`Fish Market`,
 };
 
 /** the colours a trade paints its front */

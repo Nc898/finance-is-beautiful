@@ -10,6 +10,7 @@
  *   the end                         results   the interest on the minimum, and what the fixed payment saves
  * The month marks come from the engine, so they follow the inputs.
  */
+import { t } from '../../i18n';
 import {
   firstInterest,
   formatCurrency,
@@ -67,29 +68,29 @@ export interface Note {
 /** "2 years, 10 months", or for a plan that never clears "still $4,000 owed after 60 years". */
 function payoffClause(inputs: VineInputs, id: 'minimum' | 'fixed'): string {
   const s = planSchedule(inputs, id);
-  return s.cleared ? formatDuration(s.payoffMonth) : `still ${formatCurrency(planSnapshot(inputs, id, s.payoffMonth).balance)} owed after ${formatDuration(s.payoffMonth)}`;
+  return s.cleared ? formatDuration(s.payoffMonth) : t`still ${formatCurrency(planSnapshot(inputs, id, s.payoffMonth).balance)} owed after ${formatDuration(s.payoffMonth)}`;
 }
 
 /** The live line in the minimum beat: "Year 12: $1,176 still owed." */
 export function minimumLiveLine(inputs: VineInputs, months: number): string {
   const snap = planSnapshot(inputs, 'minimum', months);
   const year = yearLabel(statementMonth(months));
-  return snap.paidOff ? `${year}: paid off.` : `${year}: ${formatCurrency(snap.owed)} still owed.`;
+  return snap.paidOff ? t`${year}: paid off.` : t`${year}: ${formatCurrency(snap.owed)} still owed.`;
 }
 
 /** The results' second line: what the fixed plan saves ("A fixed $200 saves $6,350 and 16 years, 4 months."). */
 function savingsLine(inputs: VineInputs): string {
   const min = planSchedule(inputs, 'minimum');
   const fixed = planSchedule(inputs, 'fixed');
-  const pay = `A fixed ${formatMoney(inputs.fixedPayment)}`;
+  const pay = t`A fixed ${formatMoney(inputs.fixedPayment)}`;
   // the difference of the two totals as shown, so the sum on screen adds up
   const saved = formatCurrency(Math.round(min.totalInterest) - Math.round(fixed.totalInterest));
   const sooner = min.payoffMonth - fixed.payoffMonth;
-  const same = `${pay}: ${formatCurrency(fixed.totalInterest)} in interest.`;
+  const same = t`${pay}: ${formatCurrency(fixed.totalInterest)} in interest.`;
   if (plansMatch(inputs) || !fixed.cleared) return same;
-  if (!min.cleared) return `${pay} clears it in ${formatDuration(fixed.payoffMonth)}, with ${saved} less interest.`;
-  if (saved === '$0') return sooner >= 1 ? `${pay} clears it ${formatDuration(sooner)} sooner.` : same;
-  return sooner >= 1 ? `${pay} saves ${saved} and ${formatDuration(sooner)}.` : `${pay} saves ${saved}.`;
+  if (!min.cleared) return t`${pay} clears it in ${formatDuration(fixed.payoffMonth)}, with ${saved} less interest.`;
+  if (saved === '$0') return sooner >= 1 ? t`${pay} clears it ${formatDuration(sooner)} sooner.` : same;
+  return sooner >= 1 ? t`${pay} saves ${saved} and ${formatDuration(sooner)}.` : t`${pay} saves ${saved}.`;
 }
 
 /** Caption text for a beat, using live values from the engine (never hard-coded dollars). */
@@ -99,40 +100,40 @@ export function noteFor(kind: NoteKind, inputs: VineInputs, months?: number): No
     case 'intro':
       return {
         kind,
-        primary: `Two cottages. The same ${formatCurrency(inputs.balance)} vine.`,
+        primary: t`Two cottages. The same ${formatCurrency(inputs.balance)} vine.`,
         secondary: inputs.apr > 0
-          ? `Each vine is a credit card balance at ${formatPercent(inputs.apr)} a year.`
-          : 'Each vine is a credit card balance with no interest at all.',
+          ? t`Each vine is a credit card balance at ${formatPercent(inputs.apr)} a year.`
+          : t`Each vine is a credit card balance with no interest at all.`,
       };
     case 'interest':
       return inputs.apr > 0
         ? {
             kind,
-            primary: 'Interest grows it back every month.',
-            secondary: `About ${formatCurrency(firstInterest(inputs))} a month to start. Each clipping on the pile is interest paid.`,
+            primary: t`Interest grows it back every month.`,
+            secondary: t`About ${formatCurrency(firstInterest(inputs))} a month to start. Each clipping on the pile is interest paid.`,
           }
-        : { kind, primary: 'With no interest, nothing grows back.', secondary: 'Every payment goes straight to the balance.' };
+        : { kind, primary: t`With no interest, nothing grows back.`, secondary: t`Every payment goes straight to the balance.` };
     case 'fixed': {
       if (plansMatch(inputs)) {
         return {
           kind,
-          primary: `A fixed ${formatMoney(inputs.fixedPayment)} is no more than the minimum, so both pay the minimum.`,
-          secondary: `The card asks for at least ${formatMoney(minimumDue(inputs.balance, inputs))} to start.`,
+          primary: t`A fixed ${formatMoney(inputs.fixedPayment)} is no more than the minimum, so both pay the minimum.`,
+          secondary: t`The card asks for at least ${formatMoney(minimumDue(inputs.balance, inputs))} to start.`,
         };
       }
       const fixed = planSchedule(inputs, 'fixed');
       return {
         kind,
         primary: fixed.cleared
-          ? `A fixed ${formatMoney(inputs.fixedPayment)} a month clears it in ${formatDuration(fixed.payoffMonth)}.`
-          : `A fixed ${formatMoney(inputs.fixedPayment)} a month: ${payoffClause(inputs, 'fixed')}.`,
+          ? t`A fixed ${formatMoney(inputs.fixedPayment)} a month clears it in ${formatDuration(fixed.payoffMonth)}.`
+          : t`A fixed ${formatMoney(inputs.fixedPayment)} a month: ${payoffClause(inputs, 'fixed')}.`,
       };
     }
     case 'minimum': {
       const at = months ?? m.hold;
       return {
         kind,
-        primary: 'Minimum payments trim a little. The vine keeps coming back.',
+        primary: t`Minimum payments trim a little. The vine keeps coming back.`,
         secondary: minimumLiveLine(inputs, at),
         live: true,
       };
@@ -141,7 +142,7 @@ export function noteFor(kind: NoteKind, inputs: VineInputs, months?: number): No
       const min = planSchedule(inputs, 'minimum');
       return {
         kind,
-        primary: `Minimum payments: ${payoffClause(inputs, 'minimum')} and ${formatCurrency(min.totalInterest)} in interest.`,
+        primary: t`Minimum payments: ${payoffClause(inputs, 'minimum')} and ${formatCurrency(min.totalInterest)} in interest.`,
         secondary: savingsLine(inputs),
       };
     }

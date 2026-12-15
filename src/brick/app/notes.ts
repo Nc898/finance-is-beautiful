@@ -14,6 +14,7 @@
  * always come in this order. "Shorter" is by term, or by rate when the terms are equal; never assumed to be B.
  * Identical loans get one plain note throughout.
  */
+import { t } from '../../i18n';
 import {
   INTEREST_AT,
   LOANS,
@@ -23,11 +24,14 @@ import {
   formatShare,
   horizonMonths,
   loanName,
+  loanTitle,
   loanSchedule,
   loanSnapshot,
   loansMatch,
   shortAndLong,
   termsPhrase,
+  theHouse,
+  theLoan,
 } from '../engine';
 import type { BrickInputs, LoanId } from '../engine';
 
@@ -81,13 +85,9 @@ export interface Note {
 }
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-/** "the 30-year loan", "the 6.5% loan" */
-const theLoan = (id: LoanId, inputs: BrickInputs): string => `the ${loanName(id, inputs)} loan`;
-/** "the 15-year house" */
-const theHouse = (id: LoanId, inputs: BrickInputs): string => `the ${loanName(id, inputs)} house`;
 /** "30-year", or "6.5% loan" when named by rate (so a bare number never stands alone). */
 const shortLabel = (id: LoanId, inputs: BrickInputs): string =>
-  inputs.loans.a.years === inputs.loans.b.years ? `${loanName(id, inputs)} loan` : loanName(id, inputs);
+  inputs.loans.a.years === inputs.loans.b.years ? loanTitle(id, inputs) : loanName(id, inputs);
 
 /** Whole dollars as shown on screen (so differences of shown amounts add up). */
 const shown = (n: number): number => Math.round(n);
@@ -95,22 +95,22 @@ const shown = (n: number): number => Math.round(n);
 /** The live line while the carts roll: "Interest so far: 30-year $45,210, 15-year $31,870." */
 export function interestLiveLine(inputs: BrickInputs, months: number): string {
   const parts = LOANS.map((id) => `${shortLabel(id, inputs)} ${formatCurrency(loanSnapshot(inputs, id, months).interestCharged)}`);
-  return `Interest so far: ${parts.join(', ')}.`;
+  return t`Interest so far: ${parts.join(', ')}.`;
 }
 
 /** The live line near the end: "$96,912 still owed." on the longer loan. */
 export function owedLiveLine(inputs: BrickInputs, months: number): string {
   const { long } = shortAndLong(inputs);
   const snap = loanSnapshot(inputs, long, months);
-  return snap.paidOff ? 'Paid off.' : `${formatCurrency(snap.owed)} still owed.`;
+  return snap.paidOff ? t`Paid off.` : t`${formatCurrency(snap.owed)} still owed.`;
 }
 
 /** "costs $595 more a month" (or less, or the same), the shorter loan against the longer. */
 function monthlyCompare(inputs: BrickInputs, id: LoanId, other: LoanId): { diff: number; text: string } {
   const diff = shown(loanSchedule(inputs, id).payment) - shown(loanSchedule(inputs, other).payment);
-  if (diff > 0) return { diff, text: `${formatCurrency(diff)} more a month` };
-  if (diff < 0) return { diff, text: `${formatCurrency(-diff)} less a month` };
-  return { diff, text: 'the same each month' };
+  if (diff > 0) return { diff, text: t`${formatCurrency(diff)} more a month` };
+  if (diff < 0) return { diff, text: t`${formatCurrency(-diff)} less a month` };
+  return { diff, text: t`the same each month` };
 }
 
 /** The one note for two identical loans. */
@@ -118,8 +118,8 @@ function sameNote(inputs: BrickInputs): Note {
   const s = loanSchedule(inputs, 'a');
   return {
     kind: 'same',
-    primary: 'The same loan twice: both houses go up together.',
-    secondary: `${cap(termsPhrase('a', inputs))}, ${formatCurrency(s.payment)} a month.`,
+    primary: t`The same loan twice: both houses go up together.`,
+    secondary: t`${cap(termsPhrase('a', inputs))}, ${formatCurrency(s.payment)} a month.`,
   };
 }
 
@@ -134,8 +134,8 @@ export function noteFor(kind: NoteKind, inputs: BrickInputs, months?: number): N
     case 'intro':
       return {
         kind,
-        primary: `The same ${formatCurrency(inputs.amount)} home. Two loans.`,
-        secondary: `${cap(termsPhrase('a', inputs))}, or ${termsPhrase('b', inputs)}.`,
+        primary: t`The same ${formatCurrency(inputs.amount)} home. Two loans.`,
+        secondary: t`${cap(termsPhrase('a', inputs))}, or ${termsPhrase('b', inputs)}.`,
       };
     case 'early': {
       // the loan whose first payment is most interest
@@ -146,31 +146,31 @@ export function noteFor(kind: NoteKind, inputs: BrickInputs, months?: number): N
       const id = share('a') >= share('b') ? 'a' : 'b';
       const first = loanSchedule(inputs, id).rows[0];
       if (!first || first.interest <= 0) {
-        return { kind, primary: 'With no interest, every payment builds the house.', secondary: 'Not a single brick goes to the lender.' };
+        return { kind, primary: t`With no interest, every payment builds the house.`, secondary: t`Not a single brick goes to the lender.` };
       }
-      const of = `Of the first ${formatCurrency(first.payment)} on ${theLoan(id, inputs)}, ${formatCurrency(first.interest)} is interest.`;
+      const of = t`Of the first ${formatCurrency(first.payment)} on ${theLoan(id, inputs)}, ${formatCurrency(first.interest)} is interest.`;
       return share(id) >= 0.5
-        ? { kind, primary: 'Early payments go mostly to interest.', secondary: of }
-        : { kind, primary: 'Each payment is part interest, part house.', secondary: of };
+        ? { kind, primary: t`Early payments go mostly to interest.`, secondary: of }
+        : { kind, primary: t`Each payment is part interest, part house.`, secondary: of };
     }
     case 'more': {
       const cmp = monthlyCompare(inputs, short, long);
       if (cmp.diff > 0) {
-        return { kind, primary: `${cap(theLoan(short, inputs))} costs ${cmp.text}.`, secondary: 'So more of every payment builds the house.' };
+        return { kind, primary: t`${cap(theLoan(short, inputs))} costs ${cmp.text}.`, secondary: t`So more of every payment builds the house.` };
       }
       return {
         kind,
-        primary: cmp.diff < 0 ? `${cap(theLoan(short, inputs))} costs ${cmp.text}.` : `Both loans cost ${formatCurrency(S.payment)} a month.`,
-        secondary: 'With its lower rate, more of each payment builds the house.',
+        primary: cmp.diff < 0 ? t`${cap(theLoan(short, inputs))} costs ${cmp.text}.` : t`Both loans cost ${formatCurrency(S.payment)} a month.`,
+        secondary: t`With its lower rate, more of each payment builds the house.`,
       };
     }
     case 'carts': {
       if (S.totalInterest <= 0 && L.totalInterest <= 0) {
-        return { kind, primary: 'With no interest, no cart ever fills.', secondary: 'Every payment goes into the house.' };
+        return { kind, primary: t`With no interest, no cart ever fills.`, secondary: t`Every payment goes into the house.` };
       }
       return {
         kind,
-        primary: `Each cart carries ${formatCurrency(cartDollars(inputs))} of interest to the lender.`,
+        primary: t`Each cart carries ${formatCurrency(cartDollars(inputs))} of interest to the lender.`,
         secondary: interestLiveLine(inputs, months ?? m.shortCross),
         live: true,
       };
@@ -180,20 +180,23 @@ export function noteFor(kind: NoteKind, inputs: BrickInputs, months?: number): N
       const toGo = L.months - S.months;
       return {
         kind,
-        primary: `${cap(theHouse(short, inputs))} is paid off.`,
-        secondary: `${cap(theHouse(long, inputs))} is ${formatShare(built)} built, with ${formatDuration(toGo)} to go.`,
+        primary: t`${cap(theHouse(short, inputs))} is paid off.`,
+        secondary: t`${cap(theHouse(long, inputs))} is ${formatShare(built)} built, with ${formatDuration(toGo)} to go.`,
       };
     }
     case 'free':
       return {
         kind,
-        primary: `No more payments on ${theHouse(short, inputs)}.`,
-        secondary: `That frees ${formatCurrency(S.payment)} a month.`,
+        primary: t`No more payments on ${theHouse(short, inputs)}.`,
+        secondary: t`That frees ${formatCurrency(S.payment)} a month.`,
       };
     case 'late':
       return {
         kind,
-        primary: `Now most of each ${loanName(long, inputs)} payment builds the house.`,
+        primary: 
+          inputs.loans.a.years === inputs.loans.b.years
+            ? t`Now most of each ${loanName(long, inputs)} payment builds the house.`
+            : t`Now most of each ${inputs.loans[long].years}-year payment builds the house.`,
         secondary: owedLiveLine(inputs, months ?? Math.round((m.longCross + m.end) / 2)),
         live: true,
       };
@@ -203,19 +206,19 @@ export function noteFor(kind: NoteKind, inputs: BrickInputs, months?: number): N
       if (ia <= 0 && ib <= 0) {
         return {
           kind,
-          primary: 'No interest on either loan.',
-          secondary: `${cap(theHouse(short, inputs))} was owned ${formatDuration(L.months - S.months)} sooner.`,
+          primary: t`No interest on either loan.`,
+          secondary: t`${cap(theHouse(short, inputs))} was owned ${formatDuration(L.months - S.months)} sooner.`,
         };
       }
-      const primary = `${shortLabel('a', inputs)}: ${formatCurrency(ia)} in interest. ${shortLabel('b', inputs)}: ${formatCurrency(ib)}.`;
+      const primary = t`${shortLabel('a', inputs)}: ${formatCurrency(ia)} in interest. ${shortLabel('b', inputs)}: ${formatCurrency(ib)}.`;
       const saved = shown(L.totalInterest) - shown(S.totalInterest);
-      if (saved === 0) return { kind, primary, secondary: 'The same interest either way.' };
+      if (saved === 0) return { kind, primary, secondary: t`The same interest either way.` };
       // the loan that paid less interest, and what it saved
       const winner = saved > 0 ? short : long;
       const loser = saved > 0 ? long : short;
       const cmp = monthlyCompare(inputs, winner, loser);
-      const how = cmp.diff > 0 ? `, for ${cmp.text}` : cmp.diff < 0 ? `, and costs ${cmp.text}` : `, for the same payment`;
-      return { kind, primary, secondary: `${cap(theLoan(winner, inputs))} saved ${formatCurrency(Math.abs(saved))}${how}.` };
+      const how = cmp.diff > 0 ? t`, for ${cmp.text}` : cmp.diff < 0 ? t`, and costs ${cmp.text}` : t`, for the same payment`;
+      return { kind, primary, secondary: t`${cap(theLoan(winner, inputs))} saved ${formatCurrency(Math.abs(saved))}${how}.` };
     }
   }
 }

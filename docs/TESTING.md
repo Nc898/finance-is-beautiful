@@ -104,6 +104,10 @@ Notes:
 
 Totals per project: desktop 87, laptop 87, mobile 87, reduced-motion 84 (345 tests).
 
+- `languages.spec.ts`: the first-visit card on any page, the choice kept, the menu, `?lang=`, and for every language each
+  page whole (no phrase missing while the timeline is dragged end to end, nothing wider than its place). `?lang=qps`
+  finds words outside the phrase lists. Every other spec runs with English already chosen (`playwright.config.ts`).
+
 ## Latest result
 
 `npx playwright test` (3 workers, Vite dev server, this machine, ~5 min): **345 passed, 0 unexpected failures** (3 of the 345 are

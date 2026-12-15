@@ -7,7 +7,7 @@ const { chromium } = req('playwright');
 
 const port = process.argv[2] ?? '5183';
 const only = (process.argv[3] ?? 'desktop').split(',');
-const url = `http://localhost:${port}/against-the-current.html`;
+const url = `http://localhost:${port}/against-the-current.html?lang=en`;
 const out = 'docs/screens/river-app';
 mkdirSync(out, { recursive: true });
 

@@ -1,9 +1,11 @@
 /** Pure text helpers shared by the UI, the loop and tests. No DOM access. */
+import { fullDate, phrase, t } from '../../i18n';
 import {
   DATA_MONTHS,
   ITEMS,
   ITEM_KEYS,
   WORK_HOURS,
+  BOARD_MONTHS,
   basketIsEmpty,
   estimatedMonths,
   formatCents,
@@ -11,8 +13,7 @@ import {
   formatMinutesTenth,
   formatPay,
   minutesPhrase,
-  monthIndex,
-  monthLabel,
+  monthOfYear,
   monthRow,
   monthRuns,
   monthShortLabel,
@@ -31,7 +32,7 @@ export function boardFor(row: MonthRow): BoardContent {
   const price = (f: MonthRow['prices'][keyof MonthRow['prices']]) => (f.estimated ? '~' : '') + formatCents(f.value);
   const anyEstimated = Object.values(row.prices).some((f) => f.estimated);
   return {
-    month: row.shortLabel.slice(0, 3).toUpperCase(),
+    month: BOARD_MONTHS[monthOfYear(row.month)]!,
     year: String(row.year),
     prices: {
       bread: price(row.prices.bread),
@@ -64,25 +65,25 @@ export interface LabelText {
 export function labelText(basket: BasketInputs, row: MonthRow): LabelText {
   const est = rowEstimates(basket, row);
   const minutes = basketIsEmpty(basket) ? '0' : formatMinutes(row.minutes);
-  const minutesUnit = minutes === '1' ? 'minute of work' : 'minutes of work';
+  const minutesUnit = minutes === '1' ? t`minute of work` : t`minutes of work`;
   const estimated = est.basket || est.pay;
   return {
     receiptTotal: formatCents(row.basket),
-    receiptDate: est.basket ? `${row.shortLabel}, estimated` : row.shortLabel,
+    receiptDate: est.basket ? t`${row.shortLabel}, estimated` : row.shortLabel,
     payAmount: formatPay(row.weeklyPay.value),
-    paySub: est.pay ? 'estimated: not published' : 'median, full time, before tax',
+    paySub: est.pay ? t`estimated: not published` : t`median, full time, before tax`,
     minutes,
     minutesUnit,
-    minutesSub: estimated ? 'to buy the basket (estimated)' : 'to buy the basket',
-    sentence: `${row.label}: the basket costs ${formatCents(row.basket)}, a week's pay is ${formatPay(row.weeklyPay.value)}, so the basket takes ${minutes} ${minutesUnit}${estimated ? ' (estimated, not all prices were published)' : ''}.`,
+    minutesSub: estimated ? t`to buy the basket (estimated)` : t`to buy the basket`,
+    sentence: t`${row.label}: the basket costs ${formatCents(row.basket)}, a week's pay is ${formatPay(row.weeklyPay.value)}, so the basket takes ${minutes} ${minutesUnit}${estimated ? t` (estimated, not all prices were published)` : ''}.`,
   };
 }
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(basket: BasketInputs, month: number): string {
   const row = monthRow(basket, statementMonth(month));
-  const t = labelText(basket, row);
-  return `A corner grocery on a rainy morning. The grocer chalks this week's prices on his board and keeps the basket on his counter. ${t.sentence}`;
+  const { sentence } = labelText(basket, row);
+  return t`A corner grocery on a rainy morning. The grocer chalks this week's prices on his board and keeps the basket on his counter. ${sentence}`;
 }
 
 /** Spoken after a scrub: "March 1980. The basket costs ..." */
@@ -93,41 +94,41 @@ export function scrubSentence(basket: BasketInputs, month: number): string {
 /** The short results sentence announced when the basket changes. */
 export function resultsSentence(basket: BasketInputs, month: number): string {
   const row = monthRow(basket, statementMonth(month));
-  if (basketIsEmpty(basket)) return `${row.label}: an empty basket costs nothing.`;
-  return `${row.label}: the basket costs ${formatCents(row.basket)}, ${minutesPhrase(row.minutes)} of work.`;
+  if (basketIsEmpty(basket)) return t`${row.label}: an empty basket costs nothing.`;
+  return t`${row.label}: the basket costs ${formatCents(row.basket)}, ${minutesPhrase(row.minutes)} of work.`;
 }
 
 /* ---------------------------------------------------------------- how this is calculated */
 
 /** "$9.16 ÷ ($254 ÷ 40) × 60 = 86.5 minutes" */
 export function minutesFormula(row: MonthRow): string {
-  return `${formatCents(row.basket)} ÷ (${formatPay(row.weeklyPay.value)} ÷ ${WORK_HOURS}) × 60 = ${formatMinutesTenth(row.minutes)} minutes`;
+  return t`${formatCents(row.basket)} ÷ (${formatPay(row.weeklyPay.value)} ÷ ${WORK_HOURS}) × 60 = ${formatMinutesTenth(row.minutes)} minutes`;
 }
 
 /** "2 × $0.51 + 1 × $1.47 + ... = $9.16" (only the items in the basket; "$0.00" for an empty one) */
 export function basketFormula(basket: BasketInputs, row: MonthRow): string {
   const parts = ITEM_KEYS.filter((k) => basket.qty[k] > 0).map((k) => `${basket.qty[k]} × ${formatCents(row.prices[k].value)}`);
-  return parts.length ? `${parts.join(' + ')} = ${formatCents(row.basket)}` : `Nothing in the basket = ${formatCents(0)}`;
+  return parts.length ? `${parts.join(' + ')} = ${formatCents(row.basket)}` : t`Nothing in the basket = ${formatCents(0)}`;
 }
 
 /** What the filled-in series are called in the list of months not published. */
 export const SERIES_NAMES: Record<SeriesKey, string> = {
-  bread: `${ITEMS.bread.label}, price`,
-  eggs: `${ITEMS.eggs.label}, price`,
-  coffee: `${ITEMS.coffee.label}, price`,
-  bananas: `${ITEMS.bananas.label}, price`,
-  chicken: `${ITEMS.chicken.label}, price`,
-  flour: `${ITEMS.flour.label}, price`,
-  pay: "A week's pay",
-  overall: 'Prices overall, index',
-  groceries: 'All groceries, index',
-  core: 'Core, index',
+  bread: t`${phrase(ITEMS.bread.label)}, price`,
+  eggs: t`${phrase(ITEMS.eggs.label)}, price`,
+  coffee: t`${phrase(ITEMS.coffee.label)}, price`,
+  bananas: t`${phrase(ITEMS.bananas.label)}, price`,
+  chicken: t`${phrase(ITEMS.chicken.label)}, price`,
+  flour: t`${phrase(ITEMS.flour.label)}, price`,
+  pay: t`A week's pay`,
+  overall: t`Prices overall, index`,
+  groceries: t`All groceries, index`,
+  core: t`Core, index`,
 };
 
 /** "Sep 2007 to Mar 2010, Jun 2014" */
 export function runsText(months: readonly number[]): string {
   return monthRuns(months)
-    .map(([a, b]) => (a === b ? monthShortLabel(a) : `${monthShortLabel(a)} to ${monthShortLabel(b)}`))
+    .map(([a, b]) => (a === b ? monthShortLabel(a) : t`${monthShortLabel(a)} to ${monthShortLabel(b)}`))
     .join(', ');
 }
 
@@ -139,7 +140,7 @@ export function estimatedLines(): { name: string; months: string }[] {
 /** "November 11, 2026" from the data's fetch date ("2026-11-11") */
 export function fetchedText(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
-  return `${monthLabel(monthIndex(y, m - 1)).split(' ')[0]} ${d}, ${y}`;
+  return fullDate(y, m - 1, d);
 }
 
 /* ---------------------------------------------------------------- timeline scale */

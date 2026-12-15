@@ -7,6 +7,7 @@
  *   real(t)    = nominal(t) / (1 + i)^t          what those dollars buy in today's money
  *   logReal(t) = ln(real / start) = t · (ln(1 + r) − ln(1 + i))     a boat's position: constant speed
  */
+import { t } from '../../i18n';
 import { BOATS, RIVER_LIMITS } from '../types';
 import type { BoatId, BoatSnapshot, RiverInputs } from '../types';
 
@@ -123,24 +124,24 @@ export function validateRiverInputs(raw: unknown): RiverValidation {
   const { start, years, inflation, savingsRate, investRate } = RIVER_LIMITS;
 
   const s = r.start;
-  if (!isFiniteNumber(s)) errors.start = 'The starting amount must be a number.';
+  if (!isFiniteNumber(s)) errors.start = t`The starting amount must be a number.`;
   else if (s < start.min || s > start.max) {
-    errors.start = `The starting amount must be between $${start.min.toLocaleString('en-US')} and $${start.max.toLocaleString('en-US')}.`;
+    errors.start = t`The starting amount must be between $${start.min.toLocaleString('en-US')} and $${start.max.toLocaleString('en-US')}.`;
   }
 
   const y = r.years;
-  if (!isFiniteNumber(y)) errors.years = 'Years must be a number.';
-  else if (!Number.isInteger(y)) errors.years = 'Years must be a whole number.';
-  else if (y < years.min || y > years.max) errors.years = `Years must be between ${years.min} and ${years.max}.`;
+  if (!isFiniteNumber(y)) errors.years = t`Years must be a number.`;
+  else if (!Number.isInteger(y)) errors.years = t`Years must be a whole number.`;
+  else if (y < years.min || y > years.max) errors.years = t`Years must be between ${years.min} and ${years.max}.`;
 
   const checkRate = (field: 'inflation' | 'savingsRate' | 'investRate', label: string, lim: { min: number; max: number }) => {
     const v = r[field];
-    if (!isFiniteNumber(v)) errors[field] = `${label} must be a number.`;
-    else if (v < lim.min - RATE_EPS || v > lim.max + RATE_EPS) errors[field] = `${label} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
+    if (!isFiniteNumber(v)) errors[field] = t`${label} must be a number.`;
+    else if (v < lim.min - RATE_EPS || v > lim.max + RATE_EPS) errors[field] = t`${label} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
   };
-  checkRate('inflation', 'Inflation', inflation);
-  checkRate('savingsRate', 'The savings account return', savingsRate);
-  checkRate('investRate', 'The investment return', investRate);
+  checkRate('inflation', t`Inflation`, inflation);
+  checkRate('savingsRate', t`The savings account return`, savingsRate);
+  checkRate('investRate', t`The investment return`, investRate);
 
   return { ok: Object.keys(errors).length === 0, errors };
 }

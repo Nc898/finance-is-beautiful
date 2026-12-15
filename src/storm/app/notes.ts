@@ -22,6 +22,7 @@
  * The voyage adds three event notes (harbor100k, harbor1m, driven) that take over from the era's note for EVENT_MONTHS
  * months after the portfolio's own event (never in the last month); then the era's note resumes.
  */
+import { t } from '../../i18n';
 import {
   DATA_MONTHS,
   FLEET_MAX,
@@ -146,14 +147,14 @@ function stormIn(from: number, to: number): Storm | undefined {
 /** "The whole market fell 55%, May 1972 to Sep 1974." */
 function stormLine(s: Storm | undefined, fallback: string): string {
   if (!s) return fallback;
-  return `The whole market fell ${formatFall(s.depth).slice(1)}, ${monthShortLabel(s.peak)} to ${monthShortLabel(s.low)}.`;
+  return t`The whole market fell ${formatFall(s.depth).slice(1)}, ${monthShortLabel(s.peak)} to ${monthShortLabel(s.low)}.`;
 }
 
 /** The line that follows the clock: how far the whole market is below its peak, or what it is worth when it is at its peak. */
 function liveLine(m: number): string {
   const w = weather(m);
-  if (w.drawdown >= 0.02) return `The whole market is ${formatFall(w.drawdown).slice(1)} below its peak.`;
-  return `The whole market: ${formatCurrency(wholeValue(m))}.`;
+  if (w.drawdown >= 0.02) return t`The whole market is ${formatFall(w.drawdown).slice(1)} below its peak.`;
+  return t`The whole market: ${formatCurrency(wholeValue(m))}.`;
 }
 
 /** Caption text for a note, using live values from the engine (never hard-coded figures). */
@@ -162,66 +163,65 @@ export function noteFor(kind: NoteKind, n: number, draw: number, month?: number)
   switch (kind) {
     case 'harbor100k':
     case 'harbor1m': {
-      const amount = formatCurrency(HARBOR_VALUES[kind]).replace(',000,000', ' million');
-      return { kind, primary: `Your portfolio reaches the ${amount} harbor.`, secondary: `The whole market: ${formatCurrency(wholeValue(m))}.`, live: true };
+            return { kind, primary: kind === 'harbor1m' ? t`Your portfolio reaches the $1 million harbor.` : t`Your portfolio reaches the ${formatCurrency(HARBOR_VALUES[kind])} harbor.`, secondary: t`The whole market: ${formatCurrency(wholeValue(m))}.`, live: true };
     }
     case 'driven': {
       // (the figure is the value the month it happened, so the note keeps its words while it shows)
       const ev = n > 0 ? voyageEvents(fleet(n, draw)).filter((e) => e.kind === 'driven' && e.month <= m).pop() : undefined;
       const worth = ev ? formatCurrency(ev.value) : formatCurrency(0);
-      return { kind, primary: `Driven back behind home: worth ${worth}.`, secondary: `The whole market: ${formatCurrency(wholeValue(m))}.`, live: true };
+      return { kind, primary: t`Driven back behind home: worth ${worth}.`, secondary: t`The whole market: ${formatCurrency(wholeValue(m))}.`, live: true };
     }
     case 'start':
-      return { kind, primary: `${monthLabel(startMonth() - 1)}: $10,000 goes to sea.`, secondary: 'Each boat is a real US industry.' };
+      return { kind, primary: t`${monthLabel(startMonth() - 1)}: $10,000 goes to sea.`, secondary: t`Each boat is a real US industry.` };
     case 'oil':
-      return { kind, primary: '1973 to 1974: the oil shock and a long bear market.', secondary: stormLine(stormIn(ERA_START.oil, ERA_START.climb - 1), liveLine(m)) };
+      return { kind, primary: t`1973 to 1974: the oil shock and a long bear market.`, secondary: stormLine(stormIn(ERA_START.oil, ERA_START.climb - 1), liveLine(m)) };
     case 'climb':
-      return { kind, primary: 'The market climbs back, with a rough patch from 1980 to 1982.', secondary: liveLine(m), live: true };
+      return { kind, primary: t`The market climbs back, with a rough patch from 1980 to 1982.`, secondary: liveLine(m), live: true };
     case 'black': {
       const oct = monthIndex(1987, 9);
       const fall = monthFall(oct);
       return {
         kind,
-        primary: 'October 1987: Black Monday.',
-        secondary: `Lightning struck ${strikeCount(oct)} of the ${FLEET_MAX} industries. The whole market lost ${formatFall(fall).slice(1)}.`,
+        primary: t`October 1987: Black Monday.`,
+        secondary: t`Lightning struck ${strikeCount(oct)} of the ${FLEET_MAX} industries. The whole market lost ${formatFall(fall).slice(1)}.`,
       };
     }
     case 'nineties':
-      return { kind, primary: 'The 1990s: a long calm, then a boom.', secondary: liveLine(m), live: true };
+      return { kind, primary: t`The 1990s: a long calm, then a boom.`, secondary: liveLine(m), live: true };
     case 'dotcom':
-      return { kind, primary: '2000 to 2002: the dot-com bust.', secondary: stormLine(stormIn(ERA_START.dotcom, ERA_START.middle - 1), liveLine(m)) };
+      return { kind, primary: t`2000 to 2002: the dot-com bust.`, secondary: stormLine(stormIn(ERA_START.dotcom, ERA_START.middle - 1), liveLine(m)) };
     case 'middle':
-      return { kind, primary: 'The sea settles for a few years.', secondary: liveLine(m), live: true };
+      return { kind, primary: t`The sea settles for a few years.`, secondary: liveLine(m), live: true };
     case 'crisis':
-      return { kind, primary: '2008: the financial crisis.', secondary: stormLine(stormIn(ERA_START.crisis, ERA_START.tens - 1), liveLine(m)) };
+      return { kind, primary: t`2008: the financial crisis.`, secondary: stormLine(stormIn(ERA_START.crisis, ERA_START.tens - 1), liveLine(m)) };
     case 'tens':
-      return { kind, primary: 'The 2010s: a long climb.', secondary: liveLine(m), live: true };
+      return { kind, primary: t`The 2010s: a long climb.`, secondary: liveLine(m), live: true };
     case 'covid':
-      return { kind, primary: 'March 2020: the pandemic crash.', secondary: stormLine(stormIn(ERA_START.covid, ERA_START.rebound - 1), liveLine(m)) };
+      return { kind, primary: t`March 2020: the pandemic crash.`, secondary: stormLine(stormIn(ERA_START.covid, ERA_START.rebound - 1), liveLine(m)) };
     case 'rebound':
-      return { kind, primary: '2021: a fast rebound.', secondary: liveLine(m), live: true };
+      return { kind, primary: t`2021: a fast rebound.`, secondary: liveLine(m), live: true };
     case 'inflation':
-      return { kind, primary: '2022: inflation, and the sea turns rough again.', secondary: stormLine(stormIn(ERA_START.inflation, ERA_START.recent - 1), liveLine(m)) };
+      return { kind, primary: t`2022: inflation, and the sea turns rough again.`, secondary: stormLine(stormIn(ERA_START.inflation, ERA_START.recent - 1), liveLine(m)) };
     case 'recent':
-      return { kind, primary: `${yearOf(m)}: the climb goes on.`, secondary: liveLine(m), live: true };
+      return { kind, primary: t`${yearOf(m)}: the climb goes on.`, secondary: liveLine(m), live: true };
     case 'latest': {
       const row = monthRow(Math.max(1, n), draw, m);
-      if (n === 0) return { kind, primary: `${monthShortLabel(m)}: your portfolio is empty.`, secondary: `The whole market: ${formatCurrency(row.wholeValue)}.`, live: true };
+      if (n === 0) return { kind, primary: t`${monthShortLabel(m)}: your portfolio is empty.`, secondary: t`The whole market: ${formatCurrency(row.wholeValue)}.`, live: true };
       return {
         kind,
-        primary: `${monthShortLabel(m)}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}.`,
-        secondary: `The whole market: ${formatCurrency(row.wholeValue)}.`,
+        primary: t`${monthShortLabel(m)}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}.`,
+        secondary: t`The whole market: ${formatCurrency(row.wholeValue)}.`,
         live: true,
       };
     }
     case 'end': {
       const row = monthRow(Math.max(1, n), draw, m);
       const sp = row.spread;
-      if (n === 0) return { kind, primary: `The whole market: ${formatCurrency(row.wholeValue)}.`, secondary: 'Choose industries to see where yours would be.' };
+      if (n === 0) return { kind, primary: t`The whole market: ${formatCurrency(row.wholeValue)}.`, secondary: t`Choose industries to see where yours would be.` };
       if (n === FLEET_MAX) {
-        return { kind, primary: `All ${FLEET_MAX} industries: ${formatCurrency(row.wholeValue)}.`, secondary: 'Every portfolio this size ends in the same place.' };
+        return { kind, primary: t`All ${FLEET_MAX} industries: ${formatCurrency(row.wholeValue)}.`, secondary: t`Every portfolio this size ends in the same place.` };
       }
-      const lead = n === 1 ? 'One industry' : `${n} industries`;
+      const lead = n === 1 ? t`One industry` : t`${n} industries`;
       return { kind, primary: `${lead}: ${rangeSentence(sp)}.`, secondary: `${behindSentence(sp)}.` };
     }
   }

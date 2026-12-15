@@ -9,6 +9,7 @@
  *   principal = payment − interest        (the last month: whatever is left, so the balance ends at exactly 0)
  *   balance'  = balance − principal
  */
+import { t } from '../../i18n';
 import { BRICK_LIMITS, CARTS_PER_AMOUNT, LOANS } from '../types';
 import type { BrickInputs, LoanId, LoanRow, LoanSchedule, LoanSnapshot, LoanTerms } from '../types';
 
@@ -240,23 +241,23 @@ export function validateBrickInputs(raw: unknown): BrickValidation {
   const r = (raw ?? {}) as { amount?: unknown; loans?: Partial<Record<LoanId, Partial<Record<keyof LoanTerms, unknown>>>> };
   const { amount, years, apr } = BRICK_LIMITS;
 
-  if (!isFiniteNumber(r.amount)) errors.amount = 'The amount borrowed must be a number.';
+  if (!isFiniteNumber(r.amount)) errors.amount = t`The amount borrowed must be a number.`;
   else if (r.amount < amount.min || r.amount > amount.max) {
-    errors.amount = `The amount borrowed must be between ${dollars(amount.min)} and ${dollars(amount.max)}.`;
+    errors.amount = t`The amount borrowed must be between ${dollars(amount.min)} and ${dollars(amount.max)}.`;
   }
 
   for (const id of LOANS) {
     const loan = r.loans?.[id] ?? {};
-    const name = `Loan ${id.toUpperCase()}`;
+    const name = t`Loan ${id.toUpperCase()}`;
     const y = loan.years;
-    if (!isFiniteNumber(y)) errors[`${id}.years`] = `${name}'s term must be a number of years.`;
+    if (!isFiniteNumber(y)) errors[`${id}.years`] = t`${name}'s term must be a number of years.`;
     else if (!Number.isInteger(y) || y < years.min || y > years.max) {
-      errors[`${id}.years`] = `${name}'s term must be a whole number of years, from ${years.min} to ${years.max}.`;
+      errors[`${id}.years`] = t`${name}'s term must be a whole number of years, from ${years.min} to ${years.max}.`;
     }
     const a = loan.apr;
-    if (!isFiniteNumber(a)) errors[`${id}.apr`] = `${name}'s interest rate must be a number.`;
+    if (!isFiniteNumber(a)) errors[`${id}.apr`] = t`${name}'s interest rate must be a number.`;
     else if (a < apr.min - RATE_EPS || a > apr.max + RATE_EPS) {
-      errors[`${id}.apr`] = `${name}'s interest rate must be between ${pct(apr.min)} and ${pct(apr.max)}.`;
+      errors[`${id}.apr`] = t`${name}'s interest rate must be between ${pct(apr.min)} and ${pct(apr.max)}.`;
     }
   }
 

@@ -10,6 +10,7 @@
  *   the end                   results   what each boat is worth in today's dollars
  * The marks follow the inputs (the number of years).
  */
+import { t } from '../../i18n';
 import { allBoats, buysToday, formatCurrency, formatPercent } from '../engine';
 import type { RiverInputs } from '../engine';
 
@@ -45,7 +46,7 @@ function versus(rate: number, inflation: number): 'ahead' | 'level' | 'behind' {
 
 function nominalAndReal(inputs: RiverInputs, id: 'cash' | 'savings' | 'invest', years: number): string {
   const s = allBoats(inputs, years)[id === 'cash' ? 0 : id === 'savings' ? 1 : 2];
-  return `${formatCurrency(s.nominal)} ${buysToday(s.real)}`;
+  return t`${formatCurrency(s.nominal)} ${buysToday(s.real)}`;
 }
 
 /** Caption text for a beat, using live values from the engine (never hard-coded dollars). */
@@ -56,56 +57,56 @@ export function noteFor(kind: NoteKind, inputs: RiverInputs): Note {
     case 'intro':
       return {
         kind,
-        primary: `Three boats. The same ${formatCurrency(inputs.start)}.`,
-        secondary: 'Cash, a savings account, and investing.',
+        primary: t`Three boats. The same ${formatCurrency(inputs.start)}.`,
+        secondary: t`Cash, a savings account, and investing.`,
       };
     case 'current':
       return i > 0
-        ? { kind, primary: "Prices rise a little every year. That's the current.", secondary: `Here, about ${formatPercent(i)} a year.` }
-        : { kind, primary: 'In this river, prices hold steady.', secondary: 'With no inflation there is no current: the water is still.' };
+        ? { kind, primary: t`Prices rise a little every year. That's the current.`, secondary: t`Here, about ${formatPercent(i)} a year.` }
+        : { kind, primary: t`In this river, prices hold steady.`, secondary: t`With no inflation there is no current: the water is still.` };
     case 'cash':
       return {
         kind,
-        primary: i > 0 ? "Cash doesn't row. It drifts." : "Cash doesn't row, but still water keeps it in place.",
-        secondary: `By year ${m.cash}, ${formatCurrency(inputs.start)} in cash ${buysToday(allBoats(inputs, m.cash)[0].real)}.`,
+        primary: i > 0 ? t`Cash doesn't row. It drifts.` : t`Cash doesn't row, but still water keeps it in place.`,
+        secondary: t`By year ${m.cash}, ${formatCurrency(inputs.start)} in cash ${buysToday(allBoats(inputs, m.cash)[0].real)}.`,
       };
     case 'savings': {
       const v = versus(inputs.savingsRate, i);
       const primary =
         inputs.savingsRate <= 0
-          ? 'This savings account earns nothing, so it drifts like cash.'
+          ? t`This savings account earns nothing, so it drifts like cash.`
           : v === 'ahead'
-            ? 'A savings account rows faster than the current here, so it makes headway.'
+            ? t`A savings account rows faster than the current here, so it makes headway.`
             : v === 'level'
-              ? 'A savings account rows exactly as fast as the current, so it holds its place.'
-              : 'A savings account rows, but slower than the current.';
-      return { kind, primary, secondary: `By year ${m.savings}, ${nominalAndReal(inputs, 'savings', m.savings)}.` };
+              ? t`A savings account rows exactly as fast as the current, so it holds its place.`
+              : t`A savings account rows, but slower than the current.`;
+      return { kind, primary, secondary: t`By year ${m.savings}, ${nominalAndReal(inputs, 'savings', m.savings)}.` };
     }
     case 'invest': {
       const v = versus(inputs.investRate, i);
       const primary =
         inputs.investRate < 0
-          ? 'Here investing loses value each year, so it drifts faster than cash.'
+          ? t`Here investing loses value each year, so it drifts faster than cash.`
           : inputs.investRate === 0
-            ? 'With no return, investing drifts just like cash.'
+            ? t`With no return, investing drifts just like cash.`
             : v === 'ahead'
-              ? 'Investing has to row harder than the current to make headway.'
+              ? t`Investing has to row harder than the current to make headway.`
               : v === 'level'
-                ? 'Investing only matches the current here, so it holds its place.'
-                : 'Even investing rows slower than the current here.';
-      return { kind, primary, secondary: `By year ${m.end}, ${nominalAndReal(inputs, 'invest', m.end)}.` };
+                ? t`Investing only matches the current here, so it holds its place.`
+                : t`Even investing rows slower than the current here.`;
+      return { kind, primary, secondary: t`By year ${m.end}, ${nominalAndReal(inputs, 'invest', m.end)}.` };
     }
     case 'results': {
       const [cash, savings, invest] = allBoats(inputs, m.end);
       const cashLine =
         i > 0
-          ? `Still ${formatCurrency(cash.nominal)} in cash. It ${buysToday(cash.real)}.`
-          : `Still ${formatCurrency(cash.nominal)} in cash. With no inflation, it buys just what it did.`;
+          ? t`Still ${formatCurrency(cash.nominal)} in cash. It ${buysToday(cash.real)}.`
+          : t`Still ${formatCurrency(cash.nominal)} in cash. With no inflation, it buys just what it did.`;
       // the boat labels already carry each boat's dollars, so the caption keeps to buying power, on one short line
       return {
         kind,
         primary: cashLine,
-        secondary: `In today's dollars, savings is worth ${formatCurrency(savings.real)} and investing ${formatCurrency(invest.real)}.`,
+        secondary: t`In today's dollars, savings is worth ${formatCurrency(savings.real)} and investing ${formatCurrency(invest.real)}.`,
       };
     }
   }

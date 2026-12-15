@@ -11,6 +11,7 @@
  * highest rate (ties: smaller balance first). Because the budget stays the same, a cleared debt's payment rolls on.
  * A schedule ends when every balance is under half a cent, or at MAX_MONTHS.
  */
+import { t } from '../../i18n';
 import { DEBTS, MAX_MONTHS, SNOW_LIMITS } from '../types';
 import type {
   Debt,
@@ -338,20 +339,20 @@ export function validateSnowInputs(raw: unknown): SnowValidation {
   const debts = r.debts ?? {};
 
   const checkMoney = (key: string, v: unknown, label: string, lim: { min: number; max: number }) => {
-    if (!isFiniteNumber(v)) errors[key] = `${label} must be a number.`;
-    else if (v < lim.min || v > lim.max) errors[key] = `${label} must be between ${dollars(lim.min)} and ${dollars(lim.max)}.`;
+    if (!isFiniteNumber(v)) errors[key] = t`${label} must be a number.`;
+    else if (v < lim.min || v > lim.max) errors[key] = t`${label} must be between ${dollars(lim.min)} and ${dollars(lim.max)}.`;
   };
   const checkRate = (key: string, v: unknown, label: string, lim: { min: number; max: number }) => {
-    if (!isFiniteNumber(v)) errors[key] = `${label} must be a number.`;
-    else if (v < lim.min - RATE_EPS || v > lim.max + RATE_EPS) errors[key] = `${label} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
+    if (!isFiniteNumber(v)) errors[key] = t`${label} must be a number.`;
+    else if (v < lim.min - RATE_EPS || v > lim.max + RATE_EPS) errors[key] = t`${label} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
   };
 
-  checkMoney('budget', r.budget, 'The monthly budget', SNOW_LIMITS.budget);
+  checkMoney('budget', r.budget, t`The monthly budget`, SNOW_LIMITS.budget);
   for (const d of DEBTS) {
     const x = debts[d] ?? {};
-    checkMoney(`${d}.balance`, x.balance, 'The balance', SNOW_LIMITS.balance);
-    checkRate(`${d}.apr`, x.apr, 'The interest rate', SNOW_LIMITS.apr);
-    checkMoney(`${d}.minPayment`, x.minPayment, 'The minimum payment', SNOW_LIMITS.minPayment);
+    checkMoney(`${d}.balance`, x.balance, t`The balance`, SNOW_LIMITS.balance);
+    checkRate(`${d}.apr`, x.apr, t`The interest rate`, SNOW_LIMITS.apr);
+    checkMoney(`${d}.minPayment`, x.minPayment, t`The minimum payment`, SNOW_LIMITS.minPayment);
   }
 
   // each minimum must cover its debt's first month of interest
@@ -360,17 +361,17 @@ export function validateSnowInputs(raw: unknown): SnowValidation {
     if (errors[`${d}.balance`] || errors[`${d}.apr`] || errors[`${d}.minPayment`]) continue;
     const interest = ((x.balance as number) * (x.apr as number)) / 12;
     if ((x.minPayment as number) < interest - 1e-9) {
-      errors[`${d}.minPayment`] = `The minimum payment must be at least ${dollars(Math.ceil(interest - 1e-9))} to cover the interest.`;
+      errors[`${d}.minPayment`] = t`The minimum payment must be at least ${dollars(Math.ceil(interest - 1e-9))} to cover the interest.`;
     }
   }
 
   // the budget must cover the three minimums (checked when the minimums are all numbers in range)
   const mins = DEBTS.map((d) => (debts[d] ?? {}).minPayment);
-  const minsOk = mins.every((v, i) => isFiniteNumber(v) && !(errors[`${DEBTS[i]}.minPayment`] ?? '').includes('must be between') );
+  const minsOk = mins.every((v) => isFiniteNumber(v) && v >= SNOW_LIMITS.minPayment.min && v <= SNOW_LIMITS.minPayment.max);
   if (!errors['budget'] && minsOk) {
     const sum = (mins as number[]).reduce((s, v) => s + v, 0);
     if ((r.budget as number) < sum - 1e-9) {
-      errors['budget'] = `The monthly budget must be at least ${formatMoney(sum)}, the three minimums.`;
+      errors['budget'] = t`The monthly budget must be at least ${formatMoney(sum)}, the three minimums.`;
     }
   }
 

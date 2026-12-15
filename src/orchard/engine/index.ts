@@ -13,6 +13,7 @@
  * The trees: each month's own money, then its match money, is dealt into trees of `treeDollars` each, one variety at
  * a time; every piece grows from its month, so the trees' values add up to the picker's value.
  */
+import { t } from '../../i18n';
 import { ORCHARD_LIMITS, PICKERS, TREES_AT_END } from '../types';
 import type { OrchardInputs, PickerId, SaveRow, SaveSchedule, SaveSnapshot, TreePlan, Variety, YoungTree } from '../types';
 
@@ -403,29 +404,29 @@ export function validateOrchardInputs(raw: unknown): OrchardValidation {
   };
   const L = ORCHARD_LIMITS;
 
-  if (!isFiniteNumber(r.salary)) errors.salary = 'Pay must be a number.';
+  if (!isFiniteNumber(r.salary)) errors.salary = t`Pay must be a number.`;
   else if (r.salary < L.salary.min || r.salary > L.salary.max) {
-    errors.salary = `Pay must be between ${dollars(L.salary.min)} and ${dollars(L.salary.max)} a year.`;
+    errors.salary = t`Pay must be between ${dollars(L.salary.min)} and ${dollars(L.salary.max)} a year.`;
   }
 
-  if (!isFiniteNumber(r.years)) errors.years = 'Years must be a number.';
+  if (!isFiniteNumber(r.years)) errors.years = t`Years must be a number.`;
   else if (!Number.isInteger(r.years) || r.years < L.years.min || r.years > L.years.max) {
-    errors.years = `Years must be a whole number, from ${L.years.min} to ${L.years.max}.`;
+    errors.years = t`Years must be a whole number, from ${L.years.min} to ${L.years.max}.`;
   }
 
   const share = (v: unknown, lim: { min: number; max: number }, name: string): string | undefined => {
-    if (!isFiniteNumber(v)) return `${name} must be a number.`;
-    if (v < lim.min - SHARE_EPS || v > lim.max + SHARE_EPS) return `${name} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
+    if (!isFiniteNumber(v)) return t`${name} must be a number.`;
+    if (v < lim.min - SHARE_EPS || v > lim.max + SHARE_EPS) return t`${name} must be between ${pct(lim.min)} and ${pct(lim.max)}.`;
     return undefined;
   };
-  const growth = share(r.growth, L.growth, 'Growth');
+  const growth = share(r.growth, L.growth, t`Growth`);
   if (growth) errors.growth = growth;
-  const rate = share(r.match?.rate, L.rate, 'The match');
+  const rate = share(r.match?.rate, L.rate, t`The match`);
   if (rate) errors.rate = rate;
-  const limit = share(r.match?.limit, L.limit, 'The match limit');
+  const limit = share(r.match?.limit, L.limit, t`The match limit`);
   if (limit) errors.limit = limit;
   for (const id of PICKERS) {
-    const msg = share(r.save?.[id], L.save, `Picker ${id.toUpperCase()}'s saving`);
+    const msg = share(r.save?.[id], L.save, t`Picker ${id.toUpperCase()}'s saving`);
     if (msg) errors[`${id}.save`] = msg;
   }
 

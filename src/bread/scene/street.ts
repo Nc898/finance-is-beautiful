@@ -6,6 +6,7 @@
  * sharp on the glass, the sign painted in reverse, mist at the sills, wet beads and the tracks old drops left.
  * Moving (GlassRain): rain falling outside, and drops that gather on the glass and run down it in fits and starts.
  */
+import { t } from '../../i18n';
 import { Rand, clamp, hashSeed } from '../../scene/prng';
 import { deform, rgba, tracePoly } from '../../scene/watercolor';
 import { WINDOW, type Rect } from './geom';
@@ -388,8 +389,8 @@ export function paintGlass(ctx: CanvasRenderingContext2D): void {
       x += widths[i]! + track;
     });
   };
-  paintText('GROCER', 106, 25, 3.2);
-  paintText('FRESH  DAILY', 119, 7.4, 2.4);
+  paintText(t`GROCER`, 106, 25, 3.2);
+  paintText(t`FRESH  DAILY`, 119, 7.4, 2.4);
   ctx.restore();
   void LIGHT;
   void hashSeed;

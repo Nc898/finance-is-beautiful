@@ -2,6 +2,7 @@
  * DOM layer. The static markup lives in low-hanging-fruit.html; this module wires it to the store, updates it only
  * when displayed values change, and owns the single polite live region.
  */
+import { t } from '../../i18n';
 import {
   PICKERS,
   formatCents,
@@ -420,11 +421,11 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     if (key === pickerTableKey) return;
     pickerTableKey = key;
     setCell('growth', formatRate(i.growth));
-    setCell('offer', `${formatRate(i.match.rate)} of what is saved, up to ${formatRate(i.match.limit)} of pay`);
+    setCell('offer', t`${formatRate(i.match.rate)} of what is saved, up to ${formatRate(i.match.limit)} of pay`);
     for (const id of PICKERS) {
       const s = saveSchedule(i, id);
       const last = s.rows[s.rows.length - 1];
-      const name = `Saves ${formatRate(i.save[id])}`;
+      const name = t`Saves ${formatRate(i.save[id])}`;
       for (const n of ['name', 'name2', 'name3']) setCell(`${id}.${n}`, name);
       setCell(`${id}.ownFormula`, ownFormula(id, i));
       setCell(`${id}.matchFormula`, matchFormula(id, i));
@@ -545,7 +546,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /* ---------------- controls ---------------- */
 
   function syncPlay(): void {
-    setText(playLabel, state.playing ? 'Pause' : 'Play');
+    setText(playLabel, state.playing ? t`Pause` : t`Play`);
     icoPlay.toggleAttribute('hidden', state.playing);
     icoPause.toggleAttribute('hidden', !state.playing);
   }
@@ -553,7 +554,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function syncSpeed(): void {
     const s = state.speed;
     setText(speedReadout, `${speedText(s)}×`);
-    speedSlider.setAttribute('aria-valuetext', `${speedText(s)} times speed`);
+    speedSlider.setAttribute('aria-valuetext', t`${speedText(s)} times speed`);
     // leave the thumb where the hand put it unless the speed came from elsewhere
     if (Math.abs(sliderToSpeed(Number(speedSlider.value)) - s) > 0.051) speedSlider.value = String(speedToSlider(s));
     speedSlider.style.setProperty('--frac', String(Number(speedSlider.value) / 1000));
@@ -606,8 +607,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function setPanel(open: boolean): void {
     appEl.classList.toggle('panel-open', open);
     panelToggle.setAttribute('aria-expanded', String(open));
-    panelToggleLabel.textContent = open ? 'Hide controls' : 'Show controls';
-    panelToggle.title = open ? 'Hide controls' : 'Show controls';
+    panelToggleLabel.textContent = open ? t`Hide controls` : t`Show controls`;
+    panelToggle.title = open ? t`Hide controls` : t`Show controls`;
     dock.inert = !open;
     invalidate();
   }
@@ -724,21 +725,21 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         resetKeys();
         refreshSummary();
         updateTables(true);
-        announce(`Updated. ${resultsSentence(state.inputs)}`, INPUT_ANNOUNCE_MS);
+        announce(t`Updated. ${resultsSentence(state.inputs)}`, INPUT_ANNOUNCE_MS);
         break;
       case 'play':
         syncPlay();
-        announce('Playing.');
+        announce(t`Playing.`);
         break;
       case 'pause':
         syncPlay();
         refreshSummary();
-        announce(`Paused. ${yearMonthLabel(statementMonth(state.months))}.`);
+        announce(t`Paused. ${yearMonthLabel(statementMonth(state.months))}.`);
         break;
       case 'play-end':
         syncPlay();
         refreshSummary();
-        announce(`Reached the end. ${yearMonthLabel(statementMonth(state.months))}.`);
+        announce(t`Reached the end. ${yearMonthLabel(statementMonth(state.months))}.`);
         break;
       case 'speed':
         syncSpeed();
@@ -754,7 +755,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         syncPlay();
         lastNote = null;
         refreshSummary();
-        announce(state.reducedMotion ? 'Reduced motion on.' : 'Reduced motion off.');
+        announce(state.reducedMotion ? t`Reduced motion on.` : t`Reduced motion off.`);
         break;
     }
   });

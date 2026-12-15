@@ -11,9 +11,11 @@
  *   the end                     results    the interest on each hill, and whose first win came sooner
  * The month marks come from the engine, so they follow the inputs.
  */
+import { plural, t } from '../../i18n';
 import {
   DEBTS,
-  DEBT_NAME,
+  THE_DEBT,
+  THE_FREE_DEBT,
   MAX_MONTHS,
   STRATEGIES,
   STRATEGY_NAME,
@@ -81,10 +83,10 @@ export interface Note {
 }
 
 /** The sentence both hills share when they do exactly the same thing. */
-export const SAME_ORDER = 'With these debts both orders are the same.';
+export const SAME_ORDER = t`With these debts both orders are the same.`;
 
-const the = (d: DebtId): string => `the ${DEBT_NAME[d]}`;
-const plainMonths = (n: number): string => `${n} ${n === 1 ? 'month' : 'months'}`;
+const the = (d: DebtId): string => THE_DEBT[d];
+const plainMonths = (n: number): string => `${n} ${plural(n, 'month')}`;
 
 /** The debts a strategy cleared in a given month, in lane order. */
 function clearedIn(inputs: SnowInputs, id: StrategyId, month: number): DebtId[] {
@@ -101,8 +103,8 @@ function rollsOnTo(inputs: SnowInputs, id: StrategyId, month: number): DebtId | 
 /** The live line in the push beat: "Interest so far: snowball $3,311, avalanche $2,937." */
 export function interestLiveLine(inputs: SnowInputs, months: number): string {
   const [snow, av] = allStrategies(inputs, months);
-  if (hillsMatch(inputs)) return `Interest so far: ${formatCurrency(snow.interestCharged)} on each hill.`;
-  return `Interest so far: snowball ${formatCurrency(snow.interestCharged)}, avalanche ${formatCurrency(av.interestCharged)}.`;
+  if (hillsMatch(inputs)) return t`Interest so far: ${formatCurrency(snow.interestCharged)} on each hill.`;
+  return t`Interest so far: snowball ${formatCurrency(snow.interestCharged)}, avalanche ${formatCurrency(av.interestCharged)}.`;
 }
 
 /** "The first win" caption: who clears what first, and where its payment goes. */
@@ -111,29 +113,35 @@ function winCaption(inputs: SnowInputs): Note {
   const snow = strategySchedule(inputs, 'snowball');
   const av = strategySchedule(inputs, 'avalanche');
   if (snow.firstWin === null && av.firstWin === null) {
-    return { kind: 'win', primary: `No debt is cleared in ${formatDuration(MAX_MONTHS)}.`, secondary: 'A little more each month makes a big difference.' };
+    return { kind: 'win', primary: t`No debt is cleared in ${formatDuration(MAX_MONTHS)}.`, secondary: t`A little more each month makes a big difference.` };
   }
   const winners = STRATEGIES.filter((id) => strategySchedule(inputs, id).firstWin === m.win);
   const cleared = winners.map((id) => clearedIn(inputs, id, m.win));
   const same = winners.length === 2 && cleared[0].join() === cleared[1].join();
-  const subject = winners.length === 1 ? STRATEGY_NAME[winners[0]] : hillsMatch(inputs) || same ? 'Both hills' : 'Each hill';
-  const verb = subject.endsWith('hills') ? 'clear' : 'clears';
-  const what = winners.length === 1 || same ? cleared[0].map(the).join(' and ') : 'a debt';
+  const what = cleared[0].map(the).reduce((a, b) => t`${a} and ${b}`);
   const when = formatDuration(m.win);
+  const primary =
+    winners.length === 1
+      ? t`${STRATEGY_NAME[winners[0]]} clears ${what} in ${when}.`
+      : same
+        ? t`Both hills clear ${what} in ${when}.`
+        : t`Each hill clears a debt in ${when}.`;
   const freed = cleared[0].reduce((sum, d) => sum + inputs.debts[d].minPayment, 0);
   const nexts = winners.map((id) => rollsOnTo(inputs, id, m.win));
   const nextSame = nexts.every((n) => n === nexts[0]);
-  const its = (winners.length === 2 && !same) || cleared[0].length > 1 ? 'Their' : 'Its';
+  const several = cleared[0].length > 1;
   let roll: string;
-  if (nexts.every((n) => n === null)) roll = 'That is every debt.';
-  else if (winners.length === 2 && !same) roll = 'The freed payments roll on to the next debts.';
-  else if (nextSame && nexts[0]) roll = `${its} ${formatMoney(freed)} ${its === 'Their' ? 'roll' : 'rolls'} on to ${the(nexts[0])}.`;
-  else roll = 'The freed payment rolls on to the next debt.';
-  const lead = m.win <= 12 ? 'A quick win. ' : 'The first win. ';
-  if (hillsMatch(inputs)) {
-    return { kind: 'win', primary: SAME_ORDER, secondary: `Both clear ${what} in ${when}. ${roll}` };
+  if (nexts.every((n) => n === null)) roll = t`That is every debt.`;
+  else if (winners.length === 2 && !same) roll = t`The freed payments roll on to the next debts.`;
+  else if (nextSame && nexts[0]) {
+    roll = several ? t`Their ${formatMoney(freed)} roll on to ${the(nexts[0])}.` : t`Its ${formatMoney(freed)} rolls on to ${the(nexts[0])}.`;
   }
-  return { kind: 'win', primary: `${subject} ${verb} ${what} in ${when}.`, secondary: `${lead}${roll}` };
+  else roll = t`The freed payment rolls on to the next debt.`;
+  const lead = m.win <= 12 ? t`A quick win.` : t`The first win.`;
+  if (hillsMatch(inputs)) {
+    return { kind: 'win', primary: SAME_ORDER, secondary: `${t`Both clear ${what} in ${when}.`} ${roll}` };
+  }
+  return { kind: 'win', primary, secondary: `${lead} ${roll}` };
 }
 
 /** Caption text for a beat, using live values from the engine (never hard-coded dollars). */
@@ -146,22 +154,22 @@ export function noteFor(kind: NoteKind, inputs: SnowInputs, months?: number): No
     case 'intro':
       return {
         kind,
-        primary: `Three debts. The same ${formatMoney(inputs.budget)} a month.`,
-        secondary: 'Snowball rolls the smallest away first. Avalanche, the highest rate.',
+        primary: t`Three debts. The same ${formatMoney(inputs.budget)} a month.`,
+        secondary: t`Snowball rolls the smallest away first. Avalanche, the highest rate.`,
       };
     case 'interest': {
       if (DEBTS.every((d) => inputs.debts[d].apr === 0)) {
-        return { kind, primary: 'With no interest, nothing settles on them.', secondary: 'Every payment goes straight to the balance.' };
+        return { kind, primary: t`With no interest, nothing settles on them.`, secondary: t`Every payment goes straight to the balance.` };
       }
       const byInterest = [...DEBTS].sort((a, b) => firstInterest(inputs.debts[b]) - firstInterest(inputs.debts[a]));
       const most = byInterest[0];
       const least = byInterest[byInterest.length - 1];
-      const mostText = `Most on the ${DEBT_NAME[most]} at ${formatPercent(inputs.debts[most].apr)}.`;
+      const mostText = t`Most on ${the(most)} at ${formatPercent(inputs.debts[most].apr)}.`;
       const leastText =
         inputs.debts[least].apr === 0
-          ? `None on the 0% ${DEBT_NAME[least]}.`
-          : `Least on the ${DEBT_NAME[least]} at ${formatPercent(inputs.debts[least].apr)}.`;
-      return { kind, primary: 'Interest settles on them every month.', secondary: `${mostText} ${leastText}` };
+          ? t`None on ${THE_FREE_DEBT[least]}.`
+          : t`Least on ${the(least)} at ${formatPercent(inputs.debts[least].apr)}.`;
+      return { kind, primary: t`Interest settles on them every month.`, secondary: `${mostText} ${leastText}` };
     }
     case 'win':
       return winCaption(inputs);
@@ -170,12 +178,14 @@ export function noteFor(kind: NoteKind, inputs: SnowInputs, months?: number): No
       const topApr = inputs.debts[topDebt].apr;
       const stillPushing = (av.clearedAt[topDebt] ?? m.end) > m.other;
       const live = interestLiveLine(inputs, months ?? m.hold);
-      if (match) return { kind, primary: 'Both hills keep rolling the same way.', secondary: live, live: true };
+      if (match) return { kind, primary: t`Both hills keep rolling the same way.`, secondary: live, live: true };
       return {
         kind,
         primary: stillPushing
-          ? `Avalanche keeps pushing ${the(topDebt)}${topApr > 0 ? ` at ${formatPercent(topApr)}` : ''}.`
-          : 'Both hills keep rolling their snow down.',
+          ? topApr > 0
+            ? t`Avalanche keeps pushing ${the(topDebt)} at ${formatPercent(topApr)}.`
+            : t`Avalanche keeps pushing ${the(topDebt)}.`
+          : t`Both hills keep rolling their snow down.`,
         secondary: live,
         live: true,
       };
@@ -184,36 +194,36 @@ export function noteFor(kind: NoteKind, inputs: SnowInputs, months?: number): No
       const topDebt = av.order[0];
       const at = av.clearedAt[topDebt];
       if (match) {
-        const first = at === null ? 'a debt' : the(topDebt);
-        return { kind, primary: at === null ? 'Both hills keep going.' : `Both hills clear ${first} in ${formatDuration(at)}.`, secondary: 'The same debts, in the same order.' };
+        const first = the(topDebt);
+        return { kind, primary: at === null ? t`Both hills keep going.` : t`Both hills clear ${first} in ${formatDuration(at)}.`, secondary: t`The same debts, in the same order.` };
       }
-      if (at === null) return { kind, primary: `Avalanche is still working on ${the(topDebt)}.`, secondary: 'Every payment still counts.' };
+      if (at === null) return { kind, primary: t`Avalanche is still working on ${the(topDebt)}.`, secondary: t`Every payment still counts.` };
       return {
         kind,
-        primary: `Avalanche clears ${the(topDebt)} in ${formatDuration(at)}.`,
+        primary: t`Avalanche clears ${the(topDebt)} in ${formatDuration(at)}.`,
         secondary:
           inputs.debts[topDebt].apr > 0
-            ? 'The costliest debt is gone, so every dollar goes further.'
-            : 'With no interest on it, only the timing changes.',
+            ? t`The costliest debt is gone, so every dollar goes further.`
+            : t`With no interest on it, only the timing changes.`,
       };
     }
     case 'results': {
       const sInt = formatCurrency(snow.totalInterest);
       const aInt = formatCurrency(av.totalInterest);
-      if (match) return { kind, primary: `Both hills: ${sInt} in interest.`, secondary: SAME_ORDER };
+      if (match) return { kind, primary: t`Both hills: ${sInt} in interest.`, secondary: SAME_ORDER };
       let primary: string;
-      if (sInt === aInt) primary = `Both hills pay ${sInt} in interest.`;
-      else if (av.totalInterest < snow.totalInterest) primary = `Avalanche: ${aInt} in interest. Snowball: ${sInt}.`;
-      else primary = `Snowball: ${sInt} in interest. Avalanche: ${aInt}.`;
+      if (sInt === aInt) primary = t`Both hills pay ${sInt} in interest.`;
+      else if (av.totalInterest < snow.totalInterest) primary = t`Avalanche: ${aInt} in interest. Snowball: ${sInt}.`;
+      else primary = t`Snowball: ${sInt} in interest. Avalanche: ${aInt}.`;
       let secondary: string;
       if (snow.firstWin !== null && av.firstWin !== null) {
         const d = av.firstWin - snow.firstWin;
-        if (d > 0) secondary = `Snowball's first win came ${plainMonths(d)} sooner.`;
-        else if (d < 0) secondary = `Avalanche's first win came ${plainMonths(-d)} sooner.`;
-        else secondary = `Both had their first win in month ${snow.firstWin}.`;
-      } else if (snow.firstWin !== null) secondary = `Snowball's first win came in month ${snow.firstWin}.`;
-      else if (av.firstWin !== null) secondary = `Avalanche's first win came in month ${av.firstWin}.`;
-      else secondary = 'Neither hill has had a first win yet.';
+        if (d > 0) secondary = t`Snowball's first win came ${plainMonths(d)} sooner.`;
+        else if (d < 0) secondary = t`Avalanche's first win came ${plainMonths(-d)} sooner.`;
+        else secondary = t`Both had their first win in month ${snow.firstWin}.`;
+      } else if (snow.firstWin !== null) secondary = t`Snowball's first win came in month ${snow.firstWin}.`;
+      else if (av.firstWin !== null) secondary = t`Avalanche's first win came in month ${av.firstWin}.`;
+      else secondary = t`Neither hill has had a first win yet.`;
       return { kind, primary, secondary };
     }
   }

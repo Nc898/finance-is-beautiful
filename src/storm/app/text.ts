@@ -1,4 +1,5 @@
 /** Pure text helpers shared by the UI, the loop and tests. No DOM access. */
+import { fullDate, phrase, plural, t } from '../../i18n';
 import type { FleetChange } from './store';
 import {
   CPI_FILLED,
@@ -23,12 +24,12 @@ import type { BoatState, MonthRow, Spread, StormLane } from '../engine';
 import { BUOYS_D, STAKES_D } from '../scene/geom';
 import { CPI } from '../engine/data';
 
-export const boatName = (industry: number): string => INDUSTRIES[industry]?.name ?? '';
+export const boatName = (industry: number): string => phrase(INDUSTRIES[industry]?.name ?? '');
 
 /** "1 boat", "10 boats" */
-export const boatsPhrase = (n: number): string => `${n} boat${n === 1 ? '' : 's'}`;
+export const boatsPhrase = (n: number): string => `${n} ${plural(n, 'boat')}`;
 /** "1 industry", "10 industries": the labels and captions speak of the portfolio, the picture of boats */
-export const industriesPhrase = (n: number): string => `${n} industr${n === 1 ? 'y' : 'ies'}`;
+export const industriesPhrase = (n: number): string => `${n} ${plural(n, 'industry', 'industries')}`;
 
 /** the best and worst of a fleet's boats at a month, by how far each has grown */
 export function bestAndWorst(boats: readonly BoatState[]): { best: BoatState; worst: BoatState } {
@@ -45,8 +46,8 @@ export function bestAndWorst(boats: readonly BoatState[]): { best: BoatState; wo
 export function rangeSentence(sp: Spread): string {
   const lo = formatCurrency(sp.worst);
   const hi = formatCurrency(sp.best);
-  if (lo === hi) return sp.n === FLEET_MAX ? `only one portfolio of ${sp.n}, at ${lo}` : `every one at ${lo}`;
-  return `from ${lo} to ${hi}, median ${formatCurrency(sp.median)}`;
+  if (lo === hi) return sp.n === FLEET_MAX ? t`only one portfolio of ${sp.n}, at ${lo}` : t`every one at ${lo}`;
+  return t`from ${lo} to ${hi}, median ${formatCurrency(sp.median)}`;
 }
 
 /** The range in two lines for the label: "from $10,545 to $4,778,869," and "median $260,303" (read together, the sentence above). */
@@ -55,8 +56,8 @@ export function rangeParts(sp: Spread): [string, string] {
   const hi = formatCurrency(sp.best);
   // at 49 industries there is only one possible portfolio (all of them), so there is no spread left to show; and at
   // the moment the money goes to sea every portfolio is the stake itself
-  if (lo === hi) return sp.n === FLEET_MAX ? [`Only one: all ${FLEET_MAX} industries.`, ''] : [`Every one starts at ${lo}.`, ''];
-  return [`from ${lo} to ${hi}, `, `median ${formatCurrency(sp.median)}`];
+  if (lo === hi) return sp.n === FLEET_MAX ? [t`Only one: all ${FLEET_MAX} industries.`, ''] : [t`Every one starts at ${lo}.`, ''];
+  return [`${t`from ${lo} to ${hi},`} `, t`median ${formatCurrency(sp.median)}`];
 }
 
 /**
@@ -64,24 +65,24 @@ export function rangeParts(sp: Spread): [string, string] {
  * industries, equal shares). It says what is counted: single industries, or the portfolios of this size.
  */
 export function behindSentence(sp: Spread): string {
-  if (sp.n === FLEET_MAX) return 'It is the whole market';
-  if (sp.worst === sp.best) return 'All start level with the market';
+  if (sp.n === FLEET_MAX) return t`It is the whole market`;
+  if (sp.worst === sp.best) return t`All start level with the market`;
   const share = sp.behindWhole;
   if (sp.exact) {
     const k = Math.round(share * 49);
-    return `${k} of 49 ${sp.n === 1 ? 'industries' : 'portfolios'} are below the market`;
+    return sp.n === 1 ? t`${k} of 49 industries are below the market` : t`${k} of 49 portfolios are below the market`;
   }
-  if (share <= 0) return 'None of these portfolios are below the market';
-  if (share >= 1) return 'All of these portfolios are below the market';
-  return `${formatShare(share)} of these portfolios are below the market`;
+  if (share <= 0) return t`None of these portfolios are below the market`;
+  if (share >= 1) return t`All of these portfolios are below the market`;
+  return t`${formatShare(share)} of these portfolios are below the market`;
 }
 
 /** the names under the two flagships, in the boats' own style */
-export const CONVOY_NAMES: Record<StormLane, string> = { yours: 'Your portfolio', market: 'The market' };
+export const CONVOY_NAMES: Record<StormLane, string> = { yours: t`Your portfolio`, market: t`The market` };
 
 /** An amount painted on a buoy or a stake: "$40,000", "$1.28 million", "$312". */
 export function markerAmount(value: number): string {
-  if (value >= 1_000_000) return `$${+(value / 1_000_000).toFixed(2)} million`;
+  if (value >= 1_000_000) return t`$${+(value / 1_000_000).toFixed(2)} million`;
   if (value < 1000) return `$${Math.floor(value)}`;
   return formatCurrency(value);
 }
@@ -92,10 +93,10 @@ export function markerAmount(value: number): string {
  * stake" (a stake at every halving behind).
  */
 export function courseLine(d: number): string {
-  if (d >= 1) return `Past the ${markerAmount(STAKE * 2 ** Math.min(BUOYS_D.length, Math.floor(d + 1e-9)))} buoy`;
-  if (d >= 0) return 'Leaving home port';
-  if (d > -1) return 'Just behind home';
-  return `Behind the ${markerAmount(STAKE / 2 ** Math.min(STAKES_D.length, Math.floor(-d + 1e-9)))} stake`;
+  if (d >= 1) return t`Past the ${markerAmount(STAKE * 2 ** Math.min(BUOYS_D.length, Math.floor(d + 1e-9)))} buoy`;
+  if (d >= 0) return t`Leaving home port`;
+  if (d > -1) return t`Just behind home`;
+  return t`Behind the ${markerAmount(STAKE / 2 ** Math.min(STAKES_D.length, Math.floor(-d + 1e-9)))} stake`;
 }
 
 /** The position formula worked for a value: "log2($40,000 ÷ $10,000) = 2.00". */
@@ -136,19 +137,19 @@ export function portfolioRow(n: number, draw: number, month: number): MonthRow {
 export function labelText(n: number, row: MonthRow): LabelText {
   if (n === 0) {
     return {
-      fleetCount: 'no industries',
+      fleetCount: t`no industries`,
       fleetValue: formatCurrency(0),
-      fleetCourse: 'Choose industries to set sail.',
+      fleetCourse: t`Choose industries to set sail.`,
       fleetNote: '',
       fleetWorst: '',
       wholeCourse: courseLine(courseD(row.wholeValue)),
-      spreadHead: 'No portfolio yet',
-      spreadRange: ['Choose industries to see how', 'portfolios like yours spread.'],
+      spreadHead: t`No portfolio yet`,
+      spreadRange: [t`Choose industries to see how`, t`portfolios like yours spread.`],
       spreadBehind: '',
       wholeValue: formatCurrency(row.wholeValue),
-      wholeSub: `All ${FLEET_MAX} industries, equal shares`,
+      wholeSub: t`All ${FLEET_MAX} industries, equal shares`,
       date: row.shortLabel,
-      sentence: `${row.label}: your portfolio has no industries and is worth ${formatCurrency(0)}. The whole market is worth ${formatCurrency(row.wholeValue)}.`,
+      sentence: t`${row.label}: your portfolio has no industries and is worth ${formatCurrency(0)}. The whole market is worth ${formatCurrency(row.wholeValue)}.`,
     };
   }
   const { best, worst } = bestAndWorst(row.boats);
@@ -160,27 +161,33 @@ export function labelText(n: number, row: MonthRow): LabelText {
     fleetValue: formatCurrency(row.fleetValue),
     fleetCourse: courseLine(courseD(row.fleetValue)),
     // (at the moment the money goes to sea every industry is level: there is no best or worst yet)
-    fleetNote: single ? boatName(best.industry) : level ? 'Every industry level at the start' : `Best industry: ${boatName(best.industry)}`,
-    fleetWorst: single || level ? '' : `Worst industry: ${boatName(worst.industry)}`,
+    fleetNote: single ? boatName(best.industry) : level ? t`Every industry level at the start` : t`Best industry: ${boatName(best.industry)}`,
+    fleetWorst: single || level ? '' : t`Worst industry: ${boatName(worst.industry)}`,
     wholeCourse: courseLine(courseD(row.wholeValue)),
-    spreadHead: single ? 'Single industries' : `Portfolios of ${n} industries`,
+    spreadHead: single ? t`Single industries` : t`Portfolios of ${n} industries`,
     spreadRange: rangeParts(sp),
     spreadBehind: behindSentence(sp),
     wholeValue: formatCurrency(row.wholeValue),
-    wholeSub: `All ${FLEET_MAX} industries, equal shares`,
+    wholeSub: t`All ${FLEET_MAX} industries, equal shares`,
     date: row.shortLabel,
-    sentence: `${row.label}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}. ${courseLine(courseD(row.fleetValue))}. ${
-      single ? `Its industry is ${boatName(best.industry)}.` : level ? 'Every industry is level at the start.' : `Its best industry is ${boatName(best.industry)}, its worst ${boatName(worst.industry)}.`
-    } Portfolios of ${industriesPhrase(n)} range ${rangeSentence(sp)}. ${behindSentence(sp)}. The whole market is worth ${formatCurrency(row.wholeValue)}. ${courseLine(courseD(row.wholeValue))}.`,
+    sentence: [
+      t`${row.label}: your portfolio of ${industriesPhrase(n)} is worth ${formatCurrency(row.fleetValue)}.`,
+      `${courseLine(courseD(row.fleetValue))}.`,
+      single ? t`Its industry is ${boatName(best.industry)}.` : level ? t`Every industry is level at the start.` : t`Its best industry is ${boatName(best.industry)}, its worst ${boatName(worst.industry)}.`,
+      t`Portfolios of ${industriesPhrase(n)} range ${rangeSentence(sp)}.`,
+      `${behindSentence(sp)}.`,
+      t`The whole market is worth ${formatCurrency(row.wholeValue)}.`,
+      `${courseLine(courseD(row.wholeValue))}.`,
+    ].join(' '),
   };
 }
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(n: number, draw: number, month: number): string {
-  const t = labelText(n, portfolioRow(n, draw, statementMonth(month)));
-  const course = 'A long coast seen from the sea. How far a boat has sailed is what it is worth, and each buoy is a doubling.';
-  if (n === 0) return `${course} Your lane is empty; the whole market sails as one ship in the other. ${t.sentence}`;
-  return `${course} ${boatsPhrase(n)} sail in your lane, each one a real US industry; the whole market sails as one ship in the other lane. ${t.sentence}`;
+  const { sentence } = labelText(n, portfolioRow(n, draw, statementMonth(month)));
+  const course = t`A long coast seen from the sea. How far a boat has sailed is what it is worth, and each buoy is a doubling.`;
+  if (n === 0) return t`${course} Your lane is empty; the whole market sails as one ship in the other. ${sentence}`;
+  return t`${course} ${boatsPhrase(n)} sail in your lane, each one a real US industry; the whole market sails as one ship in the other lane. ${sentence}`;
 }
 
 /** Spoken after a scrub: "March 1974. Your 10 boats are worth ..." */
@@ -190,15 +197,16 @@ export function scrubSentence(n: number, draw: number, month: number): string {
 
 /** Spoken when the portfolio changes: "Coal added: 11 industries. ...", "A random portfolio of 10 industries. ..." */
 export function fleetSentence(n: number, draw: number, month: number, change: FleetChange): string {
-  if (change.kind === 'clear') return `Selection cleared. Every boat sails out and your portfolio is worth ${formatCurrency(0)} until you choose industries.`;
+  if (change.kind === 'clear') return t`Selection cleared. Every boat sails out and your portfolio is worth ${formatCurrency(0)} until you choose industries.`;
   const row = portfolioRow(n, draw, statementMonth(month));
   const lead =
     change.kind === 'another'
-      ? `A random portfolio of ${industriesPhrase(n)}.`
+      ? t`A random portfolio of ${industriesPhrase(n)}.`
       : change.kind === 'pick'
-        ? `${boatName(change.industry)} ${change.added ? 'added' : 'taken out'}: ${industriesPhrase(n)}.`
+        ? change.added ? t`${boatName(change.industry)} added: ${industriesPhrase(n)}.` : t`${boatName(change.industry)} taken out: ${industriesPhrase(n)}.`
         : `${industriesPhrase(n)}.`;
-  return `${lead} ${row.label}: worth ${formatCurrency(row.fleetValue)}. ${rangeSentence(row.spread)[0].toUpperCase()}${rangeSentence(row.spread).slice(1)} across portfolios this size.`;
+  const range = rangeSentence(row.spread);
+  return `${lead} ${t`${row.label}: worth ${formatCurrency(row.fleetValue)}.`} ${t`${range[0].toUpperCase() + range.slice(1)} across portfolios this size.`}`;
 }
 
 /* ---------------------------------------------------------------- how this is calculated */
@@ -208,22 +216,22 @@ export function pricesLine(m: number): string {
   const k = statementMonth(m);
   const S = startMonth();
   const ratio = CPI[k + 1] / CPI[S];
-  return `${formatCurrency(1)} in ${monthLabel(S - 1)} buys what $${ratio.toFixed(2)} buys in ${monthShortLabel(k)}.`;
+  return t`${formatCurrency(1)} in ${monthLabel(S - 1)} buys what $${ratio.toFixed(2)} buys in ${monthShortLabel(k)}.`;
 }
 
 /** The stake in today's money, and what it was in the money of the month it went to sea. */
 export function stakeLine(): string {
   const S = startMonth();
-  return `${formatCurrency(STAKE)} today is about ${formatCurrency(STAKE * (CPI[S] / CPI[CPI.length - 1]))} in ${monthLabel(S - 1)}.`;
+  return t`${formatCurrency(STAKE)} today is about ${formatCurrency(STAKE * (CPI[S] / CPI[CPI.length - 1]))} in ${monthLabel(S - 1)}.`;
 }
 
 /** "($48,203 + $12,010 + $77,311 + 7 more) ÷ 10 = $44,100" */
 export function fleetFormula(row: MonthRow): string {
   const n = row.boats.length;
-  if (n === 0) return `No industries: ${formatCurrency(0)}`;
+  if (n === 0) return t`No industries: ${formatCurrency(0)}`;
   const shown = row.boats.slice(0, 3).map((b) => formatCurrency(b.multiple * STAKE));
   const rest = n - shown.length;
-  const sum = rest > 0 ? `${shown.join(' + ')} + ${rest} more` : shown.join(' + ');
+  const sum = rest > 0 ? t`${shown.join(' + ')} + ${rest} more` : shown.join(' + ');
   return n === 1 ? `${shown[0]} = ${formatCurrency(row.fleetValue)}` : `(${sum}) ÷ ${n} = ${formatCurrency(row.fleetValue)}`;
 }
 
@@ -238,7 +246,7 @@ export function filledText(): string {
 /** "November 13, 2026" from the data's fetch date ("2026-11-13") */
 export function fetchedText(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
-  return `${monthLabel(monthIndex(y, m - 1)).split(' ')[0]} ${d}, ${y}`;
+  return fullDate(y, m - 1, d);
 }
 
 /** The fleet's boats at a month, best first, for the panel's table. */
@@ -250,7 +258,7 @@ export function boatRows(row: MonthRow): { name: string; value: number; multiple
 
 /** The whole fleet's storms for the panel: "May 1972 to Sep 1974", "−55%". */
 export function stormRows(): { span: string; fall: string }[] {
-  return storms(0.2).map((s) => ({ span: `${monthShortLabel(s.peak)} to ${monthShortLabel(s.low)}`, fall: formatFall(s.depth) }));
+  return storms(0.2).map((s) => ({ span: t`${monthShortLabel(s.peak)} to ${monthShortLabel(s.low)}`, fall: formatFall(s.depth) }));
 }
 
 /* ---------------------------------------------------------------- timeline scale */

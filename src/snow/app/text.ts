@@ -1,7 +1,7 @@
 /** Pure text helpers shared by the UI and tests. No DOM access. */
+import { t } from '../../i18n';
 import {
   DEBTS,
-  DEBT_NAME,
   STRATEGIES,
   STRATEGY_LABEL,
   allStrategies,
@@ -10,6 +10,7 @@ import {
   formatDuration,
   formatMoney,
   formatPercent,
+  joinList,
   statementMonth,
   strategySchedule,
   sumMinimums,
@@ -19,12 +20,12 @@ import type { SnowInputs, StrategySnapshot } from '../engine';
 
 /** "$13,970 still owed" or "Debt-free in 2 years, 8 months". */
 export function owedText(snap: StrategySnapshot): string {
-  return snap.paidOff ? `Debt-free in ${formatDuration(snap.payoffMonth)}` : `${formatCurrency(snap.owed)} still owed`;
+  return snap.paidOff ? t`Debt-free in ${formatDuration(snap.payoffMonth)}` : t`${formatCurrency(snap.owed)} still owed`;
 }
 
 /** "$3,311 in interest" (interest charged so far). */
 export function interestText(snap: StrategySnapshot): string {
-  return `${formatCurrency(snap.interestCharged)} in interest`;
+  return t`${formatCurrency(snap.interestCharged)} in interest`;
 }
 
 /** One sentence about a hill, used by the hidden summary and scrub announcements. */
@@ -36,17 +37,19 @@ export function hillSentence(snap: StrategySnapshot): string {
 function debtsPhrase(inputs: SnowInputs): string {
   const parts = DEBTS.map((d) => {
     const x = inputs.debts[d];
-    const rate = x.apr > 0 ? `${formatPercent(x.apr)} a year` : 'no interest';
-    return `a ${formatCurrency(x.balance)} ${d === 'card' ? 'credit card' : DEBT_NAME[d]} at ${rate}`;
+    const rate = x.apr > 0 ? t`${formatPercent(x.apr)} a year` : t`no interest`;
+    const owed = formatCurrency(x.balance);
+    if (d === 'medical') return t`a ${owed} medical bill at ${rate}`;
+    return d === 'car' ? t`a ${owed} car loan at ${rate}` : t`a ${owed} credit card at ${rate}`;
   });
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  return joinList(parts);
 }
 
 /** Text alternative for the whole scene at the current month. Updated on discrete changes only. */
 export function sceneSummary(inputs: SnowInputs, months: number): string {
   const snaps = allStrategies(inputs, months);
   const parts = [
-    `Two snowy hillsides, each with the same three debts as snowballs: ${debtsPhrase(inputs)}, paid from the same ${formatMoney(inputs.budget)} a month. The size of a snowball is what is still owed; snow settling on it is interest.`,
+    t`Two snowy hillsides, each with the same three debts as snowballs: ${debtsPhrase(inputs)}, paid from the same ${formatMoney(inputs.budget)} a month. The size of a snowball is what is still owed; snow settling on it is interest.`,
     `${yearMonthLabel(statementMonth(months))}.`,
     ...snaps.map(hillSentence),
   ];
@@ -57,8 +60,8 @@ export function sceneSummary(inputs: SnowInputs, months: number): string {
 export function resultsSentence(inputs: SnowInputs): string {
   const parts = STRATEGIES.map((id) => {
     const s = strategySchedule(inputs, id);
-    const when = s.cleared ? formatDuration(s.payoffMonth) : `still owed after ${formatDuration(s.payoffMonth)}`;
-    return `${STRATEGY_LABEL[id]}: ${when} and ${formatCurrency(s.totalInterest)} in interest.`;
+    const when = s.cleared ? formatDuration(s.payoffMonth) : t`still owed after ${formatDuration(s.payoffMonth)}`;
+    return t`${STRATEGY_LABEL[id]}: ${when} and ${formatCurrency(s.totalInterest)} in interest.`;
   });
   return parts.join(' ');
 }
@@ -73,8 +76,8 @@ export function scrubSentence(inputs: SnowInputs, months: number): string {
 export function budgetNote(inputs: SnowInputs): string {
   const sum = sumMinimums(inputs);
   const extra = extraAboveMinimums(inputs);
-  if (extra <= 0) return `The three minimums are ${formatMoney(sum)}, so nothing is left over at first. Each cleared debt's payment still rolls on.`;
-  return `The three minimums are ${formatMoney(sum)}, so ${formatMoney(extra)} a month is left to roll toward the target.`;
+  if (extra <= 0) return t`The three minimums are ${formatMoney(sum)}, so nothing is left over at first. Each cleared debt's payment still rolls on.`;
+  return t`The three minimums are ${formatMoney(sum)}, so ${formatMoney(extra)} a month is left to roll toward the target.`;
 }
 
 /* ---------------------------------------------------------------- timeline scale */
@@ -96,7 +99,7 @@ export function timelineTicks(horizon: number): ScaleTick[] {
   if (horizon < 24) {
     for (let m = 0; m <= horizon; m++) {
       const labelled = m % 3 === 0;
-      out.push({ month: m, major: labelled, label: labelled ? `${m} mo` : undefined });
+      out.push({ month: m, major: labelled, label: labelled ? t`${m} mo` : undefined });
     }
   } else {
     const years = horizon / 12;

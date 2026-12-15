@@ -2,6 +2,7 @@
  * DOM layer. The static markup lives in index.html; this module wires it to the store,
  * updates it only when displayed values change, and owns the single polite live region.
  */
+import { t } from '../i18n';
 import { formatCurrency } from '../engine';
 import type { InputField, TreeId } from '../engine';
 import { WORLD } from '../scene/types';
@@ -411,11 +412,11 @@ export function createUI(store: Store, hooks: UIHooks): UI {
 
   function treeName(id: TreeId, start: number, planted: boolean, monthsElapsed = 0): string {
     const s = id === 'A' ? state.inputs.startAgeA : state.inputs.startAgeB;
-    if (!planted) return `Tree ${id} · starts at ${s}`;
+    if (!planted) return t`Tree ${id} · starts at ${s}`;
     // which year of investing this is: Year 1 for the first twelve months, up to the last full year
     const years = Math.max(1, state.inputs.endAge - start);
     const year = Math.min(years, Math.floor(Math.max(0, monthsElapsed - 1e-9) / 12) + 1);
-    return `Tree ${id} · started at ${start} · Year ${year}`;
+    return t`Tree ${id} · started at ${start} · Year ${year}`;
   }
 
   function updatePlate(id: TreeId, snap: TreePair['a']): void {
@@ -426,12 +427,12 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     if (snap.planted) {
       p.root.removeAttribute('data-hold');
       setText(p.balance, formatCurrency(snap.balance));
-      setText(p.splitA, `${formatCurrency(snap.contributed)} contributed`);
+      setText(p.splitA, t`${formatCurrency(snap.contributed)} contributed`);
       setText(p.splitDot, ' · ');
-      setText(p.splitB, `${formatCurrency(snap.growth)} modeled growth`);
+      setText(p.splitB, t`${formatCurrency(snap.growth)} modeled growth`);
     } else {
       p.root.setAttribute('data-hold', '');
-      setText(p.balance, noTime ? `No growing time before ${state.inputs.endAge}` : `Plants at ${start}`);
+      setText(p.balance, noTime ? t`No growing time before ${state.inputs.endAge}` : t`Plants at ${start}`);
       setText(p.splitA, '');
       setText(p.splitDot, '');
       setText(p.splitB, '');
@@ -458,7 +459,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     }
     const g = gapOf(pair);
     const any = pair.a.planted || pair.b.planted;
-    set('gap.label', any && g.balance > 0 ? `Difference (Tree ${g.leader} ahead)` : 'Difference');
+    set('gap.label', any && g.balance > 0 ? t`Difference (Tree ${g.leader} ahead)` : t`Difference`);
     set('gap.balance', formatCurrency(g.balance));
     set('gap.contributions', formatCurrency(g.contributions));
     set('gap.growth', formatCurrency(g.growth));
@@ -518,7 +519,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       const span = Math.max(1, state.scenario.timelineEndMonths - state.scenario.timelineStartMonths);
       timeline.style.setProperty('--frac', String((state.ageMonths - state.scenario.timelineStartMonths) / span));
       timeline.setAttribute('aria-valuetext', ageSpoken(state.ageMonths));
-      setText(ageReadout, `Age ${ageShort(state.ageMonths)}`);
+      setText(ageReadout, t`Age ${ageShort(state.ageMonths)}`);
     }
 
     updateTable(pair);
@@ -527,7 +528,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /* ---------------- controls ---------------- */
 
   function syncPlay(): void {
-    setText(playLabel, state.playing ? 'Pause' : 'Play');
+    setText(playLabel, state.playing ? t`Pause` : t`Play`);
     icoPlay.toggleAttribute('hidden', state.playing);
     icoPause.toggleAttribute('hidden', !state.playing);
     playBtn.setAttribute('aria-pressed', 'false');
@@ -585,8 +586,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function setPanel(open: boolean): void {
     appEl.classList.toggle('panel-open', open);
     panelToggle.setAttribute('aria-expanded', String(open));
-    panelToggleLabel.textContent = open ? 'Hide controls' : 'Show controls';
-    panelToggle.title = open ? 'Hide controls' : 'Show controls';
+    panelToggleLabel.textContent = open ? t`Hide controls` : t`Show controls`;
+    panelToggle.title = open ? t`Hide controls` : t`Show controls`;
     dock.inert = !open;
   }
   // Open beside the scene on wide screens; on phones it overlays the scene, so start closed.
@@ -698,24 +699,24 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         const sc = state.scenario;
         const fa = sc.a.balance[sc.a.months] ?? 0;
         const fb = sc.b.balance[sc.b.months] ?? 0;
-        const textEnd = `By age ${state.inputs.endAge}, Tree A reaches ${formatCurrency(fa)} and Tree B reaches ${formatCurrency(fb)}.`;
-        announce(`Updated. ${textEnd}`, INPUT_ANNOUNCE_MS);
-        setText($('conv-count'), `Tree A: ${contributionCount(state.inputs.startAgeA, state.inputs.endAge, sc.a.months)}. Tree B: ${contributionCount(state.inputs.startAgeB, state.inputs.endAge, sc.b.months)}.`);
+        const textEnd = t`By age ${state.inputs.endAge}, Tree A reaches ${formatCurrency(fa)} and Tree B reaches ${formatCurrency(fb)}.`;
+        announce(t`Updated. ${textEnd}`, INPUT_ANNOUNCE_MS);
+        setText($('conv-count'), t`Tree A: ${contributionCount(state.inputs.startAgeA, state.inputs.endAge, sc.a.months)}. Tree B: ${contributionCount(state.inputs.startAgeB, state.inputs.endAge, sc.b.months)}.`);
         break;
       }
       case 'play':
         syncPlay();
-        announce('Playing.');
+        announce(t`Playing.`);
         break;
       case 'pause':
         syncPlay();
         refreshSummary();
-        announce(`Paused. ${ageSpoken(state.ageMonths)}.`);
+        announce(t`Paused. ${ageSpoken(state.ageMonths)}.`);
         break;
       case 'play-end':
         syncPlay();
         refreshSummary();
-        announce(`Reached the end. ${ageSpoken(state.ageMonths)}.`);
+        announce(t`Reached the end. ${ageSpoken(state.ageMonths)}.`);
         break;
       case 'speed':
         syncSpeed();
@@ -724,7 +725,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         syncPlay();
         window.clearTimeout(summaryTimer);
         const pair = exactPair(state.scenario, state.ageMonths);
-        const say = `${ageSpoken(state.ageMonths)}. ${pair.a.planted ? `Tree A ${formatCurrency(pair.a.balance)}.` : 'Tree A not planted.'} ${pair.b.planted ? `Tree B ${formatCurrency(pair.b.balance)}.` : 'Tree B not planted.'}`;
+        const say = `${ageSpoken(state.ageMonths)}. ${pair.a.planted ? t`Tree A ${formatCurrency(pair.a.balance)}.` : t`Tree A not planted.`} ${pair.b.planted ? t`Tree B ${formatCurrency(pair.b.balance)}.` : t`Tree B not planted.`}`;
         scheduleSummary(SCRUB_ANNOUNCE_MS);
         announce(say, SCRUB_ANNOUNCE_MS);
         break;
@@ -734,7 +735,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         syncPlay();
         lastNote = null;
         refreshSummary();
-        announce(state.reducedMotion ? 'Reduced motion on.' : 'Reduced motion off.');
+        announce(state.reducedMotion ? t`Reduced motion on.` : t`Reduced motion off.`);
         break;
     }
   });
@@ -752,7 +753,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   syncPlay();
   applyReduced();
   buildScale();
-  setText($('conv-count'), `Tree A: ${contributionCount(state.inputs.startAgeA, state.inputs.endAge, state.scenario.a.months)}. Tree B: ${contributionCount(state.inputs.startAgeB, state.inputs.endAge, state.scenario.b.months)}.`);
+  setText($('conv-count'), t`Tree A: ${contributionCount(state.inputs.startAgeA, state.inputs.endAge, state.scenario.a.months)}. Tree B: ${contributionCount(state.inputs.startAgeB, state.inputs.endAge, state.scenario.b.months)}.`);
   refreshSummary();
   syncDockHeight();
 

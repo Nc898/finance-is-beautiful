@@ -14,6 +14,7 @@
  *   the last month          end       since 1980: the basket, groceries and pay
  * A note whose claim no longer fits the reader's basket (eggs taken out, say) falls back to the minutes of work.
  */
+import { t } from '../../i18n';
 import {
   DATA_MONTHS,
   basketIsEmpty,
@@ -89,15 +90,15 @@ export function noteKindAt(month: number): NoteKind {
 
 /** "64 minutes of work." for this month's basket, or the empty basket's plain line. */
 function minutesLine(basket: BasketInputs, m: number): string {
-  if (basketIsEmpty(basket)) return 'An empty basket costs nothing.';
-  return `${minutesPhrase(monthRow(basket, m).minutes)} of work.`;
+  if (basketIsEmpty(basket)) return t`An empty basket costs nothing.`;
+  return t`${minutesPhrase(monthRow(basket, m).minutes)} of work.`;
 }
 
 /** "$9.16 for the basket, 87 minutes of work." */
 function nowLine(basket: BasketInputs, m: number): string {
   const row = monthRow(basket, m);
-  if (basketIsEmpty(basket)) return 'An empty basket costs nothing.';
-  return `${formatCents(row.basket)} for the basket, ${minutesPhrase(row.minutes)} of work.`;
+  if (basketIsEmpty(basket)) return t`An empty basket costs nothing.`;
+  return t`${formatCents(row.basket)} for the basket, ${minutesPhrase(row.minutes)} of work.`;
 }
 
 /** The first month's minutes against the last month's of a stretch: pay outran this basket over it. */
@@ -127,63 +128,63 @@ export function noteFor(kind: NoteKind, basket: BasketInputs, month?: number): N
       // (the headline rate is the peak, in March 1980; if the data ever changed so it were not in 1980, say this month's)
       const inYear = yearOf(L.overallPeak.month) === 1980;
       const rate = inYear ? L.overallPeak.rate : monthRow(basket, 0).inflation.overall.value;
-      return { kind, primary: `1980: prices rising ${formatRate(rate)} a year.`, secondary: 'The fastest since 1947, and pay had fallen behind.' };
+      return { kind, primary: t`1980: prices rising ${formatRate(rate)} a year.`, secondary: t`The fastest since 1947, and pay had fallen behind.` };
     }
     case 'cooling':
       return {
         kind,
-        primary: 'The 1980s: inflation cools and pay catches up.',
-        secondary: basketIsEmpty(basket) ? minutesLine(basket, m) : `This basket now takes ${minutesLine(basket, m)}`,
+        primary: t`The 1980s: inflation cools and pay catches up.`,
+        secondary: basketIsEmpty(basket) ? minutesLine(basket, m) : t`This basket now takes ${minutesLine(basket, m)}`,
         live: true,
       };
     case 'calm': {
       const fits = payOutranBasket(basket, ERA_START.calm, ERA_START.spike - 1);
       return {
         kind,
-        primary: 'Two calm decades: prices creep up a little each year.',
-        secondary: fits ? 'Pay rises a little faster.' : minutesLine(basket, m),
+        primary: t`Two calm decades: prices creep up a little each year.`,
+        secondary: fits ? t`Pay rises a little faster.` : minutesLine(basket, m),
         live: !fits,
       };
     }
     case 'spike':
       return {
         kind,
-        primary: '2008: food prices jump, then the recession.',
-        secondary: foodSpiked() ? 'Flour and eggs leap in a year.' : minutesLine(basket, m),
+        primary: t`2008: food prices jump, then the recession.`,
+        secondary: foodSpiked() ? t`Flour and eggs leap in a year.` : minutesLine(basket, m),
         live: !foodSpiked(),
       };
     case 'steady':
-      return { kind, primary: 'Groceries stay steady while pay keeps rising.', secondary: minutesLine(basket, m), live: true };
+      return { kind, primary: t`Groceries stay steady while pay keeps rising.`, secondary: minutesLine(basket, m), live: true };
     case 'cheapest': {
       const fewest = L.fewestMinutes;
       if (!basketIsEmpty(basket) && yearOf(fewest.month) === 2021) {
-        return { kind, primary: `2021: the basket at its cheapest, ${minutesPhrase(fewest.minutes)} of work.`, secondary: 'Then prices start to climb.' };
+        return { kind, primary: t`2021: the basket at its cheapest, ${minutesPhrase(fewest.minutes)} of work.`, secondary: t`Then prices start to climb.` };
       }
-      return { kind, primary: '2021: prices start to climb.', secondary: minutesLine(basket, m), live: true };
+      return { kind, primary: t`2021: prices start to climb.`, secondary: minutesLine(basket, m), live: true };
     }
     case 'surge': {
       const peak = L.groceriesPeak;
-      const primary = `${yearOf(peak.month)}: grocery prices up ${formatRate(peak.rate)} in a year.`;
+      const primary = t`${yearOf(peak.month)}: grocery prices up ${formatRate(peak.rate)} in a year.`;
       if (m >= ERA_START.eggs && basket.qty.eggs > 0) {
         const eggs = priceOf('eggs', m);
-        return { kind, primary, secondary: `Eggs: ${formatCents(eggs.value)} a dozen${eggs.estimated ? ' (estimated)' : ''}.`, live: true };
+        return { kind, primary, secondary: eggs.estimated ? t`Eggs: ${formatCents(eggs.value)} a dozen (estimated).` : t`Eggs: ${formatCents(eggs.value)} a dozen.`, live: true };
       }
       if (m >= ERA_START.eggs) return { kind, primary, secondary: minutesLine(basket, m), live: true };
-      return { kind, primary, secondary: 'Faster than at any point since 1980.' };
+      return { kind, primary, secondary: t`Faster than at any point since 1980.` };
     }
     case 'latest': {
       const row = monthRow(basket, m);
-      const est = rowEstimates(basket, row).basket ? ' (estimated)' : '';
+      const est = rowEstimates(basket, row).basket ? ` ${t`(estimated)`}` : '';
       const growth = basketIsEmpty(basket)
-        ? `Since 1980, pay ${formatMultiple(L.growth.pay)}.`
-        : `Since 1980, the basket ${formatMultiple(L.growth.basket)}, pay ${formatMultiple(L.growth.pay)}.`;
+        ? t`Since 1980, pay ${formatMultiple(L.growth.pay)}.`
+        : t`Since 1980, the basket ${formatMultiple(L.growth.basket)}, pay ${formatMultiple(L.growth.pay)}.`;
       return { kind, primary: `${monthShortLabel(m)}: ${nowLine(basket, m)}${est}`, secondary: growth, live: true };
     }
     case 'end': {
       const parts = basketIsEmpty(basket)
-        ? [`all groceries ${formatMultiple(L.growth.groceries)}`, `pay ${formatMultiple(L.growth.pay)}`]
-        : [`this basket ${formatMultiple(L.growth.basket)}`, `all groceries ${formatMultiple(L.growth.groceries)}`, `pay ${formatMultiple(L.growth.pay)}`];
-      return { kind, primary: `Since 1980: ${parts.join(', ')}.`, secondary: basketIsEmpty(basket) ? nowLine(basket, m) : `Today: ${nowLine(basket, m)}` };
+        ? [t`all groceries ${formatMultiple(L.growth.groceries)}`, t`pay ${formatMultiple(L.growth.pay)}`]
+        : [t`this basket ${formatMultiple(L.growth.basket)}`, t`all groceries ${formatMultiple(L.growth.groceries)}`, t`pay ${formatMultiple(L.growth.pay)}`];
+      return { kind, primary: t`Since 1980: ${parts.join(', ')}.`, secondary: basketIsEmpty(basket) ? nowLine(basket, m) : t`Today: ${nowLine(basket, m)}` };
     }
   }
 }

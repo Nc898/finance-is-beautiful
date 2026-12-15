@@ -9,10 +9,11 @@
  *   minutes(m) = basket ÷ (pay ÷ 40) × 60
  *   rate(m)    = index(m) ÷ index(m − 12) − 1     (prices overall, groceries, core)
  */
+import { monthYear, t } from '../../i18n';
 import { BASKET_LIMITS, ITEM_KEYS, WORK_HOURS } from '../types';
 import type { BasketInputs, BreadSnapshot, Figure, InflationRates, ItemKey, Landmarks, MonthRow } from '../types';
 import { DATA_FETCHED, DATA_MONTHS, DATA_START, INDEXES, INDEX_SERIES, PAY_SERIES, PRICES, PRICE_SERIES, WEEKLY_PAY } from './data';
-import { monthName, monthShort } from './format';
+import { monthShort } from './format';
 
 export { BASKET_LIMITS, DEFAULT_BASKET, ITEMS, ITEM_KEYS, WORK_HOURS } from '../types';
 export type { BasketInputs, BoardContent, BreadFrame, BreadSnapshot, Figure, InflationRates, ItemKey, Landmarks, MonthRow } from '../types';
@@ -90,7 +91,7 @@ export const yearOf = (m: number): number => startYear() + Math.floor((startMont
 export const monthOfYear = (m: number): number => (startMonth() + m) % 12;
 /** the month index of a calendar month (may fall outside the data) */
 export const monthIndex = (year: number, monthInYear: number): number => (year - startYear()) * 12 + monthInYear - startMonth();
-export const monthLabel = (m: number): string => `${monthName(monthOfYear(m))} ${yearOf(m)}`;
+export const monthLabel = (m: number): string => monthYear(yearOf(m), monthOfYear(m));
 export const monthShortLabel = (m: number): string => `${monthShort(monthOfYear(m))} ${yearOf(m)}`;
 
 /* ---------------------------------------------------------------- the basket */
@@ -107,9 +108,9 @@ export function validateBasket(raw: unknown): BasketValidation {
   for (const k of ITEM_KEYS) {
     const { min, max } = BASKET_LIMITS[k];
     const v = qty ? qty[k] : undefined;
-    if (typeof v !== 'number' || !Number.isFinite(v)) errors[k] = `Enter a whole number from ${min} to ${max}.`;
-    else if (!Number.isInteger(v)) errors[k] = 'Use a whole number.';
-    else if (v < min || v > max) errors[k] = `Choose from ${min} to ${max}.`;
+    if (typeof v !== 'number' || !Number.isFinite(v)) errors[k] = t`Enter a whole number from ${min} to ${max}.`;
+    else if (!Number.isInteger(v)) errors[k] = t`Use a whole number.`;
+    else if (v < min || v > max) errors[k] = t`Choose from ${min} to ${max}.`;
   }
   return { ok: Object.keys(errors).length === 0, errors };
 }
@@ -277,7 +278,7 @@ export function yearTable(basket: BasketInputs): MonthRow[] {
     out.push({
       month: from,
       label: String(year),
-      shortLabel: n < 12 ? `${monthShort(monthOfYear(from))} to ${monthShort(monthOfYear(to))}` : String(year),
+      shortLabel: n < 12 ? t`${monthShort(monthOfYear(from))} to ${monthShort(monthOfYear(to))}` : String(year),
       year,
       prices,
       basket: avg((r) => r.basket),

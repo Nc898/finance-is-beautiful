@@ -2,6 +2,7 @@
  * DOM layer. The static markup lives in against-the-current.html; this module wires it to the store,
  * updates it only when displayed values change, and owns the single polite live region.
  */
+import { t } from '../../i18n';
 import {
   BOATS,
   BOAT_NAMES,
@@ -352,17 +353,17 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         el.innerHTML = '';
         const amt = document.createElement('span');
         amt.className = 'post-amount';
-        amt.textContent = text.replace(/ today$/, '');
+        amt.textContent = formatCurrency(p.value);
         const sub = document.createElement('span');
         sub.className = 'post-today';
-        sub.textContent = 'today';
+        sub.textContent = t`today`;
         el.append(amt, sub);
       }
       el.classList.toggle('dock-post', p.dock);
       // sized to the plaque: the amount shrinks if a long number would overflow the board
       el.style.width = `${Math.round(pw)}px`;
       el.style.height = `${Math.round(ph)}px`;
-      const fs = Math.max(8, Math.min(13, ph * 0.42, (pw * 0.86) / Math.max(4, text.replace(/ today$/, '').length * 0.6)));
+      const fs = Math.max(8, Math.min(13, ph * 0.42, (pw * 0.86) / Math.max(4, formatCurrency(p.value).length * 0.6)));
       el.style.setProperty('--post-fs', `${fs.toFixed(1)}px`);
       // centred on the plaque, which hangs from the post anchor; scaled with the opening zoom
       const zx = Z.a * (p.x - pw / 2) + Z.bx;
@@ -573,7 +574,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   /* ---------------- controls ---------------- */
 
   function syncPlay(): void {
-    setText(playLabel, state.playing ? 'Pause' : 'Play');
+    setText(playLabel, state.playing ? t`Pause` : t`Play`);
     icoPlay.toggleAttribute('hidden', state.playing);
     icoPause.toggleAttribute('hidden', !state.playing);
   }
@@ -629,8 +630,8 @@ export function createUI(store: Store, hooks: UIHooks): UI {
   function setPanel(open: boolean): void {
     appEl.classList.toggle('panel-open', open);
     panelToggle.setAttribute('aria-expanded', String(open));
-    panelToggleLabel.textContent = open ? 'Hide controls' : 'Show controls';
-    panelToggle.title = open ? 'Hide controls' : 'Show controls';
+    panelToggleLabel.textContent = open ? t`Hide controls` : t`Show controls`;
+    panelToggle.title = open ? t`Hide controls` : t`Show controls`;
     dock.inert = !open;
     invalidate();
   }
@@ -727,7 +728,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
 
   function scrubSentence(inputs: RiverInputs): string {
     const parts = lastSnaps.map((s) => `${BOAT_NAMES[s.id]} ${formatCurrency(s.nominal)}, ${buysToday(s.real)}.`);
-    return `${yearSpoken(state.years)} of ${inputs.years}. ${parts.join(' ')}`;
+    return `${t`${yearSpoken(state.years)} of ${inputs.years}.`} ${parts.join(' ')}`;
   }
 
   store.subscribe((reason: Reason) => {
@@ -749,21 +750,21 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         applyInsets();
         resetKeys();
         refreshSummary();
-        announce(`Updated. ${resultsSentence(state.inputs)}`, INPUT_ANNOUNCE_MS);
+        announce(t`Updated. ${resultsSentence(state.inputs)}`, INPUT_ANNOUNCE_MS);
         break;
       case 'play':
         syncPlay();
-        announce('Playing.');
+        announce(t`Playing.`);
         break;
       case 'pause':
         syncPlay();
         refreshSummary();
-        announce(`Paused. ${yearSpoken(state.years)}.`);
+        announce(t`Paused. ${yearSpoken(state.years)}.`);
         break;
       case 'play-end':
         syncPlay();
         refreshSummary();
-        announce(`Reached the end. ${yearSpoken(state.years)}.`);
+        announce(t`Reached the end. ${yearSpoken(state.years)}.`);
         break;
       case 'speed':
         syncSpeed();
@@ -779,7 +780,7 @@ export function createUI(store: Store, hooks: UIHooks): UI {
         syncPlay();
         lastNote = null;
         refreshSummary();
-        announce(state.reducedMotion ? 'Reduced motion on.' : 'Reduced motion off.');
+        announce(state.reducedMotion ? t`Reduced motion on.` : t`Reduced motion off.`);
         break;
     }
   });

@@ -2,6 +2,7 @@
  * Financial engine: pure, deterministic, full float64 precision.
  * Nothing in here rounds; formatting lives in format.ts.
  */
+import { t } from '../i18n';
 import {
   LIMITS,
   type InputField,
@@ -38,39 +39,39 @@ export function validateInputs(raw: Inputs): ValidationResult {
   const checkAge = (field: 'startAgeA' | 'startAgeB' | 'endAge', label: string): void => {
     const v: unknown = raw?.[field];
     if (!isFiniteNumber(v)) {
-      errors[field] = `${label} must be a number.`;
+      errors[field] = t`${label} must be a number.`;
     } else if (!Number.isInteger(v)) {
-      errors[field] = `${label} must be a whole number of years.`;
+      errors[field] = t`${label} must be a whole number of years.`;
     } else if (v < age.min || v > age.max) {
-      errors[field] = `${label} must be between ${age.min} and ${age.max}.`;
+      errors[field] = t`${label} must be between ${age.min} and ${age.max}.`;
     }
   };
-  checkAge('startAgeA', "Tree A's starting age");
-  checkAge('startAgeB', "Tree B's starting age");
-  checkAge('endAge', 'The ending age');
+  checkAge('startAgeA', t`Tree A's starting age`);
+  checkAge('startAgeB', t`Tree B's starting age`);
+  checkAge('endAge', t`The ending age`);
 
   if (!errors.endAge) {
     const end = raw.endAge;
     if (!errors.startAgeA && raw.startAgeA > end) {
-      errors.startAgeA = `Tree A's starting age must be at or before the ending age (${end}).`;
+      errors.startAgeA = t`Tree A's starting age must be at or before the ending age (${end}).`;
     }
     if (!errors.startAgeB && raw.startAgeB > end) {
-      errors.startAgeB = `Tree B's starting age must be at or before the ending age (${end}).`;
+      errors.startAgeB = t`Tree B's starting age must be at or before the ending age (${end}).`;
     }
   }
 
   const c: unknown = raw?.monthlyContribution;
   if (!isFiniteNumber(c)) {
-    errors.monthlyContribution = 'The monthly contribution must be a number.';
+    errors.monthlyContribution = t`The monthly contribution must be a number.`;
   } else if (c < contribution.min || c > contribution.max) {
-    errors.monthlyContribution = `The monthly contribution must be between $${contribution.min} and $${contribution.max.toLocaleString('en-US')}.`;
+    errors.monthlyContribution = t`The monthly contribution must be between $${contribution.min} and $${contribution.max.toLocaleString('en-US')}.`;
   }
 
   const r: unknown = raw?.annualReturn;
   if (!isFiniteNumber(r)) {
-    errors.annualReturn = 'The annual return must be a number.';
+    errors.annualReturn = t`The annual return must be a number.`;
   } else if (r < annualReturn.min - RETURN_EPS || r > annualReturn.max + RETURN_EPS) {
-    errors.annualReturn = `The annual return must be between ${Math.round(annualReturn.min * 100)}% and ${Math.round(annualReturn.max * 100)}%.`;
+    errors.annualReturn = t`The annual return must be between ${Math.round(annualReturn.min * 100)}% and ${Math.round(annualReturn.max * 100)}%.`;
   }
 
   return { ok: Object.keys(errors).length === 0, errors };

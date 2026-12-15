@@ -17,6 +17,7 @@
  * Boat units: origin amidships on the waterline, +x toward the stern, +y down; the bow points left; length 100.
  * Each part has mip levels so a far, small boat is drawn from a small sprite.
  */
+import { phrase } from '../../i18n';
 import { Rand, clamp, hashSeed } from '../../scene/prng';
 import { deform, rgba, tracePoly } from '../../scene/watercolor';
 import { makeCanvas } from './cpu';
@@ -26,7 +27,7 @@ import { PAPER, SEPIA, brush, feather, flat, granulate, inkDashes, mix, paintFor
 /* ------------------------------------------------------------------ the boats' looks */
 
 /** short names for the stern (the library's plain names are too long for a transom) */
-const SHORT: Record<string, string> = {
+export const SHORT: Record<string, string> = {
   'Candy and soda': 'Sweets',
   'Beer and liquor': 'Brewer',
   'Toys and recreation': 'Pastimes',
@@ -54,7 +55,7 @@ const SHORT: Record<string, string> = {
 };
 export const shortName = (industry: number): string => {
   const n = INDUSTRIES[industry]?.name ?? `No ${industry + 1}`;
-  return SHORT[n] ?? (n.length > 9 ? n.split(' ')[0]! : n);
+  return phrase(SHORT[n] ?? (n.length > 9 ? n.split(' ')[0]! : n));
 };
 
 const HULLS: { hull: string; accent: string }[] = [
@@ -516,8 +517,9 @@ export function paintBoat(spec: BoatSpec, q: number): BoatArt {
     ctx.strokeStyle = stroke;
     ctx.fillStyle = fill;
     ctx.globalAlpha = 0.9;
-    ctx.strokeText(txt, 0, 0);
-    ctx.fillText(txt, 0, 0);
+    // (a long name is squeezed to the transom)
+    ctx.strokeText(txt, 0, 0, w - 1);
+    ctx.fillText(txt, 0, 0, w - 1);
     return toPart(cv, q * 1.6, -w / 2, -h / 2, w, h);
   };
   const light = (c: string): boolean => {

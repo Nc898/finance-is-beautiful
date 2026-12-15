@@ -16,6 +16,8 @@
  * row that change start a few hundredths of a second apart, left to right. A new target that arrives mid-flap lets the
  * falling flap land and then flaps once more to the latest target, so a cell is never more than one target behind.
  */
+import { phrase, t } from '../../i18n';
+import { BOARD_MONTHS } from '../engine/format';
 import type { BoardContent, ItemKey } from '../types';
 import { ITEMS, ITEM_KEYS } from '../types';
 import { BOARD, BOARD_FLAPS, BOARD_FRAME, MONTH_CELLS, PRICE_CELLS, YEAR_CELLS, type FlapSize } from './geom';
@@ -34,8 +36,8 @@ const P = Math.PI;
 
 const PRICE_DRUM = ' $~.0123456789';
 const YEAR_DRUM = '0123456789';
-/** the capitals the month cells show (JAN … DEC) */
-const MONTH_DRUM = 'ABCDEFGJLMNOPRSTUVY';
+/** the capitals the month cells show (JAN … DEC, or the language's own twelve) */
+const MONTH_DRUM = [...new Set(BOARD_MONTHS.join(''))].sort().join('');
 /** how many painted variants of every glyph; a cell keeps its own */
 const VARIANTS = 4;
 
@@ -99,6 +101,7 @@ const GLYPHS: Record<string, Stroke[]> = {
   E: [{ p: [0.12, -0.01, 0.12, 1.01], w: 1.05 }, { p: [0.12, 0.03, 0.92, 0.03], w: 0.9 }, { p: [0.12, 0.5, 0.76, 0.5], w: 0.85 }, { p: [0.12, 0.98, 0.94, 0.98], w: 0.9 }],
   F: [{ p: [0.12, -0.01, 0.12, 1.01], w: 1.05 }, { p: [0.12, 0.03, 0.92, 0.03], w: 0.9 }, { p: [0.12, 0.5, 0.76, 0.5], w: 0.85 }],
   G: [{ p: [...ell(0.52, 0.5, 0.48, 0.5, 1.8 * P, 0.05 * P, 22), 0.97, 0.52, 0.56, 0.52] }],
+  I: [{ p: [0.5, -0.01, 0.5, 1.01], w: 1.05 }, { p: [0.24, 0.02, 0.76, 0.02], w: 0.8 }, { p: [0.24, 0.98, 0.76, 0.98], w: 0.8 }],
   J: [{ p: [0.72, 0.0, 0.72, 0.72, ...ell(0.42, 0.72, 0.3, 0.27, 0, 0.95 * P, 10)] }],
   L: [{ p: [0.12, -0.01, 0.12, 1.01], w: 1.05 }, { p: [0.12, 0.98, 0.92, 0.98], w: 0.9 }],
   M: [{ p: [0.06, 1.01, 0.06, 0.0], w: 1.05 }, { p: [0.06, 0.0, 0.5, 0.72], w: 0.9 }, { p: [0.5, 0.72, 0.94, 0.0], w: 0.9 }, { p: [0.94, 0.0, 0.94, 1.01], w: 1.05 }],
@@ -596,7 +599,7 @@ export function createBoard(): Board & { pending(): number; ages(): number[]; st
 
     // the title, lettered in gilt on the rail: a shadow, the gold, a thin lit edge
     {
-      const lay = layoutText({ text: "This week's basket", x: CX, y: BOARD.y0 - 8.5, size: 14.5, align: 'center', seed: 31, weight: 1 });
+      const lay = layoutText({ text: t`This week's basket`, x: CX, y: BOARD.y0 - 8.5, size: 14.5, align: 'center', seed: 31, weight: 1 });
       ctx.fillStyle = rgba('#0C150F', 0.55);
       for (const st of lay.strokes) ribbon(ctx, st.map((v, i) => (i % 2 === 0 ? v + 0.55 : v + 0.75)), 1.9, 0.35, 0.04);
       ctx.fillStyle = rgba('#DDB964', 0.96);
@@ -665,7 +668,7 @@ export function createBoard(): Board & { pending(): number; ages(): number[]; st
     for (const [line, cs] of byLine) {
       const first = cs[0]!;
       const last = cs[cs.length - 1]!;
-      lineBoxes.push({ top: first.y, h: first.h, first, last, label: line === 0 ? null : line === 7 ? 'Total' : ITEMS[ITEM_KEYS[line - 1]!].label });
+      lineBoxes.push({ top: first.y, h: first.h, first, last, label: line === 0 ? null : line === 7 ? t`Total` : phrase(ITEMS[ITEM_KEYS[line - 1]!].label) });
     }
     for (const lb of lineBoxes) {
       const { first, last, top, h } = lb;
