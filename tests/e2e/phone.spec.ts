@@ -63,14 +63,13 @@ test.describe('on a phone', () => {
   });
 
   for (const lang of ['en', 'es']) {
-    test(`Against the Current: no label lies on a boat, a note or another label, at any year (${lang})`, async ({ page }) => {
-      // (2026-12-15: the amounts were printed over the rowers and hulls. A phone has no room for them beside a boat, so
-      // they are a list in the sky, and each boat carries its name)
-      test.setTimeout(120_000);
-      await page.addInitScript((l) => localStorage.setItem('fib-lang', l), lang);
-      await openDemo(page, 'against-the-current');
-      for (const [width, height] of [[393, 852], [412, 915], [375, 667], [320, 568], [852, 393]] as const) {
+    for (const [width, height] of [[393, 852], [412, 915], [375, 667], [320, 568], [852, 393]] as const) {
+      test(`Against the Current: no label lies on a boat, a note or another label, at any year (${lang}, ${width}x${height})`, async ({ page }) => {
+        // (2026-12-15: the amounts were printed over the rowers and hulls. A phone has no room for them beside a boat, so
+        // they are a list in the sky, and each boat carries its name)
+        await page.addInitScript((l) => localStorage.setItem('fib-lang', l), lang);
         await page.setViewportSize({ width, height });
+        await openDemo(page, 'against-the-current');
         await page.waitForTimeout(1500);
         for (const years of [0, 0.5, 2, 4, 8, 12, 16, 20, 25, 30]) {
           await page.evaluate((y) => window.__river.actions.scrubTo(y), years);
@@ -108,8 +107,8 @@ test.describe('on a phone', () => {
           expect(hits.out, `${width}x${height}, year ${years}`).toEqual([]);
           expect(hits.texts).toBe(13); // three names, amounts and lines, the boats' names, the note
         }
-      }
-    });
+      });
+    }
   }
 
   test('Against the Current: each milepost is lettered inside its board', async ({ page }) => {
