@@ -59,8 +59,8 @@ saves the clothes and the people apart, so a return visit with new people still 
 Development pages: `cast-test.html` (every head, every side), `cast-figures-test.html` (walking), `cast-outfits-test.html`
 (everyone in every job's hat).
 
-Status (2026-12-15): he approved the twelve ("Yes, use them"), and all six demos with figures use them, on the branch
-`cast`. He has not seen the demos with the cast in them yet, and it is not live.
+Status (2026-12-15): he approved the twelve ("Yes, use them"), saw them in the demos, and asked for them to go live
+("Yes, push both", with the river's phone labels).
 
 Known weak points: women and men share one body; Priya's plait shows a faint double near its tip at some angles when
 zoomed in.
