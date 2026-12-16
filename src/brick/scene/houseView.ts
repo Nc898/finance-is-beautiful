@@ -9,7 +9,14 @@ import { makeCanvas } from '../../scene/watercolor';
 import { housePlan, laidCount, type HousePlan, type Unit } from './housePlan';
 import { paintFinishedSprite, paintPencilSprite, paintWallSprite, spriteBox, type SpriteBox } from './housePaint';
 import { GROUND_Y } from './geom';
+import { made } from '../../shared/paint/ahead';
 import type { LoanId } from '../types';
+
+/** the three paintings of a house: its pencil outline, its walls and openings, and finished */
+export function paintHouse(id: LoanId, q: number): { pencil: HTMLCanvasElement; wall: HTMLCanvasElement; finished: HTMLCanvasElement } {
+  const wall = paintWallSprite(id, q);
+  return { pencil: paintPencilSprite(id, q), wall, finished: paintFinishedSprite(id, q, wall) };
+}
 
 export class HouseView {
   readonly id: LoanId;
@@ -31,9 +38,7 @@ export class HouseView {
     this.q = q;
     this.plan = housePlan(id);
     this.box = spriteBox(id);
-    this.pencil = paintPencilSprite(id, q);
-    this.wall = paintWallSprite(id, q);
-    this.finished = paintFinishedSprite(id, q, this.wall);
+    ({ pencil: this.pencil, wall: this.wall, finished: this.finished } = made('house', paintHouse, id, q));
     this.laid = makeCanvas(this.wall.width, this.wall.height);
     this.lctx = this.laid.getContext('2d')!;
     this.lctx.drawImage(this.pencil, 0, 0);

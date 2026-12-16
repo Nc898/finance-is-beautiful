@@ -229,8 +229,19 @@ export function createUI(store: Store, hooks: UIHooks): UI {
     return Math.ceil(h);
   }
 
+  /**
+   * The labels' width follows the scene's scale, their height follows their width, and the scale leaves room for that
+   * height: go round until it settles. (The page's size and its fonts can both be in before the first frame, and
+   * nothing measures the band again after it. Once the scene is painted its scale holds, so this is one round.)
+   */
   function applyInsets(): void {
     if (!stageW) return;
+    if (lastPlateW < 0) placeLabels();
+    for (let i = 0; i < 4 && sendInsets(); i++) placeLabels();
+  }
+
+  /** measure the bands and tell the scene; false when they are what it has */
+  function sendInsets(): boolean {
     const capEl = $('caption');
     const capTop = parseFloat(getComputedStyle(capEl).getPropertyValue('--cap-top-closed')) || capEl.offsetTop;
     const masthead = (document.querySelector('.masthead') as HTMLElement).offsetHeight;
@@ -244,7 +255,9 @@ export function createUI(store: Store, hooks: UIHooks): UI {
       lastInsets = { top, bottom, side };
       hooks.setInsets({ top, bottom, side });
       invalidate();
+      return true;
     }
+    return false;
   }
 
   /** Horizontal range (overlay coordinates) in which labels may sit: with the panel open on wide screens the overlay

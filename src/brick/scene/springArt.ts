@@ -14,6 +14,7 @@ import { makeCanvas, rgba, SPRITE_KINDS, type SpriteKind } from '../../scene/wat
 import type { Spr, Sprites } from '../../scene/sprites';
 import type { FoliagePal } from '../../vine/scene/art';
 import { makeTreeClump } from '../../vine/scene/treesArt';
+import { BLOSSOM as BLOSSOM_AT } from './geom';
 import { PAPER } from './housePaint';
 
 const pal = (base: string, light: string, mid: string, deep: string, edge: string, dl: [string, string, string], dm: [string, string, string], dd: [string, string, string], baseA = 0.2): FoliagePal => ({
@@ -140,6 +141,9 @@ export interface SpringTree {
   haze: number;
   flip?: boolean;
 }
+
+/** the blossom tree between the houses */
+export const TREE: SpringTree = { seed: 4471, x: BLOSSOM_AT.x, y: BLOSSOM_AT.y, k: 0.36, m: 1, kit: 'blossom', haze: 0 };
 
 const HALF = 300;
 const PAD_TOP = 70;

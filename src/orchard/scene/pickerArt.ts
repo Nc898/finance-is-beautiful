@@ -22,6 +22,7 @@ import { VIEWS } from '../../vine/scene/gardenerDims';
 import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
 import type { Person } from '../../shared/cast/people';
 import { foreFor, limbsFor, womansTorso, type Torso } from '../../shared/cast/shape';
+import { job, made, type Job } from '../../shared/paint/ahead';
 import { ACCENT, APPLE } from './geom';
 import type { PickerId } from '../types';
 
@@ -705,6 +706,26 @@ function paintLeg(L: Look, q: number): { thigh: Part; shin: Part; knee: Part } {
 
 /* ------------------------------------------------------------------ the set */
 
+/** the paintings that stand on their own, each from plain arguments: the worker's (orchard.worker.ts) and the page's */
+export const PICKER_PAINTS = {
+  torso: (id: PickerId, who: Person, q: number, k: number) => paintTorsoView(lookFor(id, who), (k / VIEWS) * TAU, q, k),
+  head: (id: PickerId, who: Person, q: number, k: number) => paintHeadView(lookFor(id, who), (k / VIEWS) * TAU, q, k),
+  neck: (id: PickerId, who: Person, q: number, k: number) => paintNeckView(lookFor(id, who), (k / VIEWS) * TAU, q, k),
+  boot: (id: PickerId, who: Person, q: number, k: number) => paintBootView(lookFor(id, who), (k / VIEWS) * TAU, q, k),
+};
+const C = PICKER_PAINTS;
+
+/** the quality the pickers are painted at (px per rig unit) for a scene at so many px per world unit */
+export const pickerQ = (pxPerUnit: number): number => Math.round(Math.min(3, Math.max(1, pxPerUnit * 1.7)) * 4) / 4;
+
+/** what buildPickerSet will put together for these two (nothing, if it has it already) */
+export function pickerJobs(cast: Record<PickerId, Person>, q: number): Job[] {
+  const ids = (Object.keys(cast) as PickerId[]).filter((id) => !sets.has(setKey(id, q, cast[id])));
+  const all = Array.from({ length: VIEWS }, (_, k) => k);
+  return (['head', 'torso', 'neck', 'boot'] as const).flatMap((part) => ids.flatMap((id) => all.map((k) => job(part, C[part], id, cast[id], q, k))));
+}
+
+const setKey = (id: PickerId, q: number, who: Person): string => `${id}@${q.toFixed(3)}:${who.id}`;
 const sets = new Map<string, Sprites>();
 const pending = new Map<string, Promise<Sprites | null>>();
 
@@ -713,17 +734,17 @@ const pending = new Map<string, Promise<Sprites | null>>();
  * a view at a time (`tick` yields to the browser, `check` false abandons stale work).
  */
 export function buildPickerSet(id: PickerId, q: number, tick: () => Promise<void>, check: () => boolean, who: Person): Promise<Sprites | null> {
-  const key = `${id}@${q.toFixed(3)}:${who.id}`;
+  const key = setKey(id, q, who);
   const done = sets.get(key);
   if (done) return Promise.resolve(done);
   const p = pending.get(key);
   if (p) return p;
   const run = (async (): Promise<Sprites | null> => {
     const L = lookFor(id, who);
-    const views = async (f: (psi: number, k: number) => Part): Promise<Part[] | null> => {
+    const views = async (part: keyof typeof C): Promise<Part[] | null> => {
       const out: Part[] = [];
       for (let k = 0; k < VIEWS; k++) {
-        out.push(f((k / VIEWS) * TAU, k));
+        out.push(made(part, C[part], id, who, q, k));
         if (k % 4 === 3) {
           await tick();
           if (!check()) return null;
@@ -735,13 +756,13 @@ export function buildPickerSet(id: PickerId, q: number, tick: () => Promise<void
     const leg = paintLeg(L, q);
     await tick();
     if (!check()) return null;
-    const torso = await views((psi, k) => paintTorsoView(L, psi, q, k));
+    const torso = await views('torso');
     if (!torso) return null;
-    const head = await views((psi, k) => paintHeadView(L, psi, q, k));
+    const head = await views('head');
     if (!head) return null;
-    const scarf = await views((psi, k) => paintNeckView(L, psi, q, k));
+    const scarf = await views('neck');
     if (!scarf) return null;
-    const boot = await views((psi, k) => paintBootView(L, psi, q, k));
+    const boot = await views('boot');
     if (!boot) return null;
     const cool = '40,34,70';
     const s: Sprites = {

@@ -156,7 +156,11 @@ while the page is busy painting. A new page needs its own entry there (`tests/i1
    owner; ask before changing the page's layout.
 7. **Carried over:**
    - Bread and Butter's known weak spots (the sleeve, the faint nose, head views crossing, one hand shape);
-   - Nip It in the Bud and Low-Hanging Fruit build slowly (8 to 10 s; the owner said "Not now");
+   - **Faster loading, on the branch `quicker-loads` (2026-12-15), not yet approved:** On a Roll, Brick by Brick and
+     Low-Hanging Fruit paint on the spare cores (NOTES.md, "Painting on the spare cores"). The branch sits on
+     `cast-bodies` (the women's build), also not yet approved. The slowest, Bread and Butter and Weather the Storm, are
+     not started;
+   - Nip It in the Bud still builds slowly (the owner said "Not now");
    - two draft PRs from Nov 5: #2 "A Little Off the Top" (judged a rehash, QUALITY_BAR section 12) and #1 the
      orchard short-canvas fix (`flowers.ts` `yarrow()` throws on a canvas shorter than its bands);
    - Low-Hanging Fruit's round length (30 to 43 s since the real-time walk; the owner has not said);

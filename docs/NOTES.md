@@ -110,6 +110,22 @@ Synthesis: ink-drawn skeleton (outline + brown wash + highlight + hatching) unde
 - What the first frame doesn't need is painted after the page shows (the grocer's extra head views, the fishermen's
   in-between views and hoods, the coast's far tiles in idle time).
 
+## Painting on the spare cores (`src/shared/paint`, 2026-12-15)
+- On a Roll, Brick by Brick and Low-Hanging Fruit hand paintings that stand on their own (the landscape, the trees,
+  each view of each person) to web workers while the page paints the rest. `ahead.ts` is the page's side and
+  `serve.ts` the worker's; each demo has a small `*.worker.ts` naming what it can paint. Without workers, or with one
+  that fails, the page paints everything itself, as before.
+- A painting given to a worker must depend on its arguments alone (plain values, its own seeded `Rand`).
+- **Time a demo before and after moving its landscape.** A worker paints in ordinary memory, where big soft washes
+  and thousands of stamps cost several times what they cost on the graphics card. Moving the landscapes of Against the
+  Current (its clouds) and Nip It in the Bud (its leaves and grass) made both slower, and Time to Grow gained nothing,
+  so those three still paint on the page. (Moving only their people was not tried.)
+- `scheduler.yield()` carries on before messages are read, so workers stood idle until the page was done. While they
+  paint, `yieldTask()` queues with the messages instead (`letMessagesIn`).
+- A worker's canvas smooths edges a shade differently (under 0.2% of the picture's pixels, edges only).
+- A page that is less busy shows up races: Brick by Brick measured its labels' band before the labels had their width
+  and cut them off at the bottom. The band and the width now settle together (`applyInsets`), before anything is painted.
+
 ## Time to Grow's ground (2026-11-13, the owner: "add more detail in the watercolor (ground, grass,...)")
 - The meadow was brought up to the newer demos' finish: grass clumps and flowers, soil strata and stones in the
   cut-away, a far meadow and hedge, a weathered fence, painterly grass blades, and a broken turf edge with clods and

@@ -18,6 +18,7 @@ import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type
 import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
 import type { Person } from '../../shared/cast/people';
 import { foreFor, limbsFor, womansTorso, type Torso } from '../../shared/cast/shape';
+import { job, made, type Job } from '../../shared/paint/ahead';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 import type { StrategyId } from '../types';
 
@@ -723,17 +724,42 @@ function paintLeg(q: number): { thigh: Part; shin: Part; knee: Part } {
 
 /* ------------------------------------------------------------------ the set */
 
+/** the paintings that stand on their own, each from plain arguments: the worker's (snow.worker.ts) and the page's */
+export const CLIMBER_PAINTS = {
+  torso: (woman: boolean, q: number, k: number) => paintTorsoView(woman ? WOMAN : MAN, (k / VIEWS) * TAU, q, k),
+  boot: (q: number, k: number) => paintBootView((k / VIEWS) * TAU, q, k),
+  head: (id: StrategyId, who: Person, q: number, k: number) => paintHeadView(id, who, (k / VIEWS) * TAU, q, k),
+  scarf: (id: StrategyId, q: number, k: number) => paintScarfView(id, (k / VIEWS) * TAU, q, k),
+  tails: paintTails,
+  arm: paintArm,
+  leg: paintLeg,
+};
+const C = CLIMBER_PAINTS;
+
+const ALL = Array.from({ length: VIEWS }, (_, k) => k);
+
+/** what buildClimberSet will put together for these two */
+export function climberJobs(cast: Record<StrategyId, Person>, q: number): Job[] {
+  const ids = Object.keys(cast) as StrategyId[];
+  const builds = [...new Set(ids.map((id) => cast[id].woman))];
+  return [
+    ...ids.flatMap((id) => ALL.map((k) => job('head', C.head, id, cast[id], q, k))),
+    ...builds.flatMap((w) => ALL.map((k) => job('torso', C.torso, w, q, k))),
+    ...ids.flatMap((id) => [job('arm', C.arm, id, q), job('tails', C.tails, id, q), ...ALL.map((k) => job('scarf', C.scarf, id, q, k))]),
+    ...ALL.map((k) => job('boot', C.boot, q, k)),
+  ];
+}
+
 function paintSet(id: StrategyId, who: Person, q: number, shared: { torso: Part[]; boot: Part[] }): Sprites {
-  const arm = paintArm(id, q);
+  const arm = made('arm', C.arm, id, q);
   const leg = paintLeg(q);
   const cool = '40,34,70';
-  const views = (f: (psi: number, k: number) => Part): Part[] => Array.from({ length: VIEWS }, (_, k) => f((k / VIEWS) * TAU, k));
   return {
     torso: shared.torso,
     boot: shared.boot,
-    head: views((psi, k) => paintHeadView(id, who, psi, q, k)),
-    scarf: views((psi, k) => paintScarfView(id, psi, q, k)),
-    tails: paintTails(id, q),
+    head: ALL.map((k) => made('head', C.head, id, who, q, k)),
+    scarf: ALL.map((k) => made('scarf', C.scarf, id, q, k)),
+    tails: made('tails', C.tails, id, q),
     ...limbsFor(who.woman, {
       upper: arm.upper,
       upperFar: tinted(arm.upper, cool, 0.3),
@@ -757,12 +783,11 @@ export function buildClimberSet(id: StrategyId, who: Person, q: number): Sprites
   const key = `${id}:${who.id}@${q}`;
   let s = cache.get(key);
   if (!s) {
-    const views = (f: (psi: number, k: number) => Part): Part[] => Array.from({ length: VIEWS }, (_, k) => f((k / VIEWS) * TAU, k));
     const build = `${who.woman}@${q}`;
     let torso = torsos.get(build);
-    if (!torso) torsos.set(build, (torso = views((psi, k) => paintTorsoView(who.woman ? WOMAN : MAN, psi, q, k))));
+    if (!torso) torsos.set(build, (torso = ALL.map((k) => made('torso', C.torso, who.woman, q, k))));
     let boot = boots.get(q);
-    if (!boot) boots.set(q, (boot = views((psi, k) => paintBootView(psi, q, k))));
+    if (!boot) boots.set(q, (boot = ALL.map((k) => made('boot', C.boot, q, k))));
     s = paintSet(id, who, q, { torso, boot });
     cache.set(key, s);
   }

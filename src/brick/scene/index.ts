@@ -11,24 +11,25 @@
 import type { BrickFrame, BrickSceneAPI, BrickScreenPoint, LoanId } from '../types';
 import { LOANS } from '../types';
 import { ensurePaperTile } from '../../scene/sprites';
-import { BLOSSOM } from './geom';
 import { fitCamera, plotX, type Camera, type Insets } from './layout';
-import { HouseView } from './houseView';
+import { HouseView, paintHouse } from './houseView';
 import { paintPaperAndSky } from './sky';
 import { buildWorld, type WorldLayer } from './world';
-import { renderSpringTree, laySpringTree, type SpringTree } from './springArt';
+import { TREE, renderSpringTree, laySpringTree } from './springArt';
 import { ScaffoldView, drawWorkingStock } from './scaffold';
 import { blit, drawTally, makeBench, makeFence, makePallet, makeSand, makeSlate, type Sprite } from './props';
 import { BENCH, FENCE_Y, GROUND_Y, STACK, TALLY } from './geom';
 import { viewX } from './layout';
 import { CartQueue, Road } from './carts';
-import { buildCrewSet, fillHead } from './crewArt';
+import { buildCrewSet, crewJobs, fillHead } from './crewArt';
 import { CARTERS, bricklayerOf, builderOf, carterOf } from './crewCast';
 import { Petals, drawSmoke, drawSprig, drawTulips } from './finish';
 import { createBuilder } from './builder';
 import { createBricklayer } from './bricklayer';
 import type { Bricklayer, BricklayerIntent, Builder, BuilderIntent } from './crewApi';
 import { SCAFFOLD } from './geom';
+import { ahead, beginPainting, finish, job, longJob, soon } from '../../shared/paint/ahead';
+import { settledLayout } from '../../shared/settledLayout';
 import { yieldTask } from '../../shared/yieldTask';
 
 const tick = (): Promise<void> => yieldTask();
@@ -64,7 +65,6 @@ interface HouseProps {
   slate: Sprite;
 }
 
-const TREE: SpringTree = { seed: 4471, x: BLOSSOM.x, y: BLOSSOM.y, k: 0.36, m: 1, kit: 'blossom', haze: 0 };
 
 export function createBrickScene(canvas: HTMLCanvasElement): BrickSceneAPI {
   const ctx = canvas.getContext('2d')!;
@@ -114,21 +114,33 @@ export function createBrickScene(canvas: HTMLCanvasElement): BrickSceneAPI {
     const my = ++gen;
     const alive = () => !destroyed && my === gen;
     void (async () => {
+      // the bands the labels need are final once the fonts are in: painted once, at its final size
+      await settledLayout();
+      if (!alive()) return;
+      // on the spare cores, while the rest is painted here: the land, the blossom tree, the houses, the people (painted
+      // once, at the first size)
+      beginPainting(() => new Worker(new URL('./brick.worker.ts', import.meta.url), { type: 'module' }));
+      const px = c.s * c.dpr;
+      const hq = Math.min(2.8, px * 1.35);
+      const A = Math.min(3, px * 1.25);
+      const cq = Math.max(1, Math.min(3, px * 1.7));
+      const paintLand = (at: Camera) => buildWorld(at, alive);
+      const paintTree = (a: number, sd: number) => renderSpringTree(TREE, a, sd, tick, alive);
+      const sd = A > 1.6 ? 1.4 : 1;
+      ahead([longJob('world', paintLand, c), longJob('tree', paintTree, A, sd)]);
+      const crew = (['a', 'b'] as const).flatMap((id) => [
+        { role: 'builder' as const, id, who: builderOf(id), first: EVERY_OTHER },
+        { role: 'bricklayer' as const, id, who: bricklayerOf(id), first: EVERY_OTHER },
+        ...Array.from({ length: CARTERS }, (_, i) => ({ role: 'carter' as const, id, who: carterOf(id, i), first: ALONG_LANE[id] })),
+      ]);
+      const homes = ahead([job('house', paintHouse, 'a', hq), job('house', paintHouse, 'b', hq)]);
+      const people = ahead(queues ? [] : crewJobs(crew, cq));
       const tile = await ensurePaperTile();
       if (!alive()) return;
       const pp = paintPaperAndSky(c, tile);
       await tick();
       if (!alive()) return;
-      const W = await buildWorld(c, alive);
-      if (!W || !alive()) return;
       // every painting is made at about the density it is drawn at (no oversampling: it costs fill rate every frame)
-      const hq = Math.min(2.8, c.s * c.dpr * 1.35);
-      const hv = { a: new HouseView('a', hq), b: new HouseView('b', hq) };
-      await tick();
-      if (!alive()) return;
-      const A = Math.min(3, c.s * c.dpr * 1.25);
-      const tr = await renderSpringTree(TREE, A, A > 1.6 ? 1.4 : 1, tick, alive);
-      if (!tr || !alive()) return;
       const pq = Math.min(3, c.s * c.dpr * 1.5);
       const mk = (id: LoanId): HouseProps => ({
         scaffold: new ScaffoldView(id, Math.min(2.4, c.s * c.dpr * 1.3)),
@@ -143,18 +155,19 @@ export function createBrickScene(canvas: HTMLCanvasElement): BrickSceneAPI {
       await tick();
       if (!alive()) return;
       // everyone who will work here is painted before the page shows, a person at a time
-      const cq = Math.max(1, Math.min(3, c.s * c.dpr * 1.7));
+      const W = await soon('world', paintLand, c);
+      if (!W || !alive()) return;
+      const tr = await soon('tree', paintTree, A, sd);
+      if (!tr || !alive()) return;
+      await finish([...homes, ...people], tick, alive);
+      if (!alive()) return;
+      const hv = { a: new HouseView('a', hq), b: new HouseView('b', hq) };
+      await tick();
       if (!queues) {
-        for (const id of ['a', 'b'] as const) {
-          buildCrewSet('builder', id, builderOf(id), cq, EVERY_OTHER);
+        for (const { role, id, who, first } of crew) {
+          buildCrewSet(role, id, who, cq, first);
           await tick();
-          buildCrewSet('bricklayer', id, bricklayerOf(id), cq, EVERY_OTHER);
-          await tick();
-          for (let i = 0; i < CARTERS; i++) {
-            buildCrewSet('carter', id, carterOf(id, i), cq, ALONG_LANE[id]);
-            await tick();
-            if (!alive()) return;
-          }
+          if (!alive()) return;
         }
       }
       // keep what is laid across a resize: the new views start empty and are brought up to the last frame

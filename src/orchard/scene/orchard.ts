@@ -22,13 +22,14 @@
  * taller than the tie; fruit from about two years, more as it grows. Each slot has its own seed, so the same frame
  * inputs give the same orchard (once the idle painting has caught up).
  */
-import { H as TREE_H, WE, crownMap, crownRatio, mapY } from '../../scene/treeModel';
+import { H as TREE_H, WE, crownMap, crownRatio, generateTree, mapY } from '../../scene/treeModel';
 import { TreePainter } from '../../scene/treePainter';
 import { getModel } from '../../scene/treeView';
 import { clamp, hashSeed, smoothstep } from '../../scene/prng';
 import { makeCanvas } from '../../scene/watercolor';
 import type { Sprites } from '../../scene/sprites';
-import type { PickerId, Variety, YoungTree } from '../types';
+import { job, longJob, soon, type Job } from '../../shared/paint/ahead';
+import { PICKERS, type PickerId, type Variety, type YoungTree } from '../types';
 import { FIGURE_REF_Y, SLOTS, TREE_MAX, depthScale } from './geom';
 import type { CreateOrchardView, Item, OrchardView } from './partsApi';
 import {
@@ -204,6 +205,128 @@ function hangsOf(painter: TreePainter, seed: number): Hang[] {
   return hangs.sort((a, b) => a.t - b.t);
 }
 
+/** paint a tree at maturity m, with the fruit it carries */
+function paintTree(art: Pick<Art, 'A' | 'kit' | 'apples'>, s: Source, m: number, step: number, fruit: number): Paint {
+  const A = art.A;
+  const model = s.painter.model;
+  const k = (TREE_MAX.h * s.ds) / TREE_H;
+  const sc = A * k;
+  const h = m * TREE_H;
+  const cm = crownMap(m, model.tanLean);
+  const half = Math.max(30, cm.wc * 0.62 + 16);
+  const lx = -half + Math.min(0, model.tanLean * h);
+  const rx = half + Math.max(0, model.tanLean * h);
+  const top = h * 1.05 + 14;
+  const cv = canvasOf((rx - lx) * sc, (top + 4) * sc);
+  const ctx = cv.getContext('2d')!;
+  const ox = -lx * sc;
+  const oy = top * sc;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, cv.width, oy + 1.6 * sc);
+  ctx.clip();
+  s.painter.paint(ctx, { ox, oy, s: sc, dpr: 1 }, { ...PARAMS, maturity: m }, art.kit);
+  ctx.restore();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // the low sun: a warm glaze over the crown's upper left, a cool one over its lower right (only on paint)
+  const ccx = ox + model.tanLean * 0.68 * h * sc;
+  const ctop = oy - h * sc;
+  const ch = 0.65 * h * sc;
+  const cw = cm.wc * sc;
+  ctx.globalCompositeOperation = 'source-atop';
+  const warm = ctx.createRadialGradient(ccx - 0.32 * cw, ctop + 0.22 * ch, 0, ccx - 0.32 * cw, ctop + 0.22 * ch, 0.85 * cw);
+  warm.addColorStop(0, 'rgba(246,222,140,0.2)');
+  warm.addColorStop(0.5, 'rgba(240,210,130,0.08)');
+  warm.addColorStop(1, 'rgba(240,210,130,0)');
+  ctx.fillStyle = warm;
+  ctx.fillRect(0, 0, cv.width, oy);
+  const cool = ctx.createRadialGradient(ccx + 0.34 * cw, ctop + 0.92 * ch, 0, ccx + 0.34 * cw, ctop + 0.92 * ch, 0.75 * cw);
+  cool.addColorStop(0, 'rgba(34,54,62,0.24)');
+  cool.addColorStop(0.55, 'rgba(34,54,62,0.1)');
+  cool.addColorStop(1, 'rgba(34,54,62,0)');
+  ctx.fillStyle = cool;
+  ctx.fillRect(0, 0, cv.width, oy);
+  // apple bark: a cool grey glaze over the stem below the crown (Time to Grow's bark is a warm oak brown)
+  const cb = 0.36 * h * sc;
+  const bw = (cm.wc * 0.14 + 6) * sc;
+  const bark = ctx.createLinearGradient(0, oy, 0, oy - cb);
+  bark.addColorStop(0, 'rgba(112,112,118,0.34)');
+  bark.addColorStop(0.75, 'rgba(112,112,118,0.22)');
+  bark.addColorStop(1, 'rgba(112,112,118,0)');
+  ctx.fillStyle = bark;
+  ctx.fillRect(ox - bw + model.tanLean * cb * 0.5, oy - cb, bw * 2, cb + 2 * sc);
+  ctx.globalCompositeOperation = 'source-over';
+  // the fruit, hanging in the lower part of the clumps (the clumps' poses as the painter lays them, without wind)
+  const share = fruit * FRUIT_Q;
+  if (share > 0) {
+    const st = s.painter.state;
+    const d = APPLE_D * s.ds * A;
+    const kinds = art.apples[s.variety];
+    // the sprite is widened as it is drawn (spread), so the apples are painted narrower to come out round
+    const xs = spread(m);
+    for (const hg of s.hangs) {
+      if (hg.t >= share) break;
+      const c = model.clumps[hg.ci]!;
+      const a = st.clumpA[hg.ci]!;
+      if (a < 0.6) continue;
+      const wcl = Math.min(c.w0 * cm.sf, 0.95 * cm.wc);
+      const g = 0.75 + 0.25 * a;
+      const dw = (wcl * g * sc) / 0.72;
+      const dh = (wcl * c.hr * g * sc) / 0.84;
+      const wy = mapY(c.y0, cm);
+      const X = ox + (c.x0 * cm.kx + wy * cm.tanLean) * sc + hg.fx * dw;
+      const Y = oy - wy * sc - dh * (0.04 + 0.26 * hg.fy);
+      stampApple(ctx, kinds[hg.v]!, X, Y, d * (0.92 + 0.16 * hg.tuck), xs);
+      if (hg.tuck < 0.4) {
+        const lit = c.kind === 'lit' || c.kind === 'gold';
+        tuckLeaf(ctx, leafTone(c.kind, c.variant), X + ((hg.tuck - 0.2) * d * 2) / xs, Y - d * 0.42, d, -0.5 + hg.tuck * 2.5, lit, xs);
+      }
+    }
+  }
+  return { cv, fx: ox, fy: oy, A, ds: s.ds, m, step, fruit, shared: false };
+}
+
+type Stands = Record<Variety, Paint[]>;
+const kitAt = (A: number): number => (A > 2 ? 0.9 : 0.6);
+
+/** the stand-ins at density A: a ladder of trees of each variety, the same for both halves of the orchard */
+export async function paintStands(A: number, tick: () => Promise<void> = async () => {}): Promise<Stands> {
+  const art = { A, kit: await leafSprites(kitAt(A), tick, () => true), apples: makeApples(Math.max(6, APPLE_D * A * 1.5)) };
+  const out: Stands = { own: [], match: [] };
+  for (const v of ['own', 'match'] as const) {
+    const seed = v === 'own' ? 3301 : 3307;
+    const painter = makePainter(seed);
+    const src: Source = { painter, hangs: hangsOf(painter, seed), ds: depthScale(FIGURE_REF_Y - 90), variety: v };
+    for (let m = stepM(0), i = 0; m < 1.1; m *= STAND_RATIO, i++) {
+      const mm = Math.min(1, m);
+      const p = paintTree(art, src, mm, -1, m < 0.45 ? 0 : Math.floor((0.03 + 0.09 * mm) / FRUIT_Q));
+      p.shared = true;
+      out[v].push(p);
+      if (i % 3 === 2) await tick();
+    }
+  }
+  return out;
+}
+
+let stands: { A: number; of: Promise<Stands> } | null = null;
+/** both halves share one set (the last one asked for) */
+function standsAt(A: number, tick: () => Promise<void>): Promise<Stands> {
+  if (stands?.A !== A) stands = { A, of: soon('stands', (a: number) => paintStands(a, tick), A).then(async (st) => ({ own: await Promise.all(st.own.map(bake)), match: await Promise.all(st.match.map(bake)) })) };
+  return stands.of;
+}
+
+const treeSeed = (id: PickerId, index: number): number => hashSeed(id === 'a' ? 401 : 809, index, 0x0a44);
+
+/** what both halves of the orchard need before they can show: the stand-ins, and (the first time) how each tree branches */
+export function orchardJobs(pxPerUnit: number, first: boolean): Job[] {
+  const A = Math.min(3, pxPerUnit);
+  return [
+    ...(stands?.A === A ? [] : [longJob('stands', paintStands, A)]),
+    ...(first ? PICKERS.flatMap((id) => SLOTS[id].map((_, i) => job('model', generateTree, treeSeed(id, i)))) : []),
+  ];
+}
+
 /** the next idle slice of time (Safari has no requestIdleCallback: a short timeout instead) */
 function idle(run: (ms: number, forced: boolean) => void): void {
   if (typeof requestIdleCallback === 'function') requestIdleCallback((d) => run(d.timeRemaining(), d.didTimeout), { timeout: 150 });
@@ -228,7 +351,7 @@ class Orchard implements OrchardView {
     if (s) return s;
     const p = SLOTS[this.id][index];
     if (!p) return null;
-    const seed = hashSeed(this.id === 'a' ? 401 : 809, index, 0x0a44);
+    const seed = treeSeed(this.id, index);
     const painter = makePainter(seed);
     s = {
       index, x: p.x, y: p.y, ds: depthScale(p.y), painter, hangs: hangsOf(painter, seed), lean: painter.model.tanLean,
@@ -241,28 +364,15 @@ class Orchard implements OrchardView {
   async prepare(pxPerUnit: number, tick: () => Promise<void>, check: () => boolean): Promise<void> {
     // painted at the density they are drawn at (no oversampling: it would cost fill rate every frame)
     const A = Math.min(3, pxPerUnit);
-    const kit = await leafSprites(A > 2 ? 0.9 : 0.6, tick, check);
+    const kit = await leafSprites(kitAt(A), tick, check);
     if (!check()) return;
     const art: Art = {
       A, kit, apples: makeApples(Math.max(6, APPLE_D * A * 1.5)), stake: makeStake(A * 1.25), label: makeLabel(A * 1.5),
       shadow: makeTreeShadow(Math.max(40, TREE_MAX.h * A)), stand: { own: [], match: [] },
     };
     // the stand-ins first, so that any tree can be shown at once, then the trees as last seen, largest first
-    for (const v of ['own', 'match'] as const) {
-      const seed = v === 'own' ? 3301 : 3307;
-      const painter = makePainter(seed);
-      const src: Source = { painter, hangs: hangsOf(painter, seed), ds: depthScale(FIGURE_REF_Y - 90), variety: v };
-      for (let m = stepM(0), i = 0; m < 1.1; m *= STAND_RATIO, i++) {
-        const mm = Math.min(1, m);
-        const p = await bake(this.paintTree(art, src, mm, -1, m < 0.45 ? 0 : Math.floor((0.03 + 0.09 * mm) / FRUIT_Q)));
-        p.shared = true;
-        art.stand[v].push(p);
-        if (i % 3 === 2) {
-          await tick();
-          if (!check()) return;
-        }
-      }
-    }
+    art.stand = await standsAt(A, tick);
+    if (!check()) return;
     this.art = art;
     for (let i = 0; i < SLOTS[this.id].length; i++) {
       this.slot(i);
@@ -275,7 +385,7 @@ class Orchard implements OrchardView {
     todo.sort((a, b) => b.m - a.m);
     for (const s of todo) {
       if (this.fresh(s)) continue;
-      this.show(s, await bake(this.paintTree(art, s, stepM(s.step), s.step, s.fruit)), false);
+      this.show(s, await bake(paintTree(art, s, stepM(s.step), s.step, s.fruit)), false);
       await tick();
       if (!check()) return;
     }
@@ -373,7 +483,7 @@ class Orchard implements OrchardView {
         const s = best;
         const step = ahead ? s.step + 1 : s.step;
         s.pending = true;
-        void bake(this.paintTree(art, s, stepM(step), step, s.fruit)).then((p) => {
+        void bake(paintTree(art, s, stepM(step), step, s.fruit)).then((p) => {
           s.pending = false;
           if (this.art !== art) return release(p);
           if (ahead) {
@@ -388,87 +498,6 @@ class Orchard implements OrchardView {
       }
       this.schedule();
     });
-  }
-
-  private paintTree(art: Art, s: Source, m: number, step: number, fruit: number): Paint {
-    const A = art.A;
-    const model = s.painter.model;
-    const k = (TREE_MAX.h * s.ds) / TREE_H;
-    const sc = A * k;
-    const h = m * TREE_H;
-    const cm = crownMap(m, model.tanLean);
-    const half = Math.max(30, cm.wc * 0.62 + 16);
-    const lx = -half + Math.min(0, model.tanLean * h);
-    const rx = half + Math.max(0, model.tanLean * h);
-    const top = h * 1.05 + 14;
-    const cv = canvasOf((rx - lx) * sc, (top + 4) * sc);
-    const ctx = cv.getContext('2d')!;
-    const ox = -lx * sc;
-    const oy = top * sc;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, cv.width, oy + 1.6 * sc);
-    ctx.clip();
-    s.painter.paint(ctx, { ox, oy, s: sc, dpr: 1 }, { ...PARAMS, maturity: m }, art.kit);
-    ctx.restore();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // the low sun: a warm glaze over the crown's upper left, a cool one over its lower right (only on paint)
-    const ccx = ox + model.tanLean * 0.68 * h * sc;
-    const ctop = oy - h * sc;
-    const ch = 0.65 * h * sc;
-    const cw = cm.wc * sc;
-    ctx.globalCompositeOperation = 'source-atop';
-    const warm = ctx.createRadialGradient(ccx - 0.32 * cw, ctop + 0.22 * ch, 0, ccx - 0.32 * cw, ctop + 0.22 * ch, 0.85 * cw);
-    warm.addColorStop(0, 'rgba(246,222,140,0.2)');
-    warm.addColorStop(0.5, 'rgba(240,210,130,0.08)');
-    warm.addColorStop(1, 'rgba(240,210,130,0)');
-    ctx.fillStyle = warm;
-    ctx.fillRect(0, 0, cv.width, oy);
-    const cool = ctx.createRadialGradient(ccx + 0.34 * cw, ctop + 0.92 * ch, 0, ccx + 0.34 * cw, ctop + 0.92 * ch, 0.75 * cw);
-    cool.addColorStop(0, 'rgba(34,54,62,0.24)');
-    cool.addColorStop(0.55, 'rgba(34,54,62,0.1)');
-    cool.addColorStop(1, 'rgba(34,54,62,0)');
-    ctx.fillStyle = cool;
-    ctx.fillRect(0, 0, cv.width, oy);
-    // apple bark: a cool grey glaze over the stem below the crown (Time to Grow's bark is a warm oak brown)
-    const cb = 0.36 * h * sc;
-    const bw = (cm.wc * 0.14 + 6) * sc;
-    const bark = ctx.createLinearGradient(0, oy, 0, oy - cb);
-    bark.addColorStop(0, 'rgba(112,112,118,0.34)');
-    bark.addColorStop(0.75, 'rgba(112,112,118,0.22)');
-    bark.addColorStop(1, 'rgba(112,112,118,0)');
-    ctx.fillStyle = bark;
-    ctx.fillRect(ox - bw + model.tanLean * cb * 0.5, oy - cb, bw * 2, cb + 2 * sc);
-    ctx.globalCompositeOperation = 'source-over';
-    // the fruit, hanging in the lower part of the clumps (the clumps' poses as the painter lays them, without wind)
-    const share = fruit * FRUIT_Q;
-    if (share > 0) {
-      const st = s.painter.state;
-      const d = APPLE_D * s.ds * A;
-      const kinds = art.apples[s.variety];
-      // the sprite is widened as it is drawn (spread), so the apples are painted narrower to come out round
-      const xs = spread(m);
-      for (const hg of s.hangs) {
-        if (hg.t >= share) break;
-        const c = model.clumps[hg.ci]!;
-        const a = st.clumpA[hg.ci]!;
-        if (a < 0.6) continue;
-        const wcl = Math.min(c.w0 * cm.sf, 0.95 * cm.wc);
-        const g = 0.75 + 0.25 * a;
-        const dw = (wcl * g * sc) / 0.72;
-        const dh = (wcl * c.hr * g * sc) / 0.84;
-        const wy = mapY(c.y0, cm);
-        const X = ox + (c.x0 * cm.kx + wy * cm.tanLean) * sc + hg.fx * dw;
-        const Y = oy - wy * sc - dh * (0.04 + 0.26 * hg.fy);
-        stampApple(ctx, kinds[hg.v]!, X, Y, d * (0.92 + 0.16 * hg.tuck), xs);
-        if (hg.tuck < 0.4) {
-          const lit = c.kind === 'lit' || c.kind === 'gold';
-          tuckLeaf(ctx, leafTone(c.kind, c.variant), X + ((hg.tuck - 0.2) * d * 2) / xs, Y - d * 0.42, d, -0.5 + hg.tuck * 2.5, lit, xs);
-        }
-      }
-    }
-    return { cv, fx: ox, fy: oy, A, ds: s.ds, m, step, fruit, shared: false };
   }
 
   items(trees: readonly YoungTree[], windMs: number): Item[] {
@@ -515,7 +544,7 @@ class Orchard implements OrchardView {
         worst = s;
       }
     }
-    if (worst) this.show(worst, this.paintTree(art, worst, stepM(worst.step), worst.step, worst.fruit), true);
+    if (worst) this.show(worst, paintTree(art, worst, stepM(worst.step), worst.step, worst.fruit), true);
     this.live = live;
     if (work || live.some((s) => s.step >= 0 && s.frac > AHEAD_AT && !s.next)) this.schedule();
     const tw = windMs / 1000;

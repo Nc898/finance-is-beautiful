@@ -25,7 +25,12 @@ import { renderFarmTree, type FarmTreeArt, type TreeSprite } from './farmTree';
 import { blit, makeCrates, makeLadder, makeSeat, type Sprite } from './props';
 import { Ambient } from './ambient';
 import type { CreateOrchardView, CreatePicker, Item, OrchardView, Picker, PickerIntent } from './partsApi';
+import { castFor } from '../../shared/cast/deal';
+import { ahead, beginPainting, finish, longJob, soon } from '../../shared/paint/ahead';
+import { settledLayout } from '../../shared/settledLayout';
 import { yieldTask } from '../../shared/yieldTask';
+import { orchardJobs } from './orchard';
+import { pickerJobs, pickerQ } from './pickerArt';
 
 export interface OrchardParts {
   createOrchardView: CreateOrchardView;
@@ -72,17 +77,24 @@ export function createOrchardStage(canvas: HTMLCanvasElement, parts: OrchardPart
     const my = ++gen;
     const alive = () => !destroyed && my === gen;
     void (async () => {
+      // the bands the labels need are final once the fonts are in: painted once, at its final size
+      await settledLayout();
+      if (!alive()) return;
+      // on the spare cores, while the rest is painted here: the land, the farmer's tree, the young trees, the pickers
+      beginPainting(() => new Worker(new URL('./orchard.worker.ts', import.meta.url), { type: 'module' }));
+      const px = c.s * c.dpr;
+      const A = Math.min(3, px * 1.25);
+      const paintLand = (at: Camera) => buildWorld(at, alive);
+      const paintTree = (a: number) => renderFarmTree(a, tick, alive);
+      ahead([longJob('world', paintLand, c), longJob('tree', paintTree, A)]);
+      const young = ahead(orchardJobs(px, !views));
+      const people = ahead(pickerJobs(castFor(PICKERS), pickerQ(px)));
       const tile = await ensurePaperTile();
       if (!alive()) return;
       const pp = paintPaperAndSky(c, tile);
       await tick();
       if (!alive()) return;
-      const W: WorldLayer | null = await buildWorld(c, alive);
-      if (!W || !alive()) return;
       // every painting is made at about the density it is drawn at (no oversampling: it costs fill rate every frame)
-      const A = Math.min(3, c.s * c.dpr * 1.25);
-      const T = await renderFarmTree(A, tick, alive);
-      if (!T || !alive()) return;
       const pq = Math.min(3, c.s * c.dpr * 1.5);
       const pr: Props = {
         crates: { a: makeCrates('a', pq), b: makeCrates('b', pq) },
@@ -93,7 +105,12 @@ export function createOrchardStage(canvas: HTMLCanvasElement, parts: OrchardPart
       if (!alive()) return;
       views ??= { a: parts.createOrchardView('a'), b: parts.createOrchardView('b') };
       pickers ??= { a: parts.createPicker('a'), b: parts.createPicker('b') };
-      const px = c.s * c.dpr;
+      const W: WorldLayer | null = await soon('world', paintLand, c);
+      if (!W || !alive()) return;
+      const T = await soon('tree', paintTree, A);
+      if (!T || !alive()) return;
+      await finish([...young, ...people], tick, alive);
+      if (!alive()) return;
       for (const id of PICKERS) {
         await views[id].prepare(px, tick, alive);
         if (!alive()) return;

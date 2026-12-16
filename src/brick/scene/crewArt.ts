@@ -17,6 +17,7 @@ import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type
 import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
 import type { Person } from '../../shared/cast/people';
 import { foreFor, limbsFor, womansTorso, type Torso } from '../../shared/cast/shape';
+import { job, made, type Job } from '../../shared/paint/ahead';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 import { ACCENT } from './geom';
 import type { LoanId } from '../types';
@@ -734,16 +735,47 @@ const cache = new Map<string, Sprites>();
 /** the head views not painted yet (stood in for by their neighbours), in the order to paint them */
 const unfinished = new Map<string, number[]>();
 const COOL = '40,34,70';
-const allViews = (f: (psi: number, k: number) => Part): Part[] => Array.from({ length: VIEWS }, (_, k) => f((k / VIEWS) * TAU, k));
+const ALL = Array.from({ length: VIEWS }, (_, k) => k);
+const allViews = (f: (k: number) => Part): Part[] => ALL.map(f);
+
+/** the paintings that stand on their own, each from plain arguments: the worker's (brick.worker.ts) and the page's */
+export const CREW_PAINTS = {
+  neck: (role: Role, id: LoanId, q: number, k: number) => paintNeckView(lookFor(role, id), (k / VIEWS) * TAU, q, k),
+  boot: (role: Role, id: LoanId, q: number, k: number) => paintBootView(lookFor(role, id), (k / VIEWS) * TAU, q, k),
+  torso: (role: Role, id: LoanId, woman: boolean, q: number, k: number) => paintTorsoView(lookFor(role, id), woman ? WOMAN[role] : MAN, (k / VIEWS) * TAU, q, k),
+  head: (role: Role, id: LoanId, who: Person, q: number, k: number) => paintHeadView(lookFor(role, id), who, (k / VIEWS) * TAU, q, k),
+};
+const C = CREW_PAINTS;
+/** the carters of both houses dress alike, so theirs is painted once */
+const dressOf = (role: Role, id: LoanId): LoanId => (role === 'carter' ? 'a' : id);
+
+/** what buildCrewSet will put together for these people (`first` as it takes it) */
+export function crewJobs(crew: readonly { role: Role; id: LoanId; who: Person; first?: readonly number[] }[], q: number): Job[] {
+  const jobs = new Map<string, Job>();
+  const add = (key: string, j: () => Job): void => {
+    if (!jobs.has(key)) jobs.set(key, j());
+  };
+  for (const { role, id, who, first } of crew) {
+    const d = dressOf(role, id);
+    for (const k of first ?? ALL) add(`h${role}${d}${who.id}${k}`, () => job('head', C.head, role, d, who, q, k));
+    for (const k of ALL) {
+      add(`t${role}${d}${who.woman}${k}`, () => job('torso', C.torso, role, d, who.woman, q, k));
+      add(`n${role}${d}${k}`, () => job('neck', C.neck, role, d, q, k));
+      add(`b${role}${d}${k}`, () => job('boot', C.boot, role, d, q, k));
+    }
+  }
+  return [...jobs.values()];
+}
 
 const jobKey = (role: Role, id: LoanId, q: number): string => `${role}|${role === 'carter' ? '' : id}@${q}`;
 
-function paintClothes(L: Look, q: number): Clothes {
+function paintClothes(role: Role, id: LoanId, q: number): Clothes {
+  const L = lookFor(role, id);
   const arm = paintSleeve(L, q);
   const leg = paintLeg(L, q);
   return {
-    scarf: allViews((psi, k) => paintNeckView(L, psi, q, k)),
-    boot: allViews((psi, k) => paintBootView(L, psi, q, k)),
+    scarf: allViews((k) => made('neck', C.neck, role, id, q, k)),
+    boot: allViews((k) => made('boot', C.boot, role, id, q, k)),
     upper: arm.upper,
     upperFar: tinted(arm.upper, COOL, 0.3),
     thigh: leg.thigh,
@@ -762,23 +794,23 @@ function paintClothes(L: Look, q: number): Clothes {
  * fillHead paints it after the page shows: there are twelve people here, and a phone takes a while over each.
  */
 export function buildCrewSet(role: Role, id: LoanId, who: Person, q: number, first?: readonly number[]): Sprites {
-  const job = jobKey(role, id, q);
-  const key = `${job}:${who.id}`;
+  const kit = jobKey(role, id, q);
+  const key = `${kit}:${who.id}`;
   let s = cache.get(key);
   if (!s) {
-    const L = lookFor(role, id);
-    let c = clothes.get(job);
-    if (!c) clothes.set(job, (c = paintClothes(L, q)));
-    const build = `${job}:${who.woman}`;
+    const d = dressOf(role, id);
+    let c = clothes.get(kit);
+    if (!c) clothes.set(kit, (c = paintClothes(role, d, q)));
+    const build = `${kit}:${who.woman}`;
     let torso = torsos.get(build);
-    if (!torso) torsos.set(build, (torso = allViews((psi, k) => paintTorsoView(L, who.woman ? WOMAN[role] : MAN, psi, q, k))));
-    const fore = paintFore(L, who.skin, q);
+    if (!torso) torsos.set(build, (torso = allViews((k) => made('torso', C.torso, role, d, who.woman, q, k))));
+    const fore = paintFore(lookFor(role, d), who.skin, q);
     const head: Part[] = [];
-    const painted = first ?? Array.from({ length: VIEWS }, (_, k) => k);
-    for (const k of painted) head[k] = paintHeadView(L, who, (k / VIEWS) * TAU, q, k);
+    const painted = first ?? ALL;
+    for (const k of painted) head[k] = made('head', C.head, role, d, who, q, k);
     const apart = (a: number, b: number): number => Math.min((a - b + VIEWS) % VIEWS, (b - a + VIEWS) % VIEWS);
     const nearest = (k: number): number => painted.reduce((m, p) => (apart(p, k) < apart(m, k) ? p : m));
-    const missing = Array.from({ length: VIEWS }, (_, k) => k).filter((k) => !painted.includes(k));
+    const missing = ALL.filter((k) => !painted.includes(k));
     for (const k of missing) head[k] = head[nearest(k)]!;
     // (the ones closest to a painted view are turned to soonest)
     if (missing.length) unfinished.set(key, missing.sort((a, b) => apart(a, nearest(a)) - apart(b, nearest(b))));

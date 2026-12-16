@@ -13,9 +13,18 @@ const channel: MessageChannel | null = typeof MessageChannel === 'undefined' ? n
 const waiting: (() => void)[] = [];
 if (channel) channel.port1.onmessage = () => waiting.shift()?.();
 
+let messagesWait = false;
+/**
+ * `scheduler.yield()` carries on before any message is read. While workers paint (paint/ahead.ts) their messages must
+ * get in, or they stand idle until the page has finished: the page then takes its turn in the same queue.
+ */
+export function letMessagesIn(on: boolean): void {
+  messagesWait = on;
+}
+
 export function yieldTask(): Promise<void> {
   const sched = (globalThis as unknown as { scheduler?: Scheduler }).scheduler;
-  if (sched?.yield) return sched.yield();
+  if (sched?.yield && !(messagesWait && channel)) return sched.yield();
   if (channel) {
     return new Promise<void>((r) => {
       waiting.push(r);

@@ -5,6 +5,7 @@ import { generateTree, type TreeModel } from './treeModel';
 import { TreePainter } from './treePainter';
 import { ensureSprites, type Sprites } from './sprites';
 import { applyBackdrop, fitCamera, type Camera } from './backdrop';
+import { made } from '../shared/paint/ahead';
 
 export interface RenderParams {
   maturity: number;
@@ -17,7 +18,7 @@ const modelCache = new Map<number, TreeModel>();
 export function getModel(seed: number): TreeModel {
   let m = modelCache.get(seed);
   if (!m) {
-    m = generateTree(seed);
+    m = made('model', generateTree, seed);
     modelCache.set(seed, m);
   }
   return m;

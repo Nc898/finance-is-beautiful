@@ -26,6 +26,11 @@ import { Snowfall } from './snowfall';
 import { Birds } from './birds';
 import { makeBirdArt } from './birdArt';
 import { createClimber } from './climber';
+import { climberJobs } from './climberArt';
+import { ahead, beginPainting, finish, longJob, soon } from '../../shared/paint/ahead';
+import { settledLayout } from '../../shared/settledLayout';
+import { yieldTask } from '../../shared/yieldTask';
+import { castFor } from '../../shared/cast/deal';
 import type { Climber, ClimberIntent } from './climberApi';
 import { SLEDGE_K } from './climberDims';
 import { KAPPA } from '../../vine/scene/gardenerDims';
@@ -75,20 +80,31 @@ export function createSnowScene(canvas: HTMLCanvasElement): SnowSceneAPI {
     const my = ++gen;
     const alive = () => !destroyed && my === gen;
     void (async () => {
+      const q = c.s * c.dpr;
+      const climberQ = Math.max(1, Math.min(6, q * 3));
+      // the bands the labels need are final once the fonts are in: painted once, at its final size
+      await settledLayout();
+      if (!alive()) return;
+      // on the spare cores, while the rest is painted here: the land, and the climbers (painted once, at the first size)
+      beginPainting(() => new Worker(new URL('./snow.worker.ts', import.meta.url), { type: 'module' }));
+      const paintLand = (cam: Camera) => buildWorld(cam, alive);
+      ahead([longJob('world', paintLand, c)]);
+      const people = ahead(STRATEGIES.every((id) => climbers[id]) ? [] : climberJobs(castFor(STRATEGIES), climberQ));
       const tile = await ensurePaperTile();
       if (!alive()) return;
       const pp = paintPaperAndSky(c, tile);
-      const W = await buildWorld(c, alive);
-      if (!W || !alive()) return;
-      const q = c.s * c.dpr;
       const ba = buildBallArt(Math.min(4.5, q * 1.9));
       const sq = Math.min(5, q * 2.4);
       const sl = { snowball: makeSledge(false, sq), avalanche: makeSledge(true, sq) };
+      const W = await soon('world', paintLand, c);
+      if (!W || !alive()) return;
       const fl = new Snowfall(ba.flake, W.puffSpots, W.xmin, W.xmax, W.ymax, -c.oy / c.s);
       // the birds' sprites, sharp enough for the nearest bird at the opening zoom
       const bl = Math.round(Math.min(120, Math.max(28, 16 * 1.25 * q * 1.4)));
       const bd = new Birds(W.perches, { chickadee: makeBirdArt('chickadee', bl), cardinal: makeBirdArt('cardinal', bl) }, ba.flake);
-      for (const id of STRATEGIES) if (!climbers[id]) climbers[id] = createClimber(id, Math.min(6, q * 3));
+      await finish(people, yieldTask, alive);
+      if (!alive()) return;
+      for (const id of STRATEGIES) if (!climbers[id]) climbers[id] = createClimber(id, climberQ);
       // swap everything in together: the previous size keeps rendering until the new caches are complete
       cam = c;
       canvas.width = Math.round(c.cssW * c.dpr);
