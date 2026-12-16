@@ -15,6 +15,7 @@ import { Rand } from '../../scene/prng';
 import { deform, makeCanvas, rgba, tracePoly } from '../../scene/watercolor';
 import { paintCastHead } from '../../shared/cast/head';
 import type { Person, Skin } from '../../shared/cast/people';
+import { WOMAN_LIMB, slim } from '../../shared/cast/shape';
 import type { BoatId } from '../types';
 import { PAPER, SEPIA, brush, feather, flat, granulate, inkDashes, mix, paintForm, smoothPoly, speckle, spriteCtx, streaks, type Pt } from './boatInk';
 
@@ -590,13 +591,20 @@ function shirtTones(id: BoatId): { base: string; light: string; shade: string } 
   return { base: mix(c.light, '#FFF1DA', 0.28), light: '#FFF8EA', shade: mix(c.dark, '#2C2450', 0.35) };
 }
 
-function paintTorso(id: BoatId, q: number): Part {
+function paintTorso(id: BoatId, woman: boolean, q: number): Part {
   const rnd = new Rand(777 + id.length);
   const col = BOAT_COLORS[id];
   const sh = shirtTones(id);
   return part(22, 34, 11, 30, q, (ctx) => {
     // shirt: a soft rounded trapezoid from hips (y = 0 at the bottom) up to the shoulders (y = -24)
-    const body = smoothPoly([[-5.8, 1], [5.6, 1], [6.4, -9], [6.2, -19], [4.8, -25], [-1.5, -26.5], [-5.4, -23], [-6.6, -12]], 4, true);
+    // (a woman's: seen from the side, the seat, the small of the back and the chest; chest toward +x)
+    const body = smoothPoly(
+      woman
+        ? [[-6.6, 1], [5.3, 1], [5.4, -4.5], [4.4, -10.5], [6, -17.5], [5.2, -21.5], [3.9, -25], [-1.5, -26.2], [-4.6, -22.5], [-4.9, -16], [-4.2, -10.5], [-6.2, -4.5]]
+        : [[-5.8, 1], [5.6, 1], [6.4, -9], [6.2, -19], [4.8, -25], [-1.5, -26.5], [-5.4, -23], [-6.6, -12]],
+      4,
+      true,
+    );
     paintForm(ctx, body, sh.base, rnd, { light: sh.light, shade: sh.shade, alpha: 0.97, layers: 4, amp: 0.035, flip: true, lightA: 0.3, shadeA: 0.26, inkW: 0.5, speck: 140 });
     ctx.save();
     tracePoly(ctx, body);
@@ -757,12 +765,13 @@ export function buildRowerSet(cast: Record<BoatId, Person>, q: number): RowerSet
   for (const id of ['cash', 'savings', 'invest'] as BoatId[]) {
     const who = cast[id];
     const h = paintHead(id, who, q);
-    fore[id] = paintFore(who.skin, q);
+    const arm = who.woman ? WOMAN_LIMB.arm : 1;
+    fore[id] = slim(paintFore(who.skin, q), arm);
     foreFar[id] = tinted(fore[id]!, '40,34,70', 0.3);
     head[id] = h.head;
     tails[id] = h.tails;
-    torso[id] = paintTorso(id, q);
-    upper[id] = paintUpper(id, q);
+    torso[id] = paintTorso(id, who.woman, q);
+    upper[id] = slim(paintUpper(id, q), arm);
     upperFar[id] = tinted(upper[id]!, '40,34,70', 0.3);
     oars[id] = paintOar(id, q);
     oarsWet[id] = tinted(oars[id]!, '28,92,120', 0.34);

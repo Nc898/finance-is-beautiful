@@ -21,6 +21,7 @@ import { artKey, paintedOnce } from './artCache';
 import { brush, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
 import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
 import type { Person } from '../../shared/cast/people';
+import { foreFor, limbsFor, womansTorso } from '../../shared/cast/shape';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 
 export const FISHERS = ['mender', 'hauler', 'stacker', 'skipper'] as const;
@@ -275,25 +276,31 @@ const TDB0 = [7.2, 7.0, 7.8, 8.2, 8.6, 8.7, 7.9, 6.7, 4.9, 2.9, 1.4, 0.5];
 const TW0 = [9.4, 9.2, 9.5, 9.6, 9.8, 9.9, 9.5, 8.3, 5.7, 2.8, 1.3, 0.5];
 
 interface Prof {
+  h: number[];
   df: number[];
   db: number[];
   w: number[];
 }
 
-function profileFor(L: Look): Prof {
+/** how far each garment hangs straight on a woman rather than following the waist (a smock nearly all the way) */
+const EASE: Record<Garment, number> = { gansey: 0.1, smock: 0.5, coat: 0.25 };
+
+function profileFor(L: Look, woman: boolean): Prof {
   const loose = L.garment === 'gansey' ? 0 : 0.7;
   const belly = (i: number): number => L.stout * Math.max(0, 1 - Math.abs(TH[i]! - 6) / 16) * 1.4;
-  return {
+  const man = {
+    h: TH,
     df: TDF0.map((v, i) => v + (i < 9 ? loose : loose * 0.4) + belly(i)),
     db: TDB0.map((v, i) => v + (i < 9 ? loose * 0.8 : loose * 0.3) + belly(i) * 0.3),
     w: TW0.map((v, i) => v + (i < 9 ? loose : loose * 0.4) + belly(i) * 0.6),
   };
+  return woman ? womansTorso(man, EASE[L.garment]) : man;
 }
 
 function tsp(P: Prof, t: number, h: number, psi: number, pad = 0): SP {
-  const df = lin(TH, P.df, h);
-  const db = lin(TH, P.db, h);
-  const w = lin(TH, P.w, h);
+  const df = lin(P.h, P.df, h);
+  const db = lin(P.h, P.db, h);
+  const w = lin(P.h, P.w, h);
   const c = Math.cos(t);
   const sn = Math.sin(t);
   const A = c >= 0 ? df : db;
@@ -310,9 +317,9 @@ function torsoOutline(P: Prof, psi: number, hs: number[], pad = 0): number[] {
   const cp = Math.cos(psi);
   const sp = Math.sin(psi);
   for (const h of hs) {
-    const df = lin(TH, P.df, h) + pad;
-    const db = lin(TH, P.db, h) + pad;
-    const w = lin(TH, P.w, h) + pad;
+    const df = lin(P.h, P.df, h) + pad;
+    const db = lin(P.h, P.db, h) + pad;
+    const w = lin(P.h, P.w, h) + pad;
     let lo = Infinity;
     let hi = -Infinity;
     let ylo = -h;
@@ -388,8 +395,8 @@ function ringRuns(P: Prof, psi: number, h: number, a0: number, a1: number, pad: 
   return visRuns(pts, 0.03);
 }
 
-function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
-  const P = profileFor(L);
+function paintTorsoView(L: Look, woman: boolean, psi: number, q: number, k: number): Part {
+  const P = profileFor(L, woman);
   return part(48, 76, 24, 56, q, (ctx) => {
     const rnd = new Rand(5701 + k + seedOf(L.id) * 50);
     const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
@@ -1016,12 +1023,12 @@ export function buildFisherSet(id: FisherId, who: Person, q: number, tick: () =>
     // The clothes and the person are kept apart (artCache.ts): an earlier visit's clothes serve whoever is dealt the job
     // today. Both are kept as this leaves them (fillViews and fillHoods paint the rest after the page shows, as they do
     // on a first visit).
-    const clothes = await paintedOnce<Clothes | null>(artKey(`fisher-${id}`, q), async () => {
+    const clothes = await paintedOnce<Clothes | null>(artKey(`fisher-${id}-${who.woman ? 'woman' : 'man'}`, q), async () => {
       const arm = paintSleeve(L, q);
       const leg = paintLeg(L, q);
       await tick();
       if (!check()) return null;
-      const torso = await views((psi, k) => paintTorsoView(L, psi, q, k));
+      const torso = await views((psi, k) => paintTorsoView(L, who.woman, psi, q, k));
       if (!torso) return null;
       const collar = await views((psi, k) => paintCollarView(L, psi, q, k));
       if (!collar) return null;
@@ -1037,14 +1044,16 @@ export function buildFisherSet(id: FisherId, who: Person, q: number, tick: () =>
         collar,
         boot,
         skirt,
-        upper: arm.upper,
-        upperFar: tinted(arm.upper, cool, 0.3),
-        thigh: leg.thigh,
-        shin: leg.shin,
-        thighFar: tinted(leg.thigh, cool, 0.3),
-        shinFar: tinted(leg.shin, cool, 0.3),
-        knee: leg.knee,
-        elbow: arm.elbow,
+        ...limbsFor(who.woman, {
+          upper: arm.upper,
+          upperFar: tinted(arm.upper, cool, 0.3),
+          thigh: leg.thigh,
+          shin: leg.shin,
+          thighFar: tinted(leg.thigh, cool, 0.3),
+          shinFar: tinted(leg.shin, cool, 0.3),
+          knee: leg.knee,
+          elbow: arm.elbow,
+        }),
       };
     });
     if (!clothes) return null;
@@ -1052,7 +1061,7 @@ export function buildFisherSet(id: FisherId, who: Person, q: number, tick: () =>
       const head = await views((psi, k) => paintHeadView(L, who, psi, q, k, false));
       if (!head) return null;
       const fore = paintFore(L, who.skin, q);
-      return { head, hood: null, hangs: ['braids', 'plait', 'waves', 'scarf'].includes(who.style), fore, foreFar: tinted(fore, cool, 0.3) };
+      return { head, hood: null, hangs: ['braids', 'plait', 'waves', 'scarf'].includes(who.style), ...foreFor(who.woman, { fore, foreFar: tinted(fore, cool, 0.3) }) };
     });
     if (!person) return null;
     const s: Sprites = { ...clothes, ...person };
@@ -1078,7 +1087,7 @@ export function fillViews(id: FisherId, who: Person, set: Sprites, q: number, ti
     // (nearest the views a figure turns through most: the three-quarter views first)
     for (const k of [2, 6, 10, 14, 1, 3, 5, 7, 9, 11, 13, 15]) {
       const psi = (k / VIEWS) * TAU;
-      set.torso[k] = paintTorsoView(L, psi, q, k);
+      set.torso[k] = paintTorsoView(L, who.woman, psi, q, k);
       set.head[k] = paintHeadView(L, who, psi, q, k, false);
       set.collar[k] = paintCollarView(L, psi, q, k);
       set.boot[k] = paintBootView(L, psi, q, k);

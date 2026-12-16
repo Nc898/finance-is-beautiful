@@ -409,7 +409,7 @@ class PickerImpl implements Picker {
     this.bough = new LowFruit(id);
     this.windfalls = new Windfalls(id);
     const s = this.fillAt();
-    this.fig = new Figure(id, s.x, s.y, this.idleYaw(), id === 'a' ? 211 : 223);
+    this.fig = new Figure(id, castFor(PICKERS)[id].woman, s.x, s.y, this.idleYaw(), id === 'a' ? 211 : 223);
     this.place({ activity: 'idle', basket: { own: 0, match: 0 }, offer: 0, picked: 1, planting: -1, pace: 0, monthsPerSecond: 0 });
   }
 

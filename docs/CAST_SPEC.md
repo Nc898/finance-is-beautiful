@@ -52,7 +52,13 @@ one another and share one head solid. `src/shared/cast/head.ts` paints any of th
 then paints its own hat on top and takes the hands' and arms' skin from the person. Against the Current's rowers have the
 same head at their own size, seen from the side. The demos' own older heads are gone from the code.
 
-Loading: only the head and the bare skin depend on the person, so clothes are painted once for everyone in the same job.
+Women have their own build (`src/shared/cast/shape.ts`): narrower shoulders, a waist, fuller hips, slimmer arms and
+shins, at the men's height. Each garment is measured once, on the man, and `womansTorso` works out hers from it, with one
+number for how loosely that garment hangs (a tied apron shows the waist, a winter jacket or a smock only hints at it).
+Limbs are the same paintings drawn narrower, so only torsos are painted again. Always clothed, never exaggerated.
+
+Loading: the head and the bare skin depend on the person, and the torso on whether they are a woman or a man; the other
+clothes are painted once for everyone in the same job.
 Brick by Brick paints some of each head's sixteen views before the page shows and the rest just after. Weather the Storm
 saves the clothes and the people apart, so a return visit with new people still finds the clothes.
 
@@ -62,5 +68,7 @@ Development pages: `cast-test.html` (every head, every side), `cast-figures-test
 Status (2026-12-15): he approved the twelve ("Yes, use them"), saw them in the demos, and asked for them to go live
 ("Yes, push both", with the river's phone labels).
 
-Known weak points: women and men share one body; Priya's plait shows a faint double near its tip at some angles when
-zoomed in.
+The women's build was his request the same day ("change the body shape for women"). Not yet approved or live.
+
+Known weak points: Priya's plait shows a faint double near its tip at some angles when zoomed in; at some angles the far
+forearm is cut in a hard step where it passes behind the body (women and men alike).

@@ -206,10 +206,10 @@ export class HarborLife {
 
   constructor() {
     const sk = this.skipperSpot();
-    this.mender = new Figure('mender', SEAT.x, SEAT.y + 2.5, MENDER_YAW, 11, quayScale);
-    this.hauler = new Figure('hauler', STAIR_HEAD.x + 20, STAIR_HEAD.y - 1, Math.PI, 23, quayScale);
-    this.stacker = new Figure('stacker', STACKER_HOME.x, STACKER_HOME.y, Math.PI, 37, quayScale);
-    this.skipper = new Figure('skipper', sk.x, sk.y, sk.yaw, 51, () => SKIPPER_H / 122);
+    this.mender = new Figure('mender', CAST_ON.mender.woman, SEAT.x, SEAT.y + 2.5, MENDER_YAW, 11, quayScale);
+    this.hauler = new Figure('hauler', CAST_ON.hauler.woman, STAIR_HEAD.x + 20, STAIR_HEAD.y - 1, Math.PI, 23, quayScale);
+    this.stacker = new Figure('stacker', CAST_ON.stacker.woman, STACKER_HOME.x, STACKER_HOME.y, Math.PI, 37, quayScale);
+    this.skipper = new Figure('skipper', CAST_ON.skipper.woman, sk.x, sk.y, sk.yaw, 51, () => SKIPPER_H / 122);
     this.mender.glances = false;
     this.skipper.glances = false;
     this.M = new Mender(this.mender, this);

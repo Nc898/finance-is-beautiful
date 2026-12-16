@@ -16,6 +16,7 @@ import { makeCanvas, tracePoly } from '../../scene/watercolor';
 import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type Pt } from '../../river/scene/boatInk';
 import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
 import type { Person } from '../../shared/cast/people';
+import { foreFor, limbsFor, womansTorso, type Torso } from '../../shared/cast/shape';
 import { VIEWS } from '../../vine/scene/gardenerDims';
 import { ACCENT } from './geom';
 import type { LoanId } from '../types';
@@ -222,15 +223,19 @@ function hull(pts: Pt[]): Pt[] {
 /* ------------------------------------------------------------------ the torso */
 
 /** the body's cross-section at a height above the hip (slimmer than the climber's padded coat) */
-const TH = [-10, -5, 2, 12, 22, 30, 34, 37, 39.5, 41.5, 43];
-const TDF = [7.4, 8.0, 8.4, 8.8, 8.6, 7.8, 6.6, 4.8, 2.8, 1.3, 0.4];
-const TDB = [7.0, 7.8, 8.4, 8.8, 8.8, 8.0, 6.8, 5.0, 3.0, 1.5, 0.6];
-const TW = [9.2, 9.6, 9.8, 10.0, 10.0, 9.6, 8.4, 5.8, 2.9, 1.4, 0.6];
+const MAN: Torso = {
+  h: [-10, -5, 2, 12, 22, 30, 34, 37, 39.5, 41.5, 43],
+  df: [7.4, 8.0, 8.4, 8.8, 8.6, 7.8, 6.6, 4.8, 2.8, 1.3, 0.4],
+  db: [7.0, 7.8, 8.4, 8.8, 8.8, 8.0, 6.8, 5.0, 3.0, 1.5, 0.6],
+  w: [9.2, 9.6, 9.8, 10.0, 10.0, 9.6, 8.4, 5.8, 2.9, 1.4, 0.6],
+};
+/** the same clothes on a woman: a buttoned waistcoat follows the waist, a jacket and a coat less */
+const WOMAN: Record<Role, Torso> = { builder: womansTorso(MAN, 0.05), bricklayer: womansTorso(MAN, 0.3), carter: womansTorso(MAN, 0.15) };
 
-function tsp(t: number, h: number, psi: number, pad = 0): SP {
-  const df = lin(TH, TDF, h);
-  const db = lin(TH, TDB, h);
-  const w = lin(TH, TW, h);
+function tsp(P: Torso, t: number, h: number, psi: number, pad = 0): SP {
+  const df = lin(P.h, P.df, h);
+  const db = lin(P.h, P.db, h);
+  const w = lin(P.h, P.w, h);
   const c = Math.cos(t);
   const sn = Math.sin(t);
   const A = c >= 0 ? df : db;
@@ -241,15 +246,15 @@ function tsp(t: number, h: number, psi: number, pad = 0): SP {
   return { x: a * cp - b * sp, y: -h + KA * (a * sp + b * cp), vis: (c / A) * sp + (sn / w) * cp };
 }
 
-function torsoOutline(psi: number, hs: number[], pad = 0): number[] {
+function torsoOutline(P: Torso, psi: number, hs: number[], pad = 0): number[] {
   const L: Pt[] = [];
   const R: Pt[] = [];
   const cp = Math.cos(psi);
   const sp = Math.sin(psi);
   for (const h of hs) {
-    const df = lin(TH, TDF, h) + pad;
-    const db = lin(TH, TDB, h) + pad;
-    const w = lin(TH, TW, h) + pad;
+    const df = lin(P.h, P.df, h) + pad;
+    const db = lin(P.h, P.db, h) + pad;
+    const w = lin(P.h, P.w, h) + pad;
     let lo = Infinity;
     let hi = -Infinity;
     for (let k = 0; k < 64; k++) {
@@ -265,7 +270,7 @@ function torsoOutline(psi: number, hs: number[], pad = 0): number[] {
   return smoothPoly([...L, ...R.reverse()], 3, true);
 }
 
-function torsoBand(psi: number, hs: number[], tLo: (h: number) => number, tHi: (h: number) => number, pad: number): number[] | null {
+function torsoBand(P: Torso, psi: number, hs: number[], tLo: (h: number) => number, tHi: (h: number) => number, pad: number): number[] | null {
   const L: Pt[] = [];
   const R: Pt[] = [];
   let wmax = 0;
@@ -277,7 +282,7 @@ function torsoBand(psi: number, hs: number[], tLo: (h: number) => number, tHi: (
     const a = tLo(h);
     const b = tHi(h);
     for (let k = 0; k <= 22; k++) {
-      const p = tsp(a + ((b - a) * k) / 22, h, psi, pad);
+      const p = tsp(P, a + ((b - a) * k) / 22, h, psi, pad);
       if (p.vis <= 0.02) continue;
       if (p.x < lo) {
         lo = p.x;
@@ -298,13 +303,13 @@ function torsoBand(psi: number, hs: number[], tLo: (h: number) => number, tHi: (
   return smoothPoly([...L, ...R.reverse()], 3, true);
 }
 
-function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
+function paintTorsoView(L: Look, P: Torso, psi: number, q: number, k: number): Part {
   return part(46, 72, 23, 53, q, (ctx) => {
     const rnd = new Rand(3701 + k + L.role.length * 13);
     const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
     const C = L.coat;
     const hsBody = [-10, -8.4, -5, -1, 3, 8, 13, 18, 23, 28, 32, 35, 37.5, 39.5, 41.5, 42.8];
-    const body = torsoOutline(psi, hsBody);
+    const body = torsoOutline(P, psi, hsBody);
     // the garment over the whole body, then the shirt showing in the V at the chest (the jacket is buttoned to a
     // narrow notch at the collar)
     pf(body, C.base, { light: C.light, shade: C.shade, alpha: 0.97, layers: 4, amp: 0.03, lightA: 0.3, shadeA: 0.3, inkW: 0.55, speck: 120, grain: 4, grainColor: mix(C.shade, '#000000', 0.2) });
@@ -314,7 +319,7 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     const vHalf = (h: number): number => (h >= vTop ? vMax : h <= vBot ? 0 : vMax * ((h - vBot) / (vTop - vBot)));
     const vHs: number[] = [];
     for (let h = 42.6; h >= vBot; h -= 1.5) vHs.push(h);
-    const shirtV = torsoBand(psi, vHs, (h) => -vHalf(h), (h) => vHalf(h), 0.35);
+    const shirtV = torsoBand(P, psi, vHs, (h) => -vHalf(h), (h) => vHalf(h), 0.35);
     if (shirtV) pf(shirtV, L.shirt.base, { light: L.shirt.light, shade: L.shirt.shade, alpha: 0.97, layers: 3, inkW: 0.35, speck: 16 });
     const garment = body;
     ctx.save();
@@ -335,18 +340,18 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     // folds where the cloth turns away, under the arms and across the back
     for (const t0 of [2.3, 3.8, -2.3, -3.8]) {
       const pts: SP[] = [];
-      for (let h = 32; h >= -2; h -= 3.4) pts.push(tsp(t0, h, psi));
+      for (let h = 32; h >= -2; h -= 3.4) pts.push(tsp(P, t0, h, psi));
       for (const run of visRuns(pts)) brush(ctx, run, 0.7, C.shade, 0.16, 0.9);
     }
     // the front edges of the opening and the buttons down them
     for (const s of [-1, 1]) {
       const edge: SP[] = [];
-      for (let h = vTop; h >= -9; h -= 2.5) edge.push(tsp(s * Math.max(vHalf(h), 0.02), h, psi, 0.3));
+      for (let h = vTop; h >= -9; h -= 2.5) edge.push(tsp(P, s * Math.max(vHalf(h), 0.02), h, psi, 0.3));
       for (const run of visRuns(edge, 0.05)) brush(ctx, run, 0.4, mix(C.shade, '#000000', 0.2), 0.55, 0.5);
     }
     const buttons = L.role === 'carter' ? [20, 15, 10, 5] : L.role === 'builder' ? [23, 17.5, 12, 6.5, 1] : [35, 29, 23, 17, 11, 5];
     for (const h of buttons) {
-      const p = tsp(0.06, h, psi, 0.5);
+      const p = tsp(P, 0.06, h, psi, 0.5);
       if (p.vis > 0.15) {
         ctx.fillStyle = L.role === 'carter' ? 'rgba(40,36,40,0.95)' : 'rgba(70,50,32,0.9)';
         ctx.beginPath();
@@ -359,27 +364,27 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     // pockets: the jacket's two patch pockets, the waistcoat's welts; the carter's watch chain across the front
     if (L.role === 'bricklayer') {
       for (const s of [-1, 1]) {
-        const pts: SP[] = [tsp(s * 0.45, 10, psi, 0.4), tsp(s * 0.95, 10, psi, 0.4), tsp(s * 0.95, 3, psi, 0.4), tsp(s * 0.45, 3, psi, 0.4), tsp(s * 0.45, 10, psi, 0.4)];
+        const pts: SP[] = [tsp(P, s * 0.45, 10, psi, 0.4), tsp(P, s * 0.95, 10, psi, 0.4), tsp(P, s * 0.95, 3, psi, 0.4), tsp(P, s * 0.45, 3, psi, 0.4), tsp(P, s * 0.45, 10, psi, 0.4)];
         for (const run of visRuns(pts, 0.05)) brush(ctx, run, 0.4, C.shade, 0.5, 0.6);
       }
     } else if (L.role === 'builder') {
       for (const s of [-1, 1]) {
-        const pts: SP[] = [tsp(s * 0.45, 12, psi, 0.4), tsp(s * 0.95, 12.6, psi, 0.4)];
+        const pts: SP[] = [tsp(P, s * 0.45, 12, psi, 0.4), tsp(P, s * 0.95, 12.6, psi, 0.4)];
         for (const run of visRuns(pts, 0.05)) brush(ctx, run, 0.5, C.shade, 0.6, 0.6);
       }
     } else {
       const chain: SP[] = [];
-      for (let t = -0.75; t <= 0.05; t += 0.08) chain.push(tsp(t, 14 + 2.2 * Math.cos((t + 0.35) * 4), psi, 0.6));
+      for (let t = -0.75; t <= 0.05; t += 0.08) chain.push(tsp(P, t, 14 + 2.2 * Math.cos((t + 0.35) * 4), psi, 0.6));
       for (const run of visRuns(chain, 0.05)) brush(ctx, run, 0.32, '#E2C060', 0.9, 0.9);
     }
     // the back: a seam down the middle; a belt line for the jacket
     const seam: SP[] = [];
-    for (let h = 40; h >= -8; h -= 3) seam.push(tsp(Math.PI, h, psi, 0.1));
+    for (let h = 40; h >= -8; h -= 3) seam.push(tsp(P, Math.PI, h, psi, 0.1));
     for (const run of visRuns(seam)) brush(ctx, run, 0.32, C.shade, 0.3, 0.9);
     ctx.restore();
     // the collar of the jacket and coat, lying on the shoulders
     if (L.role !== 'builder') {
-      const collar = torsoBand(psi, [41.6, 40.4, 39, 37.6], (h) => vHalf(h) * 0.6, (h) => TAU - vHalf(h) * 0.6, 0.6);
+      const collar = torsoBand(P, psi, [41.6, 40.4, 39, 37.6], (h) => vHalf(h) * 0.6, (h) => TAU - vHalf(h) * 0.6, 0.6);
       if (collar) pf(collar, mix(C.base, C.shade, 0.1), { light: C.light, shade: C.shade, alpha: 0.96, layers: 3, inkW: 0.4, speck: 16 });
     }
   }, 0.45, 61 + k + L.role.length);
@@ -721,8 +726,10 @@ function paintLeg(L: Look, q: number): { thigh: Part; shin: Part; knee: Part } {
 /* ------------------------------------------------------------------ the set */
 
 /** what does not change with who wears it, and what does */
-type Clothes = Omit<Sprites, 'head' | 'fore' | 'foreFar'>;
+type Clothes = Omit<Sprites, 'head' | 'fore' | 'foreFar' | 'torso'>;
 const clothes = new Map<string, Clothes>();
+/** the garment on the body, for a job and a build */
+const torsos = new Map<string, Part[]>();
 const cache = new Map<string, Sprites>();
 /** the head views not painted yet (stood in for by their neighbours), in the order to paint them */
 const unfinished = new Map<string, number[]>();
@@ -735,7 +742,6 @@ function paintClothes(L: Look, q: number): Clothes {
   const arm = paintSleeve(L, q);
   const leg = paintLeg(L, q);
   return {
-    torso: allViews((psi, k) => paintTorsoView(L, psi, q, k)),
     scarf: allViews((psi, k) => paintNeckView(L, psi, q, k)),
     boot: allViews((psi, k) => paintBootView(L, psi, q, k)),
     upper: arm.upper,
@@ -751,7 +757,7 @@ function paintClothes(L: Look, q: number): Clothes {
 
 /**
  * The painted parts for one crew member (who it is today, in the job's clothes) at one quality; built once and shared.
- * The clothes are painted once for everyone in the same job, the head and the hand for each person. `first` (view
+ * The clothes are painted once for everyone in the same job (the garment on the body once for each build), the head and the hand for each person. `first` (view
  * numbers, in order of use) paints only those views of the head, each other one stood in for by the nearest of them until
  * fillHead paints it after the page shows: there are twelve people here, and a phone takes a while over each.
  */
@@ -763,6 +769,9 @@ export function buildCrewSet(role: Role, id: LoanId, who: Person, q: number, fir
     const L = lookFor(role, id);
     let c = clothes.get(job);
     if (!c) clothes.set(job, (c = paintClothes(L, q)));
+    const build = `${job}:${who.woman}`;
+    let torso = torsos.get(build);
+    if (!torso) torsos.set(build, (torso = allViews((psi, k) => paintTorsoView(L, who.woman ? WOMAN[role] : MAN, psi, q, k))));
     const fore = paintFore(L, who.skin, q);
     const head: Part[] = [];
     const painted = first ?? Array.from({ length: VIEWS }, (_, k) => k);
@@ -773,7 +782,7 @@ export function buildCrewSet(role: Role, id: LoanId, who: Person, q: number, fir
     for (const k of missing) head[k] = head[nearest(k)]!;
     // (the ones closest to a painted view are turned to soonest)
     if (missing.length) unfinished.set(key, missing.sort((a, b) => apart(a, nearest(a)) - apart(b, nearest(b))));
-    s = { ...c, head, fore, foreFar: tinted(fore, COOL, 0.3) };
+    s = { ...c, torso, head, ...limbsFor(who.woman, c), ...foreFor(who.woman, { fore, foreFar: tinted(fore, COOL, 0.3) }) };
     cache.set(key, s);
   }
   return s;

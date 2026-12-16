@@ -31,7 +31,7 @@ const cv = document.getElementById('cv'); cv.width = CW * z * cols; cv.height = 
 const ctx = cv.getContext('2d'); ctx.fillStyle = '#FBF6EA'; ctx.fillRect(0, 0, cv.width, cv.height);
 for (const [i, [p, y]] of cells.entries()) {
   const id = CAST.indexOf(p) % 2 ? 'b' : 'a';
-  const f = new Figure(id, 400, 700, y * Math.PI, 3 + i);
+  const f = new Figure(id, p.woman, 400, 700, y * Math.PI, 3 + i);
   f.sprites(await buildPickerSet(id, 1.1 * z, async () => {}, () => true, p));
   if (walk) for (let k = 0; k < walk; k++) { f.begin(); f.goTo({ x: 400 + 900 * Math.cos(y * Math.PI), y: 700 }, null); f.step(1 / 60); }
   else for (let k = 0; k < 30; k++) { f.begin(); f.step(1 / 60); }

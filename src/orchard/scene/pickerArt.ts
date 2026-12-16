@@ -21,6 +21,7 @@ import { brush, flat, granulate, mix, paintForm, smoothPoly, type FormOpts, type
 import { VIEWS } from '../../vine/scene/gardenerDims';
 import { HEAD_BOX, paintCastHead } from '../../shared/cast/head';
 import type { Person } from '../../shared/cast/people';
+import { foreFor, limbsFor, womansTorso, type Torso } from '../../shared/cast/shape';
 import { ACCENT, APPLE } from './geom';
 import type { PickerId } from '../types';
 
@@ -205,15 +206,19 @@ function hull(pts: Pt[]): Pt[] {
 /* ------------------------------------------------------------------ the torso */
 
 /** the body's cross-section at a height above the hip (a shirt and apron: slim, as the crew's) */
-const TH = [-10, -5, 2, 12, 22, 30, 34, 37, 39.5, 41.5, 43];
-const TDF = [7.6, 8.2, 8.6, 8.8, 8.5, 7.7, 6.5, 4.7, 2.7, 1.2, 0.4];
-const TDB = [7.0, 7.8, 8.2, 8.6, 8.7, 7.9, 6.7, 4.9, 2.9, 1.4, 0.5];
-const TW = [9.2, 9.5, 9.6, 9.8, 9.9, 9.5, 8.3, 5.7, 2.8, 1.3, 0.5];
+const MAN: Torso = {
+  h: [-10, -5, 2, 12, 22, 30, 34, 37, 39.5, 41.5, 43],
+  df: [7.6, 8.2, 8.6, 8.8, 8.5, 7.7, 6.5, 4.7, 2.7, 1.2, 0.4],
+  db: [7.0, 7.8, 8.2, 8.6, 8.7, 7.9, 6.7, 4.9, 2.9, 1.4, 0.5],
+  w: [9.2, 9.5, 9.6, 9.8, 9.9, 9.5, 8.3, 5.7, 2.8, 1.3, 0.5],
+};
+/** the same clothes on a woman: the apron is tied at the waist */
+const WOMAN = womansTorso(MAN, 0);
 
-function tsp(t: number, h: number, psi: number, pad = 0): SP {
-  const df = lin(TH, TDF, h);
-  const db = lin(TH, TDB, h);
-  const w = lin(TH, TW, h);
+function tsp(P: Torso, t: number, h: number, psi: number, pad = 0): SP {
+  const df = lin(P.h, P.df, h);
+  const db = lin(P.h, P.db, h);
+  const w = lin(P.h, P.w, h);
   const c = Math.cos(t);
   const sn = Math.sin(t);
   const A = c >= 0 ? df : db;
@@ -224,15 +229,15 @@ function tsp(t: number, h: number, psi: number, pad = 0): SP {
   return { x: a * cp - b * sp, y: -h + KA * (a * sp + b * cp), vis: (c / A) * sp + (sn / w) * cp };
 }
 
-function torsoOutline(psi: number, hs: number[], pad = 0): number[] {
+function torsoOutline(P: Torso, psi: number, hs: number[], pad = 0): number[] {
   const L: Pt[] = [];
   const R: Pt[] = [];
   const cp = Math.cos(psi);
   const sp = Math.sin(psi);
   for (const h of hs) {
-    const df = lin(TH, TDF, h) + pad;
-    const db = lin(TH, TDB, h) + pad;
-    const w = lin(TH, TW, h) + pad;
+    const df = lin(P.h, P.df, h) + pad;
+    const db = lin(P.h, P.db, h) + pad;
+    const w = lin(P.h, P.w, h) + pad;
     let lo = Infinity;
     let hi = -Infinity;
     for (let k = 0; k < 64; k++) {
@@ -248,7 +253,7 @@ function torsoOutline(psi: number, hs: number[], pad = 0): number[] {
   return smoothPoly([...L, ...R.reverse()], 3, true);
 }
 
-function torsoBand(psi: number, hs: number[], tLo: (h: number) => number, tHi: (h: number) => number, pad: number): number[] | null {
+function torsoBand(P: Torso, psi: number, hs: number[], tLo: (h: number) => number, tHi: (h: number) => number, pad: number): number[] | null {
   const L: Pt[] = [];
   const R: Pt[] = [];
   let wmax = 0;
@@ -260,7 +265,7 @@ function torsoBand(psi: number, hs: number[], tLo: (h: number) => number, tHi: (
     const a = tLo(h);
     const b = tHi(h);
     for (let k = 0; k <= 22; k++) {
-      const p = tsp(a + ((b - a) * k) / 22, h, psi, pad);
+      const p = tsp(P, a + ((b - a) * k) / 22, h, psi, pad);
       if (p.vis <= 0.02) continue;
       if (p.x < lo) {
         lo = p.x;
@@ -285,9 +290,10 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
   return part(46, 72, 23, 53, q, (ctx) => {
     const rnd = new Rand(4701 + k + (L.id === 'a' ? 0 : 50));
     const pf = (poly: number[], base: string, o: FormOpts) => paintForm(ctx, poly, base, rnd, { flip: false, ...o });
+    const P = L.who.woman ? WOMAN : MAN;
     const C = L.shirt;
     const hsBody = [-10, -8.4, -5, -1, 3, 8, 13, 18, 23, 28, 32, 35, 37.5, 39.5, 41.5, 42.8];
-    const body = torsoOutline(psi, hsBody);
+    const body = torsoOutline(P, psi, hsBody);
     // the shirt over the whole body, open at the neck: the skin in the V
     pf(body, C.base, { light: C.light, shade: C.shade, alpha: 0.97, layers: 4, amp: 0.03, lightA: 0.3, shadeA: 0.3, inkW: 0.55, speck: 90, grain: 3, grainColor: mix(C.shade, '#000000', 0.2) });
     const vTop = 38;
@@ -296,7 +302,7 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     const vHalf = (h: number): number => (h >= vTop ? vMax : h <= vBot ? 0 : vMax * ((h - vBot) / (vTop - vBot)));
     const vHs: number[] = [];
     for (let h = 42.6; h >= vBot; h -= 1.2) vHs.push(h);
-    const skinV = torsoBand(psi, vHs, (h) => -vHalf(h), (h) => vHalf(h), 0.35);
+    const skinV = torsoBand(P, psi, vHs, (h) => -vHalf(h), (h) => vHalf(h), 0.35);
     const S = L.who.skin;
     if (skinV) pf(skinV, S.base, { light: S.light, shade: S.shade, alpha: 0.97, layers: 3, inkW: 0.3, speck: 10 });
     ctx.save();
@@ -310,22 +316,22 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     }
     for (const t0 of [2.3, 3.8, -2.3, -3.8]) {
       const pts: SP[] = [];
-      for (let h = 34; h >= -2; h -= 3.4) pts.push(tsp(t0, h, psi));
+      for (let h = 34; h >= -2; h -= 3.4) pts.push(tsp(P, t0, h, psi));
       for (const run of visRuns(pts)) brush(ctx, run, 0.7, C.shade, 0.16, 0.9);
     }
     const plk: SP[] = [];
-    for (let h = vBot; h >= 24; h -= 2) plk.push(tsp(0.05, h, psi, 0.3));
+    for (let h = vBot; h >= 24; h -= 2) plk.push(tsp(P, 0.05, h, psi, 0.3));
     for (const run of visRuns(plk, 0.05)) brush(ctx, run, 0.35, C.shade, 0.5, 0.6);
     const seam: SP[] = [];
-    for (let h = 40; h >= -8; h -= 3) seam.push(tsp(Math.PI, h, psi, 0.1));
+    for (let h = 40; h >= -8; h -= 3) seam.push(tsp(P, Math.PI, h, psi, 0.1));
     for (const run of visRuns(seam)) brush(ctx, run, 0.3, C.shade, 0.26, 0.9);
     // the yoke seam across the back of the shoulders
     const yoke: SP[] = [];
-    for (let t = 1.6; t <= 4.7; t += 0.25) yoke.push(tsp(t, 34.5, psi, 0.2));
+    for (let t = 1.6; t <= 4.7; t += 0.25) yoke.push(tsp(P, t, 34.5, psi, 0.2));
     for (const run of visRuns(yoke)) brush(ctx, run, 0.3, C.shade, 0.3, 0.9);
     ctx.restore();
     // the shirt collar, open, lying on the shoulders either side of the V
-    const collar = torsoBand(psi, [41.8, 40.6, 39.4, 38.4], (h) => vHalf(h) * 0.9 + 0.1, (h) => TAU - vHalf(h) * 0.9 - 0.1, 0.55);
+    const collar = torsoBand(P, psi, [41.8, 40.6, 39.4, 38.4], (h) => vHalf(h) * 0.9 + 0.1, (h) => TAU - vHalf(h) * 0.9 - 0.1, 0.55);
     if (collar) pf(collar, mix(C.base, C.light, 0.25), { light: C.light, shade: C.shade, alpha: 0.96, layers: 3, inkW: 0.4, speck: 12 });
 
     // the canvas bib apron: a bib up the chest, the pouch across the front, the straps and the ties
@@ -333,7 +339,7 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
     const half = (h: number): number => (h > 22 ? lin([22, 31], [1.05, 0.62], h) : 1.18);
     const apHs: number[] = [];
     for (let h = 31; h >= -10.4; h -= 1.6) apHs.push(h);
-    const apron = torsoBand(psi, apHs, (h) => -half(h), (h) => half(h), 0.55);
+    const apron = torsoBand(P, psi, apHs, (h) => -half(h), (h) => half(h), 0.55);
     if (apron) {
       pf(apron, A.base, { light: A.light, shade: A.shade, alpha: 0.97, layers: 4, amp: 0.025, lightA: 0.28, shadeA: 0.28, inkW: 0.5, speck: 60, grain: 2, grainColor: mix(A.shade, '#000000', 0.2) });
       ctx.save();
@@ -345,19 +351,19 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
         const y = rnd.range(-32, 10);
         brush(ctx, [[x, y], [x + rnd.range(0.6, 1.4), y + rnd.range(-0.15, 0.15)]], 0.2, rnd.chance(0.5) ? A.shade : A.light, 0.22, 0.9);
       }
-      const pouch = torsoBand(psi, [6.5, 4, 1, -2, -5, -8, -10.4], () => -1.22, () => 1.22, 0.9);
+      const pouch = torsoBand(P, psi, [6.5, 4, 1, -2, -5, -8, -10.4], () => -1.22, () => 1.22, 0.9);
       if (pouch) {
         ctx.fillStyle = 'rgba(70,52,30,0.16)';
         tracePoly(ctx, pouch);
         ctx.fill();
         const top: SP[] = [];
-        for (let t = -1.15; t <= 1.16; t += 0.16) top.push(tsp(t, 6.4, psi, 0.95));
+        for (let t = -1.15; t <= 1.16; t += 0.16) top.push(tsp(P, t, 6.4, psi, 0.95));
         for (const run of visRuns(top, 0.05)) {
           brush(ctx, run, 0.55, A.shade, 0.6, 0.6);
           brush(ctx, run.map(([x, y]) => [x, y - 0.8] as Pt), 0.3, A.light, 0.5, 0.6);
         }
         const mid: SP[] = [];
-        for (let h = 6.2; h >= -10; h -= 2) mid.push(tsp(0, h, psi, 0.95));
+        for (let h = 6.2; h >= -10; h -= 2) mid.push(tsp(P, 0, h, psi, 0.95));
         for (const run of visRuns(mid, 0.05)) brush(ctx, run, 0.3, A.shade, 0.45, 0.8);
       }
       ctx.restore();
@@ -367,17 +373,17 @@ function paintTorsoView(L: Look, psi: number, q: number, k: number): Part {
       const st: SP[] = [];
       for (let i = 0; i <= 6; i++) {
         const u = i / 6;
-        st.push(tsp(s * lin([0, 1], [0.62, 1.15], u), 31 + 10.2 * u, psi, 0.7));
+        st.push(tsp(P, s * lin([0, 1], [0.62, 1.15], u), 31 + 10.2 * u, psi, 0.7));
       }
       for (const run of visRuns(st, 0.02)) brush(ctx, run, 0.9, A.base, 0.95, 0.4);
       const back: SP[] = [];
-      for (let i = 0; i <= 6; i++) back.push(tsp(s * (Math.PI - 0.45 * (i / 6)), 41 - 9 * (i / 6), psi, 0.6));
+      for (let i = 0; i <= 6; i++) back.push(tsp(P, s * (Math.PI - 0.45 * (i / 6)), 41 - 9 * (i / 6), psi, 0.6));
       for (const run of visRuns(back, 0.02)) brush(ctx, run, 0.9, A.base, 0.9, 0.4);
     }
     const tie: SP[] = [];
-    for (let t = 1.1; t <= TAU - 1.1; t += 0.12) tie.push(tsp(t, 8.6, psi, 0.75));
+    for (let t = 1.1; t <= TAU - 1.1; t += 0.12) tie.push(tsp(P, t, 8.6, psi, 0.75));
     for (const run of visRuns(tie, 0.02)) brush(ctx, run, 1.0, mix(A.base, A.shade, 0.15), 0.9, 0.2);
-    const knot = tsp(Math.PI, 8.6, psi, 1.0);
+    const knot = tsp(P, Math.PI, 8.6, psi, 1.0);
     if (knot.vis > 0.1) {
       brush(ctx, [[knot.x, knot.y], [knot.x - 1.6, knot.y + 3.6]], 0.8, A.base, 0.9, 0.5);
       brush(ctx, [[knot.x, knot.y], [knot.x + 1.3, knot.y + 4.2]], 0.8, A.base, 0.9, 0.5);
@@ -743,16 +749,17 @@ export function buildPickerSet(id: PickerId, q: number, tick: () => Promise<void
       head,
       scarf,
       boot,
-      upper: arm.upper,
-      fore: arm.fore,
-      upperFar: tinted(arm.upper, cool, 0.3),
-      foreFar: tinted(arm.fore, cool, 0.3),
-      thigh: leg.thigh,
-      shin: leg.shin,
-      thighFar: tinted(leg.thigh, cool, 0.3),
-      shinFar: tinted(leg.shin, cool, 0.3),
-      knee: leg.knee,
-      elbow: arm.elbow,
+      ...limbsFor(who.woman, {
+        upper: arm.upper,
+        upperFar: tinted(arm.upper, cool, 0.3),
+        thigh: leg.thigh,
+        shin: leg.shin,
+        thighFar: tinted(leg.thigh, cool, 0.3),
+        shinFar: tinted(leg.shin, cool, 0.3),
+        knee: leg.knee,
+        elbow: arm.elbow,
+      }),
+      ...foreFor(who.woman, { fore: arm.fore, foreFar: tinted(arm.fore, cool, 0.3) }),
     };
     sets.set(key, s);
     return s;

@@ -26,6 +26,7 @@ import { STRATEGIES, type StrategyId } from '../types';
 import type { Climber, ClimberIntent, CreateClimber } from './climberApi';
 import { PATH_Y, REST, depthScale } from './geom';
 import { DIM, FOREARM, KAPPA, VIEWS } from '../../vine/scene/gardenerDims';
+import { armsOf, type Arms } from '../../shared/cast/shape';
 import { Gait, STANCE, type Foot, type FollowGoal, type GaitGoal } from './climberGait';
 import { LEG, WALK_BOB, WALK_PELVIS_ROLL, WALK_PELVIS_YAW, WALK_SWAY, WALK_THORAX_YAW, cyc, wristSwing } from '../../vine/scene/gardenerWalk';
 import { Mover, Spring1, clamp, hash1, ik3, lerp, lerp3, norm3, softMin, sstep, sstep5, swing3, wrapPi, type IK3Out, type V3 } from '../../vine/scene/gardenerMath';
@@ -148,6 +149,8 @@ class ClimberImpl implements Climber {
   private ankle: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private sUp: V3 = [0, 0, 1];
   private neck: V3 = [0, 0, 100];
+  /** where the arms hang (src/shared/cast/shape.ts) */
+  private readonly arms: Arms;
   private shoulder: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private elbow: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private glove: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
@@ -169,7 +172,9 @@ class ClimberImpl implements Climber {
 
   constructor(id: StrategyId, q: number) {
     this.id = id;
-    this.set = buildClimberSet(id, castFor(STRATEGIES)[id], q);
+    const who = castFor(STRATEGIES)[id];
+    this.arms = armsOf(who.woman);
+    this.set = buildClimberSet(id, who, q);
     this.seed = id === 'snowball' ? 11 : 23;
     const sp = IDLE_SPOT[id];
     const yaw = id === 'snowball' ? 1.15 : PI - 1.15;
@@ -853,8 +858,8 @@ class ClimberImpl implements Climber {
     const along = (a: number, b: number, h: number): V3 => [hipC[0] + fTp[0] * a + lT[0] * b + sUp[0] * h, hipC[1] + fTp[1] * a + lT[1] * b + sUp[1] * h, hipC[2] + fTp[2] * a + sUp[2] * h];
     this.neck = along(0, 0, DIM.TORSO * br);
     const shC = along(0, 0, DIM.SHOULDER * br);
-    this.shoulder[0] = [shC[0] + lT[0] * DIM.SHW, shC[1] + lT[1] * DIM.SHW, shC[2]];
-    this.shoulder[1] = [shC[0] - lT[0] * DIM.SHW, shC[1] - lT[1] * DIM.SHW, shC[2]];
+    this.shoulder[0] = [shC[0] + lT[0] * this.arms.shw, shC[1] + lT[1] * this.arms.shw, shC[2]];
+    this.shoulder[1] = [shC[0] - lT[0] * this.arms.shw, shC[1] - lT[1] * this.arms.shw, shC[2]];
     const sh0 = this.shoulder[0];
     const sh1 = this.shoulder[1];
     // ----- the arms: a target for each mitten, blended from a free swing by what the hands are doing
@@ -876,7 +881,7 @@ class ClimberImpl implements Climber {
       const sg = i === 0 ? 1 : -1;
       const sh = this.shoulder[i]!;
       const b = beta + lean * 0.3;
-      return [sh[0] + fT[0] * (Math.sin(b) * ARM + bias) + lT[0] * sg * 2.2, sh[1] + fT[1] * (Math.sin(b) * ARM + bias) + lT[1] * sg * 2.2, sh[2] - Math.cos(b) * ARM];
+      return [sh[0] + fT[0] * (Math.sin(b) * ARM + bias) + lT[0] * sg * (2.2 + this.arms.out), sh[1] + fT[1] * (Math.sin(b) * ARM + bias) + lT[1] * sg * (2.2 + this.arms.out), sh[2] - Math.cos(b) * ARM];
     };
     let gN = hang(0, betaN, 3.2);
     let gF = hang(1, betaF, 2.2);

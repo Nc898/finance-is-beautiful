@@ -17,6 +17,7 @@
  * to sit. Every one of these moves along its own eased path, so a director changing its mind never snaps anything.
  */
 import { DIM, FOREARM, KAPPA, VIEWS } from '../../vine/scene/gardenerDims';
+import { armsOf, type Arms } from '../../shared/cast/shape';
 import { Gait, STANCE, type GaitGoal } from '../../snow/scene/climberGait';
 import { LEG, WALK_BOB, WALK_PELVIS_ROLL, WALK_PELVIS_YAW, WALK_SWAY, WALK_THORAX_YAW, cyc, wristSwing } from '../../vine/scene/gardenerWalk';
 import { Mover, Spring1, clamp, hash1, ik3, lerp, lerp3, norm3, softMin, sstep, sstep5, swing3, wrapPi, type IK3Out, type V3 } from '../../vine/scene/gardenerMath';
@@ -123,6 +124,8 @@ export class Figure {
   private fTp: V3 = [1, 0, 0];
   private lT: V3 = [0, 1, 0];
   private neck: V3 = [0, 0, 100];
+  /** where the arms hang (src/shared/cast/shape.ts) */
+  private readonly arms: Arms;
   private shoulder: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private elbow: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private glove: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
@@ -139,8 +142,9 @@ export class Figure {
   private readonly cache = new Cached();
   private gen = 0;
 
-  constructor(id: FisherId, x: number, y: number, yaw: number, seed: number, scaleAt: (y: number) => number) {
+  constructor(id: FisherId, woman: boolean, x: number, y: number, yaw: number, seed: number, scaleAt: (y: number) => number) {
     this.id = id;
+    this.arms = armsOf(woman);
     this.seed = seed;
     this.scaleAt = scaleAt;
     this.gait = new Gait(x * GS, (y / KAPPA) * GS, yaw);
@@ -526,7 +530,7 @@ export class Figure {
     // a hunch sinks the head into the collar and brings the shoulders up and in
     this.neck = along(0.8 * hunch, 0, (DIM.TORSO - 3.2 * hunch) * br);
     const shC = along(0, 0, (DIM.SHOULDER + 1.2 * hunch) * br);
-    const shw = DIM.SHW - 0.8 * hunch;
+    const shw = this.arms.shw - 0.8 * hunch;
     this.shoulder[0] = [shC[0] + lT[0] * shw, shC[1] + lT[1] * shw, shC[2]];
     this.shoulder[1] = [shC[0] - lT[0] * shw, shC[1] - lT[1] * shw, shC[2]];
     const sh0 = this.shoulder[0];
@@ -547,7 +551,7 @@ export class Figure {
       const sg = i === 0 ? 1 : -1;
       const sh = this.shoulder[i]!;
       const b = beta + lean * 0.3;
-      const out = 2.2 - 1.6 * hunch;
+      const out = 2.2 - 1.6 * hunch + this.arms.out;
       return [sh[0] + fT[0] * (Math.sin(b) * ARM + bias) + lT[0] * sg * out, sh[1] + fT[1] * (Math.sin(b) * ARM + bias) + lT[1] * sg * out, sh[2] - Math.cos(b) * ARM];
     };
     let gN = hang(0, this.swingN.x, 3.2 + 2 * hunch);

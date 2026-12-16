@@ -22,6 +22,7 @@ import { PLANS, type PlanId } from '../types';
 import type { CreateGardener, Gardener, GardenerIntent } from './gardenerApi';
 import { BENCH, GROUND_Y, PATH_Y, PILE, REACH_SIDE, depthScale } from './geom';
 import { DIM, ELBOW_CUT, FOREARM, KAPPA, RAKE, SEAT_HIP, VIEWS } from './gardenerDims';
+import { armsOf, type Arms } from '../../shared/cast/shape';
 import { buildGardenerSet, type Part, type Sprites } from './gardenerArt';
 import { Gait, STANCE, type Foot, type GaitGoal } from './gardenerGait';
 import { LEG, WALK_BOB, WALK_PELVIS_ROLL, WALK_PELVIS_YAW, WALK_SWAY, WALK_THORAX_YAW, cyc, walkStyle, wristSwing } from './gardenerWalk';
@@ -262,6 +263,8 @@ class GardenerImpl implements Gardener {
   private ankle: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private sUp: V3 = [0, 0, 1];
   private neck: V3 = [0, 0, 100];
+  /** where the arms hang (src/shared/cast/shape.ts) */
+  private readonly arms: Arms;
   private shoulder: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private elbow: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
   private glove: [V3, V3] = [[0, 0, 0], [0, 0, 0]];
@@ -292,7 +295,9 @@ class GardenerImpl implements Gardener {
 
   constructor(id: PlanId, q: number) {
     this.id = id;
-    this.set = buildGardenerSet(id, castFor(PLANS)[id], q);
+    const who = castFor(PLANS)[id];
+    this.arms = armsOf(who.woman);
+    this.set = buildGardenerSet(id, who, q);
     this.seed = id === 'minimum' ? 11 : 23;
     const hx = id === 'minimum' ? 150 : 850;
     this.gait = new Gait(hx, PATH_Y / KAPPA, idleYaw(id));
@@ -1271,8 +1276,8 @@ class GardenerImpl implements Gardener {
     const along = (a: number, b: number, h: number): V3 => [hipC[0] + fTp[0] * a + lT[0] * b + sUp[0] * h, hipC[1] + fTp[1] * a + lT[1] * b + sUp[1] * h, hipC[2] + fTp[2] * a + sUp[2] * h];
     this.neck = along(0, 0, DIM.TORSO * br);
     const shC = along(0, 0, DIM.SHOULDER * br);
-    this.shoulder[0] = [shC[0] + lT[0] * DIM.SHW, shC[1] + lT[1] * DIM.SHW, shC[2]];
-    this.shoulder[1] = [shC[0] - lT[0] * DIM.SHW, shC[1] - lT[1] * DIM.SHW, shC[2]];
+    this.shoulder[0] = [shC[0] + lT[0] * this.arms.shw, shC[1] + lT[1] * this.arms.shw, shC[2]];
+    this.shoulder[1] = [shC[0] - lT[0] * this.arms.shw, shC[1] - lT[1] * this.arms.shw, shC[2]];
     const sh0 = this.shoulder[0];
     const sh1 = this.shoulder[1];
     // ----- the arms: a target for each glove, blended from a free swing by what the hands are doing
@@ -1300,7 +1305,7 @@ class GardenerImpl implements Gardener {
       const sg = i === 0 ? 1 : -1;
       const sh = this.shoulder[i]!;
       const b = beta + lean * 0.3;
-      return [sh[0] + fT[0] * (Math.sin(b) * ARM + bias) + lT[0] * sg * 1.2, sh[1] + fT[1] * (Math.sin(b) * ARM + bias) + lT[1] * sg * 1.2, sh[2] - Math.cos(b) * ARM];
+      return [sh[0] + fT[0] * (Math.sin(b) * ARM + bias) + lT[0] * sg * (1.2 + this.arms.out), sh[1] + fT[1] * (Math.sin(b) * ARM + bias) + lT[1] * sg * (1.2 + this.arms.out), sh[2] - Math.cos(b) * ARM];
     };
     let gN = hang(0, betaN, 3.2 + 3 * carryK);
     let gF = hang(1, betaF, 2.2);
