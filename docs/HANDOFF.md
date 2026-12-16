@@ -139,7 +139,7 @@ while the page is busy painting. A new page needs its own entry there (`tests/i1
    site can identify the graphics card and cut the draw calls on integrated GPUs. Start by measuring
    (`--force_low_power_gpu`, TESTING.md), then propose what to drop (fewer boats drawn in full, cheaper waves) before
    building.
-2. **Bread and Butter, touched up on the branch `bread-touch-ups` (2026-12-15), not yet approved:** the intro, the page
+2. **Bread and Butter, touched up (2026-12-15; the owner asked for it to go live):** the intro, the page
    description, the picture's spoken description and the Spanish no longer speak of a chalkboard (the owner picked the
    intro's line; the Spanish needs a fluent reader). The grocer has a shaped shoulder and folds in his sleeve, a nose
    that shows, four hand shapes (at ease, flat, gripping, pointing), and eyes, brows and nose line inked at the exact

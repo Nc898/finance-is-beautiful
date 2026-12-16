@@ -68,7 +68,8 @@ Development pages: `cast-test.html` (every head, every side), `cast-figures-test
 Status (2026-12-15): he approved the twelve ("Yes, use them"), saw them in the demos, and asked for them to go live
 ("Yes, push both", with the river's phone labels).
 
-The women's build was his request the same day ("change the body shape for women"). Not yet approved or live.
+The women's build was his request the same day ("change the body shape for women"). He asked for it to go live with the Bread and Butter touch-ups and the faster
+loading ("Yes, all three").
 
 Known weak points: Priya's plait shows a faint double near its tip at some angles when zoomed in; at some angles the far
 forearm is cut in a hard step where it passes behind the body (women and men alike).
