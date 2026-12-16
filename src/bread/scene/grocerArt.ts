@@ -36,6 +36,10 @@ export interface Part {
   h: number;
 }
 
+/** a hand at ease, laid flat on the counter, closed on what it holds, and pointing (a key of the till) */
+export const HAND_SHAPES = ['ease', 'flat', 'grip', 'point'] as const;
+export type HandShape = (typeof HAND_SHAPES)[number];
+
 export interface GrocerSprites {
   torso: Part[];
   head: Part[];
@@ -43,8 +47,11 @@ export interface GrocerSprites {
   drape: Part[];
   boot: Part[];
   upper: Part;
-  /** the forearm and hand, for his right hand and his left (the thumb on its own side) */
+  /** the bare forearm to the wrist, his right and his left */
   fore: [Part, Part];
+  /** the hand in each of its shapes, his right and his left (the thumb on its own side), laid over the forearm */
+  hand: Record<HandShape, [Part, Part]>;
+  handFar: Record<HandShape, [Part, Part]>;
   upperFar: Part;
   foreFar: [Part, Part];
   thigh: Part;
@@ -52,7 +59,6 @@ export interface GrocerSprites {
   thighFar: Part;
   shinFar: Part;
   knee: Part;
-  elbow: Part;
   /** the tea towel bunched in the hand (pivot at its middle, about 9 units across) */
   wad: Part;
 }
@@ -847,39 +853,86 @@ function fold(ctx: CanvasRenderingContext2D, pts: Pt[], w: number, shade: string
   brush(ctx, pts.map(([x, y]) => [x - off * 0.3, y - off] as Pt), w * 0.8, light, 0.32 * a, 0.9);
 }
 
+/** the fingers, from the first (by the thumb) to the little one: where each leaves the knuckles, its width, and for
+ *  each shape the way it points (radians, away from the thumb) and how much of its three joints we see */
+const FINGERS = [
+  { y: -1.95, w: 1.38, ease: [0.02, 2.35, 1.6, 0.8], flat: [-0.2, 2.2, 1.6, 1.25], point: [-0.02, 2.5, 2.0, 1.5], grip: 2.15 },
+  { y: -0.62, w: 1.4, ease: [0.0, 2.55, 1.8, 0.85], flat: [-0.05, 2.4, 1.8, 1.35], point: null, grip: 2.35 },
+  { y: 0.66, w: 1.32, ease: [0.01, 2.4, 1.6, 0.8], flat: [0.1, 2.25, 1.65, 1.25], point: null, grip: 2.1 },
+  { y: 1.85, w: 1.14, ease: [0.04, 1.9, 1.25, 0.7], flat: [0.29, 1.75, 1.25, 1.05], point: null, grip: 1.65 },
+] as const;
+
+/** how far the pointing finger's tip is past the grip along the arm, and to the side (rig units; -1 his right hand) */
+export const POINT_TIP = { along: 5.9, side: 1.95 };
+
 /**
- * A working hand, half closed, seen from its back: the back of the hand from the wrist to the knuckles, its tendons,
- * four fingers with their first joints over the knuckles and the rest curled under, and the thumb along the near
- * side wrapping toward the first finger. The grip (where the chalk, the towel and the pieces sit) is at x0 + 6.6,
- * under the knuckles. `th` is the side of the thumb (-1: the sprite's -y, his right hand; +1 his left).
+ * A working hand, seen from its back: the back of the hand from the wrist to the knuckles, its tendons, four fingers
+ * and the thumb along the near side. The grip (where the towel and the pieces sit) is at x0 + 6.6, under the knuckles.
+ * `th` is the side of the thumb (-1: the sprite's -y, his right hand; +1 his left).
  */
-function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, S: Pig, th: number): void {
+function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, S: Pig, th: number, shape: HandShape): void {
   const so: FormOpts = { flip: false, light: S.light, shade: S.shade, alpha: 0.98, layers: 2, lightA: 0.28, shadeA: 0.24, inkW: 0, ink0: true, speck: 3, pool: 0.5 };
   const Y = (y: number): number => y * -th;
   const warm = mix(S.base, '#D27A62', 0.16);
-  // the fingers side by side from the first (by the thumb) to the little one: each its first joint lying forward
-  // from the knuckle, then bent at the second joint and curling under, its end turned away into shade
-  const fingers = [
-    { y: -1.95, len: 2.15, w: 1.38 },
-    { y: -0.62, len: 2.35, w: 1.4 },
-    { y: 0.66, len: 2.1, w: 1.32 },
-    { y: 1.85, len: 1.65, w: 1.14 },
-  ];
+  const fingers = FINGERS;
   const kx = (y: number): number => x0 + 6.85 - 0.3 * (y + 1.95);
+  /** a finger laid out from its knuckle: its joints one after another, the last first, so each lies over the next */
+  const laid = (f: (typeof FINGERS)[number], [ang, ...len]: readonly [number, number, number, number], curl: readonly [number, number, number], nail: boolean): void => {
+    const k = kx(f.y);
+    const c = Math.cos(ang);
+    const n = Math.sin(ang);
+    const at = (u: number, v: number): Pt => [k + u * c - v * n, Y(f.y + u * n + v * c)];
+    const ends = [0, len[0], len[0] + len[1], len[0] + len[1] + len[2]];
+    const ws = [f.w / 2, f.w * 0.48, f.w * 0.44, f.w * 0.36];
+    for (let j = 2; j >= 0; j--) {
+      const a = ends[j]! - (j === 0 ? 0.8 : 0.35);
+      const b = ends[j + 1]!;
+      const wa = ws[j]!;
+      const wb = ws[j + 1]!;
+      const round = j === 2 ? 0.32 : 0.2;
+      const seg = smoothPoly([at(a, -wa), at((a + b) / 2, -(wa + wb) * 0.515), at(b - 0.15, -wb * 0.96), at(b + round, 0), at(b - 0.15, wb * 0.96), at((a + b) / 2, (wa + wb) * 0.515), at(a, wa)], 3, true);
+      paintForm(ctx, seg, mix(warm, S.shade, curl[j]!), rnd, { ...so, lightA: 0.28 * (1 - curl[j]!) });
+      brush(ctx, [at(a + 0.4, -0.1), at(b - 0.35, -0.1)], 0.36, S.light, 0.3 * (1 - curl[j]! * 1.6), 0.9);
+      // the creases over the joint
+      if (j < 2) brush(ctx, [at(b - 0.08, -wb * 0.75), at(b + 0.12, 0), at(b - 0.08, wb * 0.75)], 0.13, '#6A3428', 0.5, 0.8);
+    }
+    const L = ends[3]!;
+    if (nail) {
+      ctx.fillStyle = 'rgba(242,206,190,0.75)';
+      tracePoly(ctx, smoothPoly([at(L - 0.75, -ws[3]! * 0.6), at(L + 0.05, -ws[3]! * 0.55), at(L + 0.18, 0), at(L + 0.05, ws[3]! * 0.55), at(L - 0.75, ws[3]! * 0.6)], 3, true));
+      ctx.fill();
+      brush(ctx, [at(L - 0.78, -ws[3]! * 0.5), at(L - 0.86, 0), at(L - 0.78, ws[3]! * 0.5)], 0.09, '#6A3428', 0.45, 0.6);
+    }
+    inkLine(ctx, [at(-0.2, f.w * 0.49), at(ends[1]!, ws[1]!), at(ends[2]!, ws[2]!), at(L, ws[3]! * 0.8), at(L + 0.3, 0)], rnd, 0.14, 0.6);
+    inkLine(ctx, [at(0.6, -f.w * 0.5), at(ends[1]!, -ws[1]!), at(ends[2]!, -ws[2]!), at(L, -ws[3]! * 0.8)], rnd, 0.1, 0.35);
+  };
   for (const f of fingers.slice().reverse()) {
+    if (shape === 'ease') {
+      laid(f, f.ease, [0, 0.16, 0.34], false);
+      continue;
+    }
+    if (shape === 'flat') {
+      laid(f, f.flat, [0, 0.03, 0.06], true);
+      continue;
+    }
+    if (shape === 'point' && f.point) {
+      laid(f, f.point, [0, 0.02, 0.04], true);
+      continue;
+    }
+    // closed: the first joint lying forward from the knuckle, then bent at the second and curling under, its end turned
+    // away into shade
     const k = kx(f.y);
     const y = Y(f.y);
     const hw = f.w / 2;
-    const e = k + f.len;
-    // the curled middle joint: a short rounded band beyond the bend, darker
+    const e = k + f.grip;
     const curl = smoothPoly([[e - 0.3, y - hw * 0.95], [e + 0.6, y - hw * 0.85], [e + 1.0, y], [e + 0.6, y + hw * 0.85], [e - 0.3, y + hw * 0.95]], 3, true);
     paintForm(ctx, curl, mix(warm, S.shade, 0.32), rnd, { ...so, lightA: 0.12 });
-    const prox = smoothPoly([[k - 0.8, y - hw], [k + f.len * 0.5, y - hw * 1.03], [e, y - hw * 0.94], [e + 0.2, y], [e, y + hw * 0.94], [k + f.len * 0.5, y + hw], [k - 0.8, y + hw]], 3, true);
+    const prox = smoothPoly([[k - 0.8, y - hw], [k + f.grip * 0.5, y - hw * 1.03], [e, y - hw * 0.94], [e + 0.2, y], [e, y + hw * 0.94], [k + f.grip * 0.5, y + hw], [k - 0.8, y + hw]], 3, true);
     paintForm(ctx, prox, warm, rnd, so);
     // the bend's crease, the light along the finger's back, the shade where it meets the next
     brush(ctx, [[e - 0.1, y - hw * 0.8], [e + 0.12, y], [e - 0.1, y + hw * 0.8]], 0.14, '#6A3428', 0.6, 0.8);
     brush(ctx, [[k + 0.1, Y(f.y - 0.12)], [e - 0.4, Y(f.y - 0.1)]], 0.38, S.light, 0.32, 0.9);
-    inkLine(ctx, [[k - 0.3, y + hw * th * 0.98], [k + f.len * 0.55, y + hw * th], [e + 0.3, y + hw * th * 0.7], [e + 0.95, y + hw * th * 0.1]], rnd, 0.14, 0.6);
+    inkLine(ctx, [[k - 0.3, y + hw * th * 0.98], [k + f.grip * 0.55, y + hw * th], [e + 0.3, y + hw * th * 0.7], [e + 0.95, y + hw * th * 0.1]], rnd, 0.14, 0.6);
   }
   // the back of the hand: narrow at the wrist, spreading to the row of knuckles
   const back = smoothPoly([[x0 - 0.8, Y(-2.1)], [x0 + 2.4, Y(-2.6)], [kx(-1.95) + 0.2, Y(-2.65)], [kx(-0.62) + 0.35, Y(-1.3)], [kx(0.66) + 0.3, Y(0.0)], [kx(1.85) + 0.15, Y(1.2)], [kx(1.85) - 0.1, Y(2.45)], [x0 + 3.2, Y(2.6)], [x0 - 0.8, Y(2.15)]], 3, true);
@@ -909,20 +962,31 @@ function paintHand(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, S: Pig,
     ctx.ellipse(k - 0.3, Y(f.y - 0.15), 0.32, f.w * 0.2, 0, 0, TAU);
     ctx.fill();
   }
-  // the thumb, along the near side: the ball of it at the wrist, its tip tucked against the first finger, its nail
-  const tp: Array<[number, number]> = [[x0 + 0.3, -2.2], [x0 + 2.6, -3.45], [x0 + 4.8, -3.75], [x0 + 6.8, -3.45], [x0 + 8.35, -2.8], [x0 + 8.1, -2.2], [x0 + 6.3, -2.3], [x0 + 3.9, -2.15], [x0 + 1.3, -1.5]];
-  const thumb = smoothPoly(tp.map(([x, y]) => [x, Y(y)] as Pt), 3, true);
+  // the thumb, along the near side: the ball of it at the wrist; its tip tucked against the first finger as the hand
+  // closes, lying loose beside it at ease, and spread on the counter. (turned about its root, a little longer open)
+  const open = shape === 'flat' ? 0.5 : shape === 'ease' ? 0.12 : 0;
+  const turnT = (x: number, y: number): [number, number] => {
+    const u = x - (x0 + 1.2);
+    const v = y + 2.0;
+    const t = open * ss(u / 4.5);
+    return [x0 + 1.2 + u * Math.cos(t) + v * Math.sin(t), -2.0 - u * Math.sin(t) + v * Math.cos(t)];
+  };
+  const T = (x: number, y: number): Pt => {
+    const p = turnT(x0 + x, y);
+    return [p[0], Y(p[1])];
+  };
+  const tp: Pt[] = [T(0.3, -2.2), T(2.6, -3.45), T(4.8, -3.75), T(6.8, -3.45), T(8.35, -2.8), T(8.1, -2.2), T(6.3, -2.3), T(3.9, -2.15), T(1.3, -1.5)];
+  const thumb = smoothPoly(tp, 3, true);
   paintForm(ctx, thumb, mix(warm, '#D88870', 0.06), rnd, so);
-  brush(ctx, [[x0 + 2.2, Y(-2.95)], [x0 + 4.8, Y(-3.2)], [x0 + 6.6, Y(-3.0)]], 0.5, S.light, 0.3, 0.9);
-  brush(ctx, [[x0 + 2.0, Y(-2.0)], [x0 + 4.4, Y(-2.3)], [x0 + 6.4, Y(-2.45)]], 0.35, S.shade, 0.25, 0.9);
-  brush(ctx, [[x0 + 5.6, Y(-3.6)], [x0 + 5.8, Y(-2.9)], [x0 + 5.6, Y(-2.35)]], 0.12, '#6A3428', 0.5, 0.8);
-  const nail = smoothPoly([[x0 + 6.8, Y(-3.15)], [x0 + 7.95, Y(-2.9)], [x0 + 8.05, Y(-2.45)], [x0 + 6.9, Y(-2.55)]], 3, true);
+  brush(ctx, [T(2.2, -2.95), T(4.8, -3.2), T(6.6, -3.0)], 0.5, S.light, 0.3, 0.9);
+  brush(ctx, [T(2.0, -2.0), T(4.4, -2.3), T(6.4, -2.45)], 0.35, S.shade, 0.25, 0.9);
+  brush(ctx, [T(5.6, -3.6), T(5.8, -2.9), T(5.6, -2.35)], 0.12, '#6A3428', 0.5, 0.8);
   ctx.fillStyle = 'rgba(238,198,182,0.7)';
-  tracePoly(ctx, nail);
+  tracePoly(ctx, smoothPoly([T(6.8, -3.15), T(7.95, -2.9), T(8.05, -2.45), T(6.9, -2.55)], 3, true));
   ctx.fill();
-  brush(ctx, [[x0 + 6.8, Y(-3.1)], [x0 + 6.85, Y(-2.6)]], 0.1, '#6A3428', 0.45, 0.5);
-  inkLine(ctx, tp.slice(0, 6).map(([x, y]) => [x, Y(y)] as Pt), rnd, 0.17, 0.62);
-  inkLine(ctx, tp.slice(5).map(([x, y]) => [x, Y(y)] as Pt), rnd, 0.12, 0.45);
+  brush(ctx, [T(6.8, -3.1), T(6.85, -2.6)], 0.1, '#6A3428', 0.45, 0.5);
+  inkLine(ctx, tp.slice(0, 6), rnd, 0.17, 0.62);
+  inkLine(ctx, tp.slice(5), rnd, 0.12, 0.45);
   // the back of the hand's far edge in ink, broken
   inkLine(ctx, [[x0 + 0.8, Y(2.2)], [x0 + 3.2, Y(2.6)], [kx(1.85) - 0.1, Y(2.45)]], rnd, 0.17, 0.6);
 }
@@ -945,37 +1009,51 @@ function sleeveStripes(ctx: CanvasRenderingContext2D, rnd: Rand, x0: number, x1:
   }
 }
 
-function paintArm(q: number): { upper: Part; fore: [Part, Part]; elbow: Part } {
+function paintArm(q: number): { upper: Part; fore: [Part, Part]; hand: Record<HandShape, [Part, Part]> } {
   const rnd = new Rand(6540);
   const sleeve = SHIRT;
   const SK = HEAD_SKIN;
-  const so: FormOpts = { flip: false, light: sleeve.light, shade: sleeve.shade, alpha: 0.97, layers: 4, lightA: 0.3, shadeA: 0.26, inkW: 0, ink0: true, speck: 14, pool: 0.6 };
+  const so: FormOpts = { flip: false, light: sleeve.light, shade: sleeve.shade, alpha: 0.97, layers: 4, lightA: 0.24, shadeA: 0.36, inkW: 0, ink0: true, speck: 14, pool: 0.6 };
   const upper = part(36, 16, 6, 8, q, (ctx) => {
     // the shirtsleeve from the shoulder down the arm, slim, to the cuff rolled twice above the elbow
-    const xs = [-1.5, 3, 8, 13, 17, 19.8];
-    const ws = [8.4, 8.2, 7.7, 7.2, 7.0, 7.3];
-    const bow = [0, 0.15, 0.25, 0.2, 0.1, 0.05];
+    // (narrow where it leaves the shoulder: a round end stood up beside the collar like a knob)
+    const xs = [-1.4, 0.4, 2.6, 5.5, 9, 13, 17, 19.8];
+    const ws = [3.4, 5.9, 7.3, 7.9, 7.7, 7.3, 7.0, 7.3];
+    const bow = [0, 0.05, 0.1, 0.2, 0.25, 0.2, 0.1, 0.05];
     const p = profile(xs, ws, bow, 0.3, 0.1);
     paintForm(ctx, p, sleeve.base, rnd, so);
     ctx.save();
     tracePoly(ctx, p);
     ctx.clip();
-    // the cylinder's light along the top, its shade along the underside
-    brush(ctx, [[-1, -2.2], [8, -2.3], [19, -1.8]], 2.0, sleeve.light, 0.3, 0.9);
-    brush(ctx, [[0, 3.1], [9, 3.0], [19, 2.6]], 1.6, sleeve.shade, 0.24, 0.9);
-    sleeveStripes(ctx, rnd, -1.5, 19.6, (x) => lin(xs, ws, x), 11);
-    // the folds: the cloth pushed up into soft diagonal folds above the roll, a long fold down the underside, the
-    // drag of the armhole at the shoulder
+    // the cloth's washes: the lamps' warmth over the top, a cool shade wrapping the underside, deeper into the armhole
+    // and above the roll, a few blooms where it dried unevenly
+    for (const [x, y, rx, ry, col, al] of [[9, -2.2, 9, 1.7, '#E8C88E', 0.2], [10, 3.2, 10, 1.9, '#6E7284', 0.34], [0.2, 0.8, 2.6, 3.4, '#6A665C', 0.4], [16.6, 1.2, 2.8, 3.0, '#7A7668', 0.3], [6.5, 0.7, 2.4, 1.3, '#A8A290', 0.26], [12.2, -0.4, 1.9, 1.1, '#B4A88C', 0.24]] as const) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, rgbaHex(col, al));
+      g.addColorStop(0.6, rgbaHex(col, al * 0.6));
+      g.addColorStop(1, rgbaHex(col, 0));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(rx, ry);
+      ctx.fillStyle = g;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+    brush(ctx, [[2, -2.3], [8, -2.5], [18, -2.0]], 1.3, sleeve.light, 0.3, 0.9);
+    sleeveStripes(ctx, rnd, -0.6, 19.6, (x) => lin(xs, ws, x), 11);
+    // the folds: the drag from the armhole down across the arm, the cloth pushed up in soft uneven folds above the
+    // roll, all leaning one way (mirrored pairs read as a chevron)
     const folds: Array<[Pt[], number, number]> = [
-      [[[12.5, -3.3], [14.6, -1.9], [16.3, -0.2], [17.4, 1.2]], 0.6, 1],
-      [[[14.5, 3.4], [16.0, 2.0], [17.7, 0.3]], 0.55, 0.9],
-      [[[16.3, -3.4], [17.3, -2.4], [18.0, -1.1]], 0.45, 0.9],
-      [[[9.5, 3.3], [12.0, 2.3], [14.4, 1.4]], 0.5, 0.6],
-      [[[6.5, -3.1], [8.6, -2.0], [10.2, -1.6]], 0.4, 0.45],
-      [[[-0.5, -2.7], [2.0, -1.8], [4.5, -1.3]], 0.45, 0.6],
+      [[[0.6, -1.9], [3.4, -1.5], [6.6, -0.2], [9.2, 1.5]], 0.5, 0.75],
+      [[[1.0, 0.4], [3.2, 1.1], [5.4, 2.4]], 0.5, 0.7],
+      [[[8.8, -2.9], [11.2, -1.9], [13.4, 0.1], [14.6, 2.4]], 0.5, 0.75],
+      [[[12.6, -3.2], [14.6, -2.0], [16.2, 0.0], [17.0, 2.6]], 0.62, 1.05],
+      [[[15.6, -3.3], [16.9, -1.8], [17.8, 0.4]], 0.5, 0.9],
+      [[[11.4, 1.7], [13.0, 2.6], [15.0, 3.1]], 0.42, 0.6],
     ];
-    for (const [pts, w, a] of folds) fold(ctx, pts, w, sleeve.shade, sleeve.light, a * 1.2);
-    fold(ctx, [[1, 2.6], [6, 3.0], [11, 2.8]], 0.7, sleeve.shade, sleeve.light, 0.7, -0.4);
+    for (const [pts, w, a] of folds) fold(ctx, pts, w, sleeve.shade, sleeve.light, a * 1.25);
+    // the armhole's seam
+    brush(ctx, [[1.7, -3.0], [2.2, -1.2], [2.2, 1.0], [1.7, 2.9]], 0.2, '#5E5A50', 0.4, 0.8);
     ctx.restore();
     const [top, bot] = sides(xs, ws, bow);
     inkLine(ctx, top, rnd, 0.32, 0.5);
@@ -1033,16 +1111,14 @@ function paintArm(q: number): { upper: Part; fore: [Part, Part]; elbow: Part } {
     inkLine(ctx, bot, rnd, 0.32, 0.58);
     // (the elbow end fades into the arm above it, under the roll: no seam at the joint)
     fadeEnd(ctx, -3.4, -1.0);
-    paintHand(ctx, rnd, 20.4, SK, th);
   }, 0.35, th < 0 ? 282 : 284);
-  const elbow = part(14, 14, 7, 7, q, (ctx) => {
-    // the bare elbow where the forearm turns toward us: a soft round of skin, the point of the bone
-    const c: Pt[] = [];
-    for (let i = 0; i < 12; i++) c.push([3.4 * Math.cos((i / 12) * TAU), 3.2 * Math.sin((i / 12) * TAU)]);
-    paintForm(ctx, smoothPoly(c, 2, true), SK.base, rnd, { flip: false, light: SK.light, shade: SK.shade, alpha: 0.97, layers: 2, inkW: 0, ink0: true, speck: 3, pool: 0.3 });
-    brush(ctx, [[-1.6, 0.6], [0, 1.2], [1.6, 0.6]], 0.2, SK.shade, 0.35, 0.8);
-  }, 0.3, 283);
-  return { upper, fore: [fore(-1), fore(1)], elbow };
+  const hand = {} as Record<HandShape, [Part, Part]>;
+  // (each from a seed of its own, on the forearm's pivot, the canvas only round the hand)
+  HAND_SHAPES.forEach((sh, i) => {
+    const one = (th: number): Part => part(22, 20, -15, 10, q, (c) => paintHand(c, new Rand(6570 + i * 2 + (th < 0 ? 0 : 1)), 20.4, SK, th, sh), 0.35, 290 + i);
+    hand[sh] = [one(-1), one(1)];
+  });
+  return { upper, fore: [fore(-1), fore(1)], hand };
 }
 
 function paintLeg(q: number): { thigh: Part; shin: Part; knee: Part } {
@@ -1181,6 +1257,8 @@ export function buildGrocerSet(q: number, tick: () => Promise<void>, check: () =
       boot,
       upper: arm.upper,
       fore: arm.fore,
+      hand: arm.hand,
+      handFar: Object.fromEntries(HAND_SHAPES.map((sh) => [sh, arm.hand[sh].map((p) => tinted(p, cool, 0.28))])) as Record<HandShape, [Part, Part]>,
       upperFar: tinted(arm.upper, cool, 0.28),
       foreFar: [tinted(arm.fore[0], cool, 0.28), tinted(arm.fore[1], cool, 0.28)],
       thigh: leg.thigh,
@@ -1188,7 +1266,6 @@ export function buildGrocerSet(q: number, tick: () => Promise<void>, check: () =
       thighFar: tinted(leg.thigh, cool, 0.28),
       shinFar: tinted(leg.shin, cool, 0.28),
       knee: leg.knee,
-      elbow: arm.elbow,
       wad,
     };
     sets.set(key, s);

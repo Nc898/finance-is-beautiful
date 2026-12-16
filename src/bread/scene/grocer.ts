@@ -29,9 +29,9 @@ import { Mover, clamp, lerp, sstep } from '../../vine/scene/gardenerMath';
 import { COUNTER, GROCER_FLOOR_Y, GROCER_SPOTS, SCALE, TILL } from './geom';
 import type { CreateGrocer, Grocer, GrocerIntent } from './partsApi';
 import { GrocerFigure, UNIT, type W3 } from './grocerFigure';
-import { buildGrocerSet, fillHeadViews } from './grocerArt';
+import { buildGrocerSet, fillHeadViews, type HandShape } from './grocerArt';
 import { BasketArt, layoutBasket, sortPieces, type PieceSpec } from './basket';
-import { CounterFixtures, DRAWER, PAN, TILL_BASE, keyPos, KEY_COLS } from './fixtures';
+import { CounterFixtures, DRAWER, PAN, TILL_BASE, TILL_X0, TILL_X1, keyPos, KEY_COLS } from './fixtures';
 
 const PI = Math.PI;
 const STEP = 1 / 60;
@@ -73,8 +73,14 @@ const RING: Record<ItemKey, [number, number][]> = {
   chicken: [[2, 4]],
   flour: [[1, 5]],
 };
-/** where the point of his finger is against the hand's grip point (world units, screen) */
-const FINGER = { x: 0, y: 3 };
+/** past the till's right end and above the counter: where his hand goes up and down beside the till */
+const CLEAR: W3 = { x: TILL_X1 + 26, y: BACK_D + 13, h: COUNTER_H + 24 };
+/** the shape of a hand for each thing it does (by the first word of its path's name; anything else it grips) */
+const SHAPES: Record<string, HandShape> = { rest: 'flat', panOff: 'flat', drawerIn: 'flat', push: 'flat', drawerOff: 'ease', off: 'ease', raise: 'ease', hover: 'ease', keyHover: 'point', keyTouch: 'point', keyAway: 'point' };
+const shapeFor = (key: string): HandShape => {
+  for (const k in SHAPES) if (key.startsWith(k)) return SHAPES[k]!;
+  return 'grip';
+};
 
 const ease = (t: number): number => sstep(clamp(t, 0, 1));
 const lerpW = (a: W3, b: W3, t: number): W3 => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), h: lerp(a.h, b.h, t) });
@@ -240,6 +246,7 @@ class GrocerImpl implements Grocer {
     this.fig.leanT = 0.05;
     for (const i of [0, 1] as const) {
       this.hands[i].snap(rest[i], 'rest');
+      this.fig.snapShape(i, 'flat');
       this.on[i] = true;
     }
     this.fig.finish();
@@ -302,7 +309,7 @@ class GrocerImpl implements Grocer {
     for (const i of [0, 1] as const) {
       if (!this.overCounter(i)) continue;
       const hw = this.fig.hand(i);
-      if (hw.y < BACK_D + 10) this.blitArm(ctx, i);
+      if (hw.y < BACK_D + 10) this.blitArm(ctx, i, true);
       else over.push(i);
     }
     this.fx.drawScale(ctx);
@@ -317,8 +324,18 @@ class GrocerImpl implements Grocer {
   /* ---------------------------------------------------------------- drawing helpers */
 
   /** his forearm and hand laid again over the counter (never over its front face) */
-  private blitArm(ctx: CanvasRenderingContext2D, i: 0 | 1): void {
+  private blitArm(ctx: CanvasRenderingContext2D, i: 0 | 1, behind = false): void {
     ctx.save();
+    if (behind) {
+      // (at the counter's back edge the till stands in front of it: everything but the till's outline)
+      const b = TILL_BASE;
+      ctx.beginPath();
+      ctx.rect(COUNTER.x0 - 400, -400, 1600, 1600);
+      ctx.moveTo(TILL_X0, b + 1);
+      for (const [x, y] of [[TILL_X0, b - 20], [TILL_X0 + 4, b - 38], [TILL_X0 + 8, b - 38], [TILL_X0 + 8, b - 56], [TILL_X1 - 8, b - 56], [TILL_X1 - 8, b - 38], [TILL_X1 - 4, b - 38], [TILL_X1, b - 20], [TILL_X1, b + 1]] as const) ctx.lineTo(x, y);
+      ctx.closePath();
+      ctx.clip('evenodd');
+    }
     ctx.beginPath();
     ctx.rect(COUNTER.x0 - 40, 0, COUNTER.x1 - COUNTER.x0 + 80, COUNTER.topFront - 0.5);
     ctx.clip();
@@ -331,7 +348,9 @@ class GrocerImpl implements Grocer {
     if (!this.on[i]) return false;
     const hw = this.fig.hand(i);
     const hs = this.fig.handScreen(i);
-    return !(hw.y < BACK_D - 1 || hs.y < COUNTER.topBack - 26 || hs.x < COUNTER.x0 || hs.x > COUNTER.x1 + 10);
+    // (below the top it is still behind the counter, coming up)
+    if (hw.h < COUNTER_H - 1.5) return false;
+    return !(hw.y < BACK_D - 1 || (hw.y < BACK_D + 10 && hs.y < COUNTER.topBack - 26) || hs.x < COUNTER.x0 || hs.x > COUNTER.x1 + 10);
   }
 
   /** the piece in his right hand: its grip under his fingers */
@@ -459,6 +478,7 @@ class GrocerImpl implements Grocer {
     f.wadA = tw;
     f.wad = tw > 0.001 ? { x: 0, y: 1, h: -3 } : null;
     for (const i of [0, 1] as const) {
+      f.handShape(i, this.on[i] ? shapeFor(this.hands[i].key) : 'ease');
       if (this.on[i]) f.hold(i, this.hands[i].step(h), 1, 0.3);
       else f.hold(i, null, 0, 0.36);
     }
@@ -638,6 +658,7 @@ class GrocerImpl implements Grocer {
   /** a piece taken up off the counter by its grip: the hand comes down over it, takes hold, lifts it clear */
   private *takeUp(p: PieceSpec): Gen {
     const look = this.lookAt(p);
+    yield* this.raise(look);
     yield* this.reach0('hover', () => at(p.x, p.base, p.gripH + 14), 0.7, 4, { lean: 0.14, look });
     yield* this.reach0('grip', () => this.gripPt(p), 0.5, 0, { lean: 0.16, look, tol: 0.5 });
     this.onCounter.delete(p.id);
@@ -692,17 +713,25 @@ class GrocerImpl implements Grocer {
 
   /* ---------------------------------------------------------------- the till */
 
+  /** his hand up from his side and clear of the till, round its right end (not up through it) */
+  private *raise(look: { pitch: number; yaw: number }): Gen {
+    const h = this.fig.hand(0);
+    if (h.h > COUNTER_H + 4 || h.x > TILL_X1 + 24) return;
+    yield* this.reach0('raise', () => CLEAR, 0.4, 0, { lean: 0.08, look, tol: 3 });
+  }
+
   /** key one item in: a finger on a key, the key down under it, the price flags popping up (a press or two) */
   private *ring(k: ItemKey): Gen {
     this.tag(`${k}:key`);
     const presses = RING[k];
     const look = { pitch: 0.3, yaw: 0.2 };
+    yield* this.raise(look);
     for (let n = 0; n < presses.length; n++) {
       const [r, c] = presses[n]!;
       const kp = keyPos(r, c);
       const idx = r * KEY_COLS + c;
-      const hover = (): W3 => at(kp.x - FINGER.x, TILL_BASE, TILL_BASE - (kp.y - FINGER.y) + 7);
-      const touch = (): W3 => at(kp.x - FINGER.x, TILL_BASE, TILL_BASE - (kp.y - FINGER.y) - 0.4);
+      const hover = (): W3 => at(kp.x - this.fig.pointTip().x, TILL_BASE, TILL_BASE - (kp.y - this.fig.pointTip().y) + 7);
+      const touch = (): W3 => at(kp.x - this.fig.pointTip().x, TILL_BASE, TILL_BASE - (kp.y - this.fig.pointTip().y) - 0.4);
       yield* this.reach0('keyHover' + k + n, hover, 0.5, 2, { lean: 0.16, look, tol: 0.6 });
       // down onto the key: it goes down under the finger
       let t = 0;
@@ -712,7 +741,7 @@ class GrocerImpl implements Grocer {
         this.look = look;
         t += this.h;
         const hs = this.fig.handScreen(0);
-        const err = Math.hypot(hs.x + FINGER.x - kp.x, hs.y + FINGER.y - kp.y);
+        const err = Math.hypot(hs.x + this.fig.pointTip().x - kp.x, hs.y + this.fig.pointTip().y - kp.y);
         this.contact = { kind: 'key', err };
         if (this.hands[0].done && this.fig.reachErr[0] < 0.6) break;
         if (t > 1.5) break;
@@ -721,7 +750,7 @@ class GrocerImpl implements Grocer {
       this.fx.key(idx, true);
       {
         const hs = this.fig.handScreen(0);
-        this.debug.pressErr = Math.max(this.debug.pressErr, Math.hypot(hs.x + FINGER.x - kp.x, hs.y + FINGER.y - kp.y));
+        this.debug.pressErr = Math.max(this.debug.pressErr, Math.hypot(hs.x + this.fig.pointTip().x - kp.x, hs.y + this.fig.pointTip().y - kp.y));
       }
       if (n === presses.length - 1) this.fx.showFlags();
       let held = 0;
@@ -738,7 +767,7 @@ class GrocerImpl implements Grocer {
     yield* this.reach0('keyAway' + k, () => {
       const [r, c] = presses[presses.length - 1]!;
       const kp = keyPos(r, c);
-      return at(kp.x - FINGER.x, TILL_BASE, TILL_BASE - (kp.y - FINGER.y) + 9);
+      return at(kp.x - this.fig.pointTip().x, TILL_BASE, TILL_BASE - (kp.y - this.fig.pointTip().y) + 9);
     }, 0.4, 0, { lean: 0.14, look, tol: 1 });
   }
 
@@ -800,7 +829,8 @@ class GrocerImpl implements Grocer {
     }
     fx.pushDrawer(0);
     fx.releaseDrawer();
-    yield* this.reach0('drawerOff', () => at(TILL.x + 6, TILL_BASE, TILL_BASE - (DRAWER.top + 9) + 14), 0.5, 0, { lean: 0.12, look, tol: 1 });
+    // (back round the till's end before the hand goes down at his side: let go over it, the arm fell behind the till)
+    yield* this.reach0('drawerOff', () => CLEAR, 0.5, 4, { lean: 0.1, look, tol: 2 });
     this.free(0);
   }
 

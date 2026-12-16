@@ -242,12 +242,6 @@ export function paintHead(ctx: CanvasRenderingContext2D, psi: number, k: number,
   };
   /** visibility of a spot on the face (0 hidden … 1 square on) */
   const faceVis = (s: number, h: number): number => ss((visOf(V0, faceNormal(s, h)) - 0.04) / 0.3);
-  /** a stroke on the face along (s, h) points */
-  const fStroke = (pts: Array<[number, number]>, df: number, w: number, color: string, alpha: number, taper = 0.85): void => {
-    const vis = faceVis(pts[Math.floor(pts.length / 2)]![0], pts[Math.floor(pts.length / 2)]![1]);
-    if (vis < 0.02) return;
-    brush(ctx, pts.map(([s, h]) => P(face(s, h, df))), w, color, alpha * vis, taper);
-  };
 
   /* ---- the grid over the head's surface: points, normals, light, visibility ---- */
   const NT = 44;
@@ -444,106 +438,75 @@ export function paintHead(ctx: CanvasRenderingContext2D, psi: number, k: number,
         z: zOf(es, eh),
         f: () => {
           const a = faceVis(es, eh);
-          // a soft shade under the brow where the eye sits, then the eye itself: a small dark dab, a little crescent
+          // a soft shade under the brow where the eye sits (the eye itself is inked live: headInk)
           const c = begin(cvA);
           softPatch(c, sg * 2.7, 12.55, 1.7, 1.0, '#7A4E58', 0.34 * a, -0.1);
           lay(cvA, 0.6, 'source-atop', 1);
-          ctx.save();
-          ctx.globalAlpha = a;
-          const pts: Pt[] = [];
-          for (let i = 0; i <= 6; i++) {
-            const u = i / 6;
-            pts.push(P(face(es + sg * (u - 0.5) * 1.15, eh + 0.16 * Math.sin(Math.PI * u) - 0.05 * u, -0.4)));
-          }
-          brush(ctx, pts, 0.5, '#2E2220', 0.85, 0.75);
-          const d = P(face(es + sg * 0.05, eh - 0.1, -0.35));
-          ctx.fillStyle = 'rgba(40,28,26,0.75)';
-          ctx.beginPath();
-          ctx.ellipse(d[0], d[1], 0.36 * (0.55 + 0.45 * a), 0.36, 0, 0, TAU);
-          ctx.fill();
-          ctx.restore();
-        },
-      });
-    }
-    // the brow: a soft grey stroke, a few hairs at its inner end
-    if (faceVis(sg * 3, 14.0) > 0.02) {
-      feats.push({
-        z: zOf(sg * 3, 14.1, 0.2),
-        f: () => {
-          const a = faceVis(sg * 3, 14.0);
-          const path: Array<[number, number]> = [[sg * 1.25, 13.7], [sg * 2.4, 14.15], [sg * 3.6, 14.2], [sg * 4.6, 13.85]];
-          fStroke(path, 0.15, 0.7, '#5E564E', 0.6, 0.65);
-          fStroke(path.slice(1).map(([s, h]) => [s, h + 0.14]), 0.2, 0.25, '#B8B0A6', 0.3, 0.8);
-          ctx.save();
-          ctx.globalAlpha = a;
-          for (let i = 0; i < 4; i++) {
-            const s = sg * (1.3 + 0.35 * i);
-            brush(ctx, [P(face(s, 13.6 + 0.12 * i, 0.2)), P(face(s + sg * 0.4, 14.15 + 0.08 * i, 0.25))], 0.14, '#4E463E', 0.5, 0.9);
-          }
-          ctx.restore();
         },
       });
     }
   }
 
-  // the nose: a small rounded shape, a warm shade on the side away from the light and under it
-  const sgLit = V0.cp >= 0 ? -1 : 1; // the side of the nose toward the window's light: his left when he faces right
+  // the nose: a small rounded form, lit down its bridge and on its tip, its far side and underside in warm shade. Its
+  // body only shows past the cheek in a turned view; facing us it is all light and shade, and its line is live (headInk)
+  const side = V0.cp >= 0 ? 1 : -1; // the side away from the window's light
   if (frontVis > -0.6) {
     feats.push({
-      z: proj(V0, [9, 0, 9.5]).z,
+      z: proj(V0, [9, 0, 9.9]).z,
       f: () => {
         const a = ss((frontVis + 0.6) / 0.5);
-        const pts: V[] = [[7.3, 0, 12.6], [8.1, 0, 11.0], [9.1, 0, 9.5], [9.25, 0, 8.85], [8.7, 0, 8.4], [7.9, 0, 8.3]];
-        for (const sg of [-1, 1]) pts.push([7.0, sg * 0.85, 12.4], [8.4, sg * 1.05, 9.2], [7.8, sg * 1.6, 8.7], [7.7, sg * 1.2, 8.35]);
+        const pts: V[] = [...NOSE];
+        for (const sg of [-1, 1]) pts.push([7.1, sg * 0.8, 12.4], [8.5, sg * 1.1, 10.1], [8.1, sg * 1.75, 9.4], [7.9, sg * 1.45, 8.9]);
         const nose = smoothPoly(hull(pts.map(P)), 4, true);
         ctx.save();
         ctx.globalAlpha = a;
-        // (the skin and the light the face has where it stands, so it reads as part of the face)
-        // (filled as the face is lit where it stands, its edge softened: it only shows as a shape in profile)
         const nl = lamOf(V0, [0.94, 0, 0.34]);
         const sh = 0.36 * ss((0.4 - nl) / 0.14);
-        const c0 = begin(cvB);
-        c0.fillStyle = HEAD_SKIN.base;
-        tracePoly(c0, nose);
-        c0.fill();
-        c0.fillStyle = `rgba(128,86,92,${sh})`;
-        tracePoly(c0, nose);
-        c0.fill();
-        lay(cvB, 0.2, 'source-over', 1);
+        const turn = ss((Math.abs(V0.cp) - 0.3) / 0.45);
+        if (turn > 0.01) {
+          const c0 = begin(cvB);
+          c0.fillStyle = HEAD_SKIN.base;
+          tracePoly(c0, nose);
+          c0.fill();
+          c0.fillStyle = `rgba(128,86,92,${sh})`;
+          tracePoly(c0, nose);
+          c0.fill();
+          lay(cvB, 0.2, 'source-over', turn * a);
+        }
+        // the two sides going back from the bridge: the far one in shade, the near one only just
         const c = begin(cvA);
-        softPatch(c, 0, 9.1, 0.9, 0.7, '#D4604C', 0.12, 1.3);
-        // its shaded side, and the shade under it on the lip
-        const side = -sgLit;
-        const n: V = [0.45, side * 0.86, 0.15];
-        const ls = lamOf(V0, n);
-        if (visOf(V0, n) > -0.2) {
-          c.fillStyle = `rgba(160,80,62,${0.62 * ss((0.6 - ls) / 0.6)})`;
-          tracePoly(c, smoothPoly([P([7.2, side * 0.3, 12.4]), P([9.0, side * 0.35, 9.3]), P([8.6, side * 0.9, 8.6]), P([7.8, side * 1.55, 8.65]), P([7.1, side * 1.1, 11.2])], 3, true));
+        for (const sg of [-1, 1]) {
+          const v = ss((visOf(V0, [0.45, sg * 0.86, 0.15]) + 0.15) / 0.4);
+          if (v < 0.02) continue;
+          c.fillStyle = `rgba(146,72,60,${(sg === side ? 0.5 : 0.2) * v})`;
+          tracePoly(c, smoothPoly([P([7.3, sg * 0.45, 12.5]), P([8.6, sg * 0.5, 10.6]), P([9.0, sg * 0.95, 9.6]), P([8.2, sg * 1.75, 9.1]), P([7.6, sg * 1.75, 9.9]), P([7.2, sg * 1.15, 11.6])], 3, true));
           c.fill();
         }
-        lay(cvA, 0.45, 'source-atop', 1);
+        // the shade it throws on the lip, and the underside of the tip
+        for (const [s0, h0, rx, ry, al] of [[side * 0.35, 8.75, 1.9, 0.5, 0.4], [side * 0.15, 9.05, 1.15, 0.4, 0.34]] as const) {
+          const o = P([8.5, s0, h0]);
+          c.fillStyle = `rgba(120,58,50,${al})`;
+          c.beginPath();
+          c.ellipse(o[0], o[1], rx * HS, ry * HS, 0, 0, TAU);
+          c.fill();
+        }
+        lay(cvA, 0.38, 'source-atop', 1);
+        // the rounded tip, a little red, and the light on it and along the bridge
         const c2 = begin(cvA);
-        const under = P([8.2, side * 0.3, 8.0]);
-        c2.fillStyle = 'rgba(120,64,56,0.32)';
+        const tip = P([9.3, 0, 9.75]);
+        c2.fillStyle = 'rgba(214,98,74,0.34)';
         c2.beginPath();
-        c2.ellipse(under[0], under[1] + 0.15, 1.3, 0.4, 0, 0, TAU);
+        c2.ellipse(tip[0], tip[1], 1.15 * HS, 0.95 * HS, 0, 0, TAU);
         c2.fill();
-        for (const sg of [-1, 1]) {
-          const wv = ss((visOf(V0, [0.3, sg * 0.9, -0.2]) + 0.4) / 0.5);
-          if (wv < 0.02) continue;
-          const nn = P([8.3, sg * 0.8, 8.35]);
-          c2.fillStyle = `rgba(110,52,44,${0.45 * wv})`;
-          c2.beginPath();
-          c2.ellipse(nn[0], nn[1], 0.38, 0.22, 0, 0, TAU);
-          c2.fill();
-        }
-        lay(cvA, 0.25, 'source-over', 1);
-        // in a turned view, its outline on the far side, lightly, so it stands off the cheek
-        const turn = ss((Math.abs(V0.cp) - 0.2) / 0.4);
-        if (turn > 0.02) {
-          const far = V0.cp >= 0 ? 1 : -1;
-          brush(ctx, [P([7.6, far * 0.2, 11.6]), P([8.7, far * 0.25, 9.9]), P([9.25, far * 0.2, 9.0]), P([8.8, far * 0.5, 8.45]), P([8.0, far * 1.0, 8.4])], 0.24, '#6A3A30', 0.5 * turn, 0.85);
-        }
+        lay(cvA, 0.4, 'source-atop', 1);
+        const c3 = begin(cvA);
+        const lit = P([9.35, -side * 0.35, 10.1]);
+        c3.fillStyle = 'rgba(255,232,208,0.6)';
+        c3.beginPath();
+        c3.ellipse(lit[0], lit[1], 0.46 * HS, 0.36 * HS, 0, 0, TAU);
+        c3.fill();
+        brush(c3, [P([7.5, -side * 0.12, 12.3]), P([8.2, -side * 0.16, 11.3]), P([8.8, -side * 0.2, 10.5])], 0.5 * HS, '#FFE8D0', 0.4, 0.8);
+        lay(cvA, 0.2, 'source-atop', 1);
         ctx.restore();
       },
     });
@@ -706,9 +669,10 @@ export function paintHead(ctx: CanvasRenderingContext2D, psi: number, k: number,
     const w = lin(HT, RW, 14.2);
     const p0: V = [2.0, w + 0.55, 14.35];
     const p1: V = [-3.0, w + 1.05, 14.05];
+    // (gone before it is end on: past that its point showed on its own beside the head)
     const vis = visOf(V0, [0.1, 1, 0.1]);
-    if (vis > -0.25) {
-      const a = ss((vis + 0.25) / 0.3);
+    if (vis > 0.04) {
+      const a = ss((vis - 0.04) / 0.2);
       const A = P(p0);
       const B = P(p1);
       ctx.save();
@@ -731,4 +695,69 @@ export function paintHead(ctx: CanvasRenderingContext2D, psi: number, k: number,
   inkDashes(ctx, outer, rnd, { color: '#33241C', alpha: 0.55, w: 0.32, dash: [2.5, 7], gap: [0.5, 1.8], center: P([0, 0, 14]), bias: 0.7 });
   void skull;
   ctx.setTransform(base);
+}
+
+/** the nose's profile, from the bridge round the tip to the lip */
+const NOSE: readonly V[] = [[7.4, 0, 12.6], [8.2, 0, 11.3], [8.95, 0, 10.45], [9.45, 0, 9.85], [9.42, 0, 9.25], [8.85, 0, 8.85], [8.0, 0, 8.8]];
+
+/**
+ * The marks of the face, inked at the very angle the head is turned to (ctx in rig units, the head's pivot at the
+ * origin). The head is dissolved between painted views as it turns: its washes blend, but small dark marks do not, and
+ * halfway between two views he had four eyes. So these are not in the paintings.
+ */
+export function headInk(ctx: CanvasRenderingContext2D, psi: number, alpha: number): void {
+  const V0: View = { cp: Math.cos(psi), sp: Math.sin(psi) };
+  const front = visOf(V0, [1, 0, 0]);
+  if (front < -0.6 || alpha < 0.01) return;
+  const P = (p: V): Pt => {
+    const o = proj(V0, p);
+    return [o.x, o.y];
+  };
+  const seen = (s: number, h: number): number => ss((visOf(V0, faceNormal(s, h)) - 0.04) / 0.3);
+  for (const sg of [-1, 1]) {
+    const a = seen(sg * 2.75, 12.3) * alpha;
+    if (a > 0.02) {
+      // the eye: a little crescent and a small dark dab in it
+      const es = sg * 2.75;
+      const eh = 12.3;
+      const pts: Pt[] = [];
+      for (let i = 0; i <= 6; i++) {
+        const u = i / 6;
+        pts.push(P(face(es + sg * (u - 0.5) * 1.15, eh + 0.16 * Math.sin(Math.PI * u) - 0.05 * u, 0.02)));
+      }
+      brush(ctx, pts, 0.5, '#2E2220', 0.95 * a, 0.75);
+      const d = P(face(es + sg * 0.05, eh - 0.1, 0.02));
+      ctx.fillStyle = `rgba(40,28,26,${0.9 * a})`;
+      ctx.beginPath();
+      ctx.ellipse(d[0], d[1], 0.4 * (0.55 + 0.45 * a), 0.4, 0, 0, TAU);
+      ctx.fill();
+    }
+    // the brow: a soft grey stroke, a few hairs at its inner end
+    const b = seen(sg * 3, 14.0) * alpha;
+    if (b > 0.02) {
+      const path: Array<[number, number]> = [[sg * 1.35, 14.05], [sg * 2.4, 14.35], [sg * 3.6, 14.25], [sg * 4.6, 13.65]];
+      brush(ctx, path.map(([s, h]) => P(face(s, h, 0.15))), 0.72, '#5E564E', 0.8 * b, 0.65);
+      brush(ctx, path.slice(1).map(([s, h]) => P(face(s, h + 0.14, 0.2))), 0.25, '#B8B0A6', 0.45 * b, 0.8);
+      for (let i = 0; i < 4; i++) {
+        const s = sg * (1.3 + 0.35 * i);
+        brush(ctx, [P(face(s, 13.95 + 0.06 * i, 0.2)), P(face(s + sg * 0.4, 14.4 + 0.02 * i, 0.25))], 0.14, '#4E463E', 0.6 * b, 0.9);
+      }
+    }
+  }
+  // the nose: the wing of each nostril, the dark under it, the line under the tip
+  const f = ss((front + 0.1) / 0.5) * alpha;
+  for (const sg of [-1, 1]) {
+    const v = ss((visOf(V0, [0.35, sg * 0.92, 0]) + 0.3) / 0.45) * ss((front + 0.35) / 0.4) * alpha;
+    if (v < 0.02) continue;
+    brush(ctx, [P([8.2, sg * 1.35, 10.0]), P([7.95, sg * 1.85, 9.6]), P([7.95, sg * 1.85, 9.15]), P([8.2, sg * 1.45, 8.9])], 0.24, '#63342A', 0.62 * v, 0.8);
+    const n = P([8.6, sg * 0.78, 8.95]);
+    ctx.fillStyle = `rgba(84,38,32,${0.62 * v})`;
+    ctx.beginPath();
+    ctx.ellipse(n[0], n[1], 0.36, 0.2, sg * 0.25, 0, TAU);
+    ctx.fill();
+  }
+  if (f > 0.02) brush(ctx, [P([9.2, -0.75, 9.15]), P([9.5, 0, 8.95]), P([9.2, 0.75, 9.15])], 0.2, '#6A382C', 0.5 * f, 0.9);
+  // turned, its outline against the far cheek or the room
+  const turn = ss((Math.abs(V0.cp) - 0.15) / 0.45);
+  if (turn > 0.02) brush(ctx, NOSE.map(P), 0.26, '#5E3228', 0.7 * turn * ss((front + 0.6) / 0.5) * alpha, 0.85);
 }

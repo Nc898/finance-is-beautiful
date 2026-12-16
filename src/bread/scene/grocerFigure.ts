@@ -20,7 +20,8 @@ import { Gait, STANCE, type GaitGoal } from './grocerGait';
 import { LEG, WALK_BOB, WALK_PELVIS_ROLL, WALK_PELVIS_YAW, WALK_SWAY, WALK_THORAX_YAW, cyc, wristSwing } from '../../vine/scene/gardenerWalk';
 import { Mover, Spring1, clamp, ik3, lerp, lerp3, norm3, softMin, sstep, swing3, wrapPi, type IK3Out, type V3 } from '../../vine/scene/gardenerMath';
 import { makeCanvas } from '../../scene/watercolor';
-import type { GrocerSprites, Part } from './grocerArt';
+import { POINT_TIP, type GrocerSprites, type HandShape, type Part } from './grocerArt';
+import { headInk } from './grocerHead';
 import { GROCER_H } from './geom';
 import { buildGlaze, illumination } from './light';
 
@@ -129,6 +130,11 @@ export class GrocerFigure {
   wad: W3 | null = null;
   wadA = 0;
   drapeA = 1;
+
+  /** each hand's shape, and the one it is changing from (dissolved over the moment it takes to open or close) */
+  private readonly shape: [HandShape, HandShape] = ['ease', 'ease'];
+  private readonly shapeWas: [HandShape, HandShape] = ['ease', 'ease'];
+  private readonly shapeK: [Mover, Mover] = [new Mover(1), new Mover(1)];
 
   clock = 0;
   private frameDt = 1 / 60;
@@ -316,6 +322,35 @@ export class GrocerFigure {
     if (this.wHold[i].target !== w) this.wHold[i].go(w, dur);
   }
 
+  /** open or close hand i into a shape */
+  handShape(i: 0 | 1, to: HandShape): void {
+    if (this.shape[i] === to) return;
+    // (changed again before it was done: from whichever it is nearer to)
+    if (this.shapeK[i].v > 0.5) this.shapeWas[i] = this.shape[i];
+    this.shape[i] = to;
+    this.shapeK[i].snap(0);
+    this.shapeK[i].go(1, 0.2);
+  }
+
+  /** straight into a shape (with placeAt) */
+  snapShape(i: 0 | 1, to: HandShape): void {
+    this.shape[i] = to;
+    this.shapeWas[i] = to;
+    this.shapeK[i].snap(1);
+  }
+
+  /** the tip of the right hand's pointing finger from that hand's grip, on the screen */
+  pointTip(): { x: number; y: number } {
+    const a = this.scr(this.elbow[0]);
+    const b = this.scr(this.glove[0]);
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const L = Math.hypot(dx, dy) || 1;
+    const u = POINT_TIP.along * this.S * clamp(L / (FOREARM * this.S), 0.42, 1.5);
+    const v = -POINT_TIP.side * this.S;
+    return { x: (dx * u - dy * v) / L, y: (dy * u + dx * v) / L };
+  }
+
   /* ---------------------------------------------------------------- stepping */
 
   /** advance by h seconds (call after the director's requests for this step) */
@@ -326,6 +361,8 @@ export class GrocerFigure {
     this.yaw.update(h);
     this.wHold[0].update(h);
     this.wHold[1].update(h);
+    this.shapeK[0].update(h);
+    this.shapeK[1].update(h);
     const allow = !this.gait.turning && this.walkOK && this.gait.feet[0].tipRoll < 0.02 && (!this.yaw.moving || !!this.goal?.side);
     this.gait.follow = null;
     this.gait.update(h, this.goal, this.yaw.v, allow, this.S);
@@ -694,7 +731,16 @@ export class GrocerFigure {
     // behind them: both in between, for an unbroken turn)
     const away = sstep((-Math.sin(this.yawH) - 0.05) / 0.5);
     if (away > 0.001) items.push({ k: torsoKey - 0.001, f: () => view(set.head, this.yawH, neckS[0], neckS[1], headRot, 1, Math.min(1, away * 4)) });
-    if (away < 0.999) items.push({ k: this.neck[1] + 8, f: () => view(set.head, this.yawH, neckS[0], neckS[1], headRot, 1, 1 - away) });
+    if (away < 0.999) items.push({ k: this.neck[1] + 8, f: () => {
+      view(set.head, this.yawH, neckS[0], neckS[1], headRot, 1, 1 - away);
+      ctx.setTransform(base);
+      ctx.translate(neckS[0], neckS[1]);
+      ctx.rotate(headRot);
+      ctx.scale(S, S);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      headInk(ctx, this.yawH, 1 - away);
+    } });
     for (let i = 0; i < 2; i++) {
       const hip = this.hips[i]!;
       const kn = this.knee[i]!;
@@ -728,7 +774,28 @@ export class GrocerFigure {
       const kElb = keyAt(lerp3(el, gl, 0.22));
       const kHand = keyAt(lerp3(el, gl, 0.8));
       items.push({ k: ku, f: () => bone(set.upper, set.upperFar, sh, el, 24, farOf(zu), null, 0) });
-      const drawFore = () => bone(set.fore[i]!, set.foreFar[i]!, el, gl, FOREARM, farOf(zf), set.elbow, 0.7);
+      const drawFore = () => {
+        bone(set.fore[i]!, set.foreFar[i]!, el, gl, FOREARM, farOf(zf), null, 0);
+        const sk = this.shapeK[i]!.v;
+        const hands = farOf(zf) > 0.4 ? set.handFar : set.hand;
+        const p = this.scr(el);
+        const o = this.scr(gl);
+        const L = Math.hypot(o[0] - p[0], o[1] - p[1]);
+        if (L < 1e-3) return;
+        const ang = Math.atan2(o[1] - p[1], o[0] - p[0]);
+        const r = clamp(L / (FOREARM * S), 0.42, 1.5);
+        // (the shape nearer to done is whole, the other over it: never both half seen)
+        const was = hands[this.shapeWas[i]!][i]!;
+        const now = hands[this.shape[i]!][i]!;
+        if (sk >= 0.999) put(now, p[0], p[1], ang, r, 1);
+        else if (sk < 0.5) {
+          put(was, p[0], p[1], ang, r, 1);
+          put(now, p[0], p[1], ang, r, 1, sk * 2);
+        } else {
+          put(was, p[0], p[1], ang, r, 1, (1 - sk) * 2);
+          put(now, p[0], p[1], ang, r, 1);
+        }
+      };
       const arm = i as 0 | 1;
       if (kElb > torsoKey !== kHand > torsoKey && only === null) {
         items.push({ k: kElb, f: () => halfOf(el, gl, true, drawFore) });
@@ -837,7 +904,7 @@ export class GrocerFigure {
       r4(this.yawT, 0.006), r4(this.yawH, 0.006), r4(this.look.x, 0.01), r4(this.breath, 0.002),
       r4(f[0].a, 0.02), r4(f[1].a, 0.02), r4(f[0].yaw, 0.01), r4(f[1].yaw, 0.01),
       ch ? `${r4(ch.x, q)},${r4(ch.y, q)},${r4(ch.h, q)}` : '-', wd ? `${r4(wd.x, q)},${r4(wd.y, q)},${r4(wd.h, q)},${r4(this.wadA, 0.02)}` : '-',
-      r4(this.drapeA, 0.02), this.gen, sc.toFixed(3), this.armLayers.join(),
+      r4(this.drapeA, 0.02), this.shape.join(), this.shapeWas.join(), r4(this.shapeK[0].v, 0.05), r4(this.shapeK[1].v, 0.05), this.gen, sc.toFixed(3), this.armLayers.join(),
     ].join('|');
   }
 

@@ -139,9 +139,12 @@ while the page is busy painting. A new page needs its own entry there (`tests/i1
    site can identify the graphics card and cut the draw calls on integrated GPUs. Start by measuring
    (`--force_low_power_gpu`, TESTING.md), then propose what to drop (fewer boats drawn in full, cheaper waves) before
    building.
-2. **Bread and Butter's intro is out of date:** it still says the grocer writes each month's prices on a chalkboard by
-   hand. Since Nov 12 the prices are on a split-flap board and he rings up the basket. Copy fix, the owner's wording to
-   be offered.
+2. **Bread and Butter, touched up on the branch `bread-touch-ups` (2026-12-15), not yet approved:** the intro, the page
+   description, the picture's spoken description and the Spanish no longer speak of a chalkboard (the owner picked the
+   intro's line; the Spanish needs a fluent reader). The grocer has a shaped shoulder and folds in his sleeve, a nose
+   that shows, four hand shapes (at ease, flat, gripping, pointing), and eyes, brows and nose line inked at the exact
+   angle of his head, so two views of them never cross as he turns. His hands no longer come up through the till or
+   show over the counter's front (both were already live).
 3. **Weather the Storm's boat names overlap at 390 px** ("WholesaleComputers Aircraft" in the first months). The rule
    is labels at every width (QUALITY_BAR section 5).
 4. **Weather the Storm, a load-timing quirk:** a return visit that is ready very early (about 2 s) can draw one boat a
@@ -155,11 +158,9 @@ while the page is busy painting. A new page needs its own entry there (`tests/i1
 6. **Landing on phones:** a large empty gap between each preview and its title, on every entry. Not raised by the
    owner; ask before changing the page's layout.
 7. **Carried over:**
-   - Bread and Butter's known weak spots (the sleeve, the faint nose, head views crossing, one hand shape);
-   - **Faster loading, on the branch `quicker-loads` (2026-12-15), not yet approved:** On a Roll, Brick by Brick and
-     Low-Hanging Fruit paint on the spare cores (NOTES.md, "Painting on the spare cores"). The branch sits on
-     `cast-bodies` (the women's build), also not yet approved. The slowest, Bread and Butter and Weather the Storm, are
-     not started;
+   - **Faster loading:** On a Roll, Brick by Brick and Low-Hanging Fruit paint on the spare cores (NOTES.md, "Painting on
+     the spare cores"), about 1.5 s on the laptop from 2.4 to 2.8 s. Bread and Butter and Weather the Storm, the
+     slowest, are not started;
    - Nip It in the Bud still builds slowly (the owner said "Not now");
    - two draft PRs from Nov 5: #2 "A Little Off the Top" (judged a rehash, QUALITY_BAR section 12) and #1 the
      orchard short-canvas fix (`flowers.ts` `yarrow()` throws on a canvas shorter than its bands);
