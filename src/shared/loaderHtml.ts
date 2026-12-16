@@ -70,7 +70,7 @@ export const LOADER_LINES: Record<string, readonly string[]> = {
     'Turning on the lamps',
     'Stocking the shelves',
     'Looking up prices since 1980',
-    'Chalking them on the board',
+    'Setting the price board',
     'Filling the pay envelope',
     'Packing the basket',
     'Opening the shop',

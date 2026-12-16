@@ -42,7 +42,7 @@ export interface AppState {
   jumps: number;
 }
 
-/** A year takes this long at 1x: time for the grocer to re-chalk the board once a year at a legible pace. */
+/** A year takes this long at 1x: slow enough to read the board's prices as they flip. */
 export const SECONDS_PER_YEAR = 6;
 /** A full run of the timeline takes this long at 1x (about four and a half minutes; the speed slider goes to 5x). */
 export const PLAY_SECONDS = (LAST_MONTH / 12) * SECONDS_PER_YEAR;

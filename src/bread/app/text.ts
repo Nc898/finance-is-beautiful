@@ -84,7 +84,7 @@ export function labelText(basket: BasketInputs, row: MonthRow): LabelText {
 export function sceneSummary(basket: BasketInputs, month: number): string {
   const row = monthRow(basket, statementMonth(month));
   const { sentence } = labelText(basket, row);
-  return t`A corner grocery on a rainy morning. The grocer chalks this week's prices on his board and keeps the basket on his counter. ${sentence}`;
+  return t`A corner grocery on a rainy morning. The price board shows this month's prices, and the grocer rings up the basket at the counter. ${sentence}`;
 }
 
 /** Spoken after a scrub: "March 1980. The basket costs ..." */

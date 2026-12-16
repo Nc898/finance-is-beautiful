@@ -3,8 +3,8 @@
  * contract (coordinator-owned; builders must not change these shapes without escalating). See docs/BREAD_SPEC.md.
  *
  * The idea: one week's groceries at real U.S. average prices, and one median week's pay, month by month. The
- * headline is how many minutes of that pay the basket takes. In a corner grocery the grocer re-chalks the prices on
- * his board by hand as the years pass; the basket lies on his counter.
+ * headline is how many minutes of that pay the basket takes. In a corner grocery a split-flap board shows the prices as
+ * the years pass; the grocer rings up the basket on his counter.
  */
 
 export type ItemKey = 'bread' | 'eggs' | 'coffee' | 'bananas' | 'chicken' | 'flour';

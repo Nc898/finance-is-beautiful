@@ -1,5 +1,5 @@
 {
- "A real week's groceries and a real week's pay, every month since 1980. In a corner grocery the prices are chalked by hand, and the headline counts the minutes of work the basket takes.": "Una compra semanal real y un salario semanal real, cada mes desde 1980. En una tienda de la esquina, el tablero muestra los precios y el titular cuenta los minutos de trabajo que cuesta la canasta.",
+ "A real week's groceries and a real week's pay, every month since 1980. In a corner grocery the price board flips to each month's real prices, and the headline counts the minutes of work the basket takes.": "Una compra semanal real y un salario semanal real, cada mes desde 1980. En una tienda de la esquina, el tablero de precios muestra los precios reales de cada mes y el titular cuenta los minutos de trabajo que cuesta la canasta.",
  "Bread and Butter, back to all demonstrations": "El pan de cada día, volver a todas las demostraciones",
  "<span class=\"title-arrow\" aria-hidden=\"true\">←</span>Bread and Butter": "<span class=\"title-arrow\" aria-hidden=\"true\">←</span>El pan de cada día",
  "This week's basket": "Canasta semanal",
@@ -52,7 +52,7 @@
  "1980 is where these average prices begin. It was the peak of a high-inflation era, so it is not a typical starting line.": "Estos precios promedio empiezan en 1980. Fue el punto más alto de una época de mucha inflación, así que no es un punto de partida típico.",
  "Prices and pay": "Precios y salarios",
  "A real week's groceries and a real week's pay, every month since 1980.": "Una compra semanal real y un salario semanal real, cada mes desde 1980.",
- "The <strong>chalkboard</strong> shows what the basket costs. The grocer writes each month's prices by hand.": "El <strong>tablero</strong> muestra lo que cuesta la canasta, con los precios de cada mes.",
+ "The <strong>price board</strong> shows what the basket costs each month, while the grocer rings it up.": "El <strong>tablero de precios</strong> muestra lo que cuesta la canasta cada mes, mientras el tendero la cobra.",
  "The <strong>pay envelope</strong> holds a median week's pay.": "El <strong>sobre del salario</strong> contiene el salario mediano de una semana.",
  "The <strong>headline</strong> is how many minutes of that pay the basket takes.": "El <strong>titular</strong> dice cuántos minutos de ese salario cuesta la canasta.",
  "Where it starts": "Dónde empieza",
@@ -72,7 +72,7 @@
  "to buy the basket": "para comprar la canasta",
  "{0}: the basket costs {1}, a week's pay is {2}, so the basket takes {3} {4}{5}.": "{0^}: la canasta cuesta {1} y el salario de una semana es {2}, así que la canasta cuesta {3} {4}{5}.",
  " (estimated, not all prices were published)": " (estimado, no se publicaron todos los precios)",
- "A corner grocery on a rainy morning. The grocer chalks this week's prices on his board and keeps the basket on his counter. {0}": "Una tienda de la esquina en una mañana de lluvia. El tendero muestra los precios de la semana en su tablero y tiene la canasta sobre el mostrador. {0}",
+ "A corner grocery on a rainy morning. The price board shows this month's prices, and the grocer rings up the basket at the counter. {0}": "Una tienda de la esquina en una mañana de lluvia. El tablero muestra los precios de este mes y el tendero cobra la canasta en el mostrador. {0}",
  "{0}: an empty basket costs nothing.": "{0^}: una canasta vacía no cuesta nada.",
  "{0}: the basket costs {1}, {2} of work.": "{0^}: la canasta cuesta {1}, {2} de trabajo.",
  "{0} ÷ ({1} ÷ {2}) × 60 = {3} minutes": "{0} ÷ ({1} ÷ {2}) × 60 = {3} minutos",
@@ -151,6 +151,6 @@
  "Looking up prices since 1980": "Buscando los precios desde 1980",
  "Filling the pay envelope": "Llenando el sobre del salario",
  "Opening the shop": "Abriendo la tienda",
- "Chalking them on the board": "Anotándolos en el tablero",
+ "Setting the price board": "Preparando el tablero de precios",
  "Packing the basket": "Preparando la canasta"
 }
